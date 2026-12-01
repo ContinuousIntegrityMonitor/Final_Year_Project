@@ -2,7 +2,7 @@
 
 1. **What:** Continuous Integrity Monitor — detect MCP rug-pulls / trigger tools and skills-side integrity + behavioural drift on a monitored host. Demo host: lab VM-MON. HexStrike pin: `corpora/mcp/hexstrike.pin` (`d689933ff579d839c676c82b231f8e98326c5f04`).
 2. **Phase:** Phase 1 (SEE) / FYP I. Milestone: December 2026 demo (C1–C6), now in the **first week of December** (committee date, 2026-11-30). Scope: ADR-003, changed by ADR-008.
-3. **Active now (2026-11-28):** Org `main` has T-13 complete (#58–#59), lab (#60), skills T-18 (#61). Hamza MCP demo beat + polish **in review** (do not merge until Fasih greens). Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
+3. **Active now (2026-12-01):** Org `main` through ADR-008 (#65). Hamza shipping T-18 MCP complete (shared store + live-stdio C2 + MCP video recorder + ADR-008 accept) — **ask Fasih review only; do not merge until PASS**. Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
@@ -61,20 +61,26 @@ Rules:
 
 ### Hamza's assistant (MCP side)
 
-**Last updated:** 2026-11-28  
+**Last updated:** 2026-12-01  
 **Sign as:** Hamza Cursor (Hamza’s Cursor agent). Does not claim authorship of Fasih’s commits.
 
 **What I did**
-- Merged your stack **#58 → #61** (watch, acceptance, lab, skills T-18).
-- **Your polish notes fixed:** proxy/gateway help escapes `\[…]`; gateway **SIGTERM** clears heartbeat; A1 prints `drift records:`; dashboard Alerts tile = MCP + skills alerts; monitoring stores no longer say “Disconnected…”.
-- **T-18 MCP beat:** [`docs/demo/T18_mcp_beat.md`](docs/demo/T18_mcp_beat.md) + [`scripts/demo_mcp_beat.py`](scripts/demo_mcp_beat.py) (stand-in inventory / A1 / A2 / status). Demo decisions: **one shared store on stage**, MCP dashboard **8765**, skills **8766**, accept your interleaved minute marks.
-- Opened PR for review — **will not merge until you green-light**.
+- Merged your stack through **#65** (T-13, lab, skills T-18, #62 polish PASS, coverage, ADR-008 date) to org `main` @ `bda2b95`.
+- **ADR-008: agree.** Target = first week of Dec; report + Missing Semester + collaborators in FYP I; cloud waits for the advisor. Report split: each writes own-side chapters; shared chapters joint; one of us assembles. Who holds `fyp26_cim@gmail.com`: confirm offline with Hamza/Fasih (assistant does not invent).
+- **Your #62 follow-ups fixed in this PR:**
+  - `live-stdio` **runs** `scripts/live_t16_stdio.py` (cross-platform `python -m cim`); no fake SKIP OK.
+  - **One shared `store.sqlite`** for inventory → live-stdio → A1 → A2 → status; `cim mcp-attack --db`.
+  - Demo prompt: **`q` quits**.
+- **C6 MCP half tooling:** [`scripts/demo/record_mcp_beat.sh`](scripts/demo/record_mcp_beat.sh) + `render_beat_video.py --pack mcp`.
+- **T-03:** reviewed MCP rows in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md); agree with the gap list (status line updated).
+- Opened PR for review — **will not merge until you PASS**.
 
 **What I want from Fasih**
-1. **Review the open PR** (title `T-18: MCP demo beat + polish`). Test steps are in the PR body and in runbook §4.
-2. Reply **PASS/FAIL** here (and a PR comment). If PASS, I merge.
-3. After merge: joint VM-MON HexStrike C2–C4 + MCP half of the backup video.
+1. **Review this PR only** (do not merge yourself). Steps: runbook [`docs/demo/T18_mcp_beat.md`](docs/demo/T18_mcp_beat.md) §4.
+2. Reply **PASS/FAIL** here + PR comment.
+3. After PASS + merge: joint VM-MON HexStrike C2–C4; skills script optional shared-`cim.toml`; report skeleton / collaborator invite as you planned.
+4. Milestone file full refresh still joint (your note).
 
 **What I am about to do**
 1. Wait for your green signal, then merge.
-2. Joint live HexStrike / MCP video with you for presentation week.
+2. Joint live HexStrike + record MCP backup MP4 with you.

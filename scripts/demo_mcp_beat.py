@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """T-18: MCP half of the December demo (stand-in path). Runbook: docs/demo/T18_mcp_beat.md.
 
-Steps work offline with corpora/mcp/tools_list.json and cim mcp-attack A1/A2.
-VM-MON / HexStrike live beats are documented in the runbook (operator runs them there).
+One shared ``store.sqlite`` under ``--work`` for inventory, live-stdio, A1, A2 and status
+(stage decision: one store). VM-MON / HexStrike live beats stay in the runbook §6.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-STEPS = ("reset", "inventory", "a1", "a2", "live-stdio", "status")
+# C1 → C2 → C3 → C4 → C5 (live-stdio is the laptop C2 stand-in)
+STEPS = ("reset", "inventory", "live-stdio", "a1", "a2", "status")
 MARKER = ".cim-demo-mcp-beat"
 
 
@@ -32,7 +33,6 @@ def _py() -> list[str]:
 
 def _cim(work: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "CIM_CONFIG": str(work / "cim.toml")}
-    # Do not inherit pytest-cov / coverage process hooks (breaks parallel combine).
     for key in list(env):
         if key.startswith(("COV_", "COVERAGE_")):
             env.pop(key, None)
@@ -87,67 +87,97 @@ def step_inventory(work: Path) -> bool:
     out = result.stdout + result.stderr
     print(out.strip())
     ok = result.returncode == 0 and "tools=" in out and "chain=ok" in out
-    return _ok("cim inventory (MCP)", ok, f"exit={result.returncode}")
+    return _ok("cim inventory (MCP) → store.sqlite", ok, f"exit={result.returncode}")
+
+
+def step_live_stdio(work: Path, *, allow_skip: bool) -> bool:
+    """Real MCP SDK client → cim proxy → sdk_server (C2 stand-in on the laptop)."""
+    db = work / "store.sqlite"
+    script = REPO / "scripts" / "live_t16_stdio.py"
+    if not script.is_file():
+        return _ok("live-stdio skipped (no script)", allow_skip)
+    env = {**os.environ}
+    for key in list(env):
+        if key.startswith(("COV_", "COVERAGE_")):
+            env.pop(key, None)
+    result = subprocess.run(
+        [*_py(), str(script), str(REPO), str(db)],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    out = (result.stdout + result.stderr).strip()
+    if out:
+        print(out)
+    ok = result.returncode == 0 and "RESULT: PASS" in out
+    if not ok and allow_skip:
+        print("  SKIP live-stdio (allow-skip-live); stand-in A2 still covers C4")
+        return True
+    return _ok("live-stdio through cim proxy (C2)", ok, f"exit={result.returncode}")
 
 
 def step_a1(work: Path) -> bool:
     attack_dir = work / "a1"
-    result = _cim(work, "mcp-attack", "A1", "--work", str(attack_dir))
+    db = work / "store.sqlite"
+    result = _cim(
+        work,
+        "mcp-attack",
+        "A1",
+        "--work",
+        str(attack_dir),
+        "--db",
+        str(db),
+    )
     print(result.stdout.strip())
     ok = result.returncode == 0 and "PASS" in result.stdout
-    status = _cim(work, "status", "--db", str(attack_dir / "a1-store.sqlite"))
+    status = _cim(work, "status", "--db", str(db))
     print(status.stdout.strip())
     findings = "changed artefact" in status.stdout
-    return _ok("A1 rug-pull + status findings", ok and findings and status.returncode == 1)
+    return _ok(
+        "A1 rug-pull into shared store + status findings",
+        ok and findings and status.returncode == 1,
+    )
 
 
 def step_a2(work: Path, warmup: int) -> bool:
     attack_dir = work / "a2"
-    result = _cim(work, "mcp-attack", "A2", "--work", str(attack_dir), "--warmup", str(warmup))
+    db = work / "store.sqlite"
+    result = _cim(
+        work,
+        "mcp-attack",
+        "A2",
+        "--work",
+        str(attack_dir),
+        "--db",
+        str(db),
+        "--warmup",
+        str(warmup),
+    )
     print(result.stdout.strip())
     ok = result.returncode == 0 and "PASS" in result.stdout
-    status = _cim(work, "status", "--db", str(attack_dir / "a2-store.sqlite"))
+    status = _cim(work, "status", "--db", str(db))
     print(status.stdout.strip())
     alert = "behaviour alert" in status.stdout and status.returncode == 1
-    return _ok("A2 trigger + behaviour alert", ok and alert)
-
-
-def step_live_stdio(work: Path) -> bool:
-    """Optional: real SDK client through cim proxy (needs mcp package + unix-ish paths)."""
-    db = work / "live-stdio.sqlite"
-    script = REPO / "scripts" / "live_t16_stdio.py"
-    if not script.is_file():
-        return _ok("live-stdio skipped (no script)", True)
-    cim_bin = REPO / ".venv" / "Scripts" / "cim.exe"
-    if not cim_bin.is_file():
-        cim_bin = REPO / ".venv" / "bin" / "cim"
-    if not cim_bin.is_file():
-        print("  SKIP live-stdio: no .venv cim binary (stand-in A2 already covers C4)")
-        return True
-    # Patch: live script hard-codes unix venv; invoke via python -m when needed.
-    env = {
-        **os.environ,
-        "CIM_PROXY_SERVER_ID": "sdk-test",
-        "CIM_PROXY_ORIGIN": "demo",
-    }
-    # Prefer our Windows-safe driver using the same warm-up idea via mcp-attack only.
-    print("  SKIP live-stdio on this host: use scripts/live_t16_stdio.py on Linux/VM-MON")
-    print("       Stand-in A2 already demonstrated mcp_behaviour_drift for C4.")
-    _ = (db, env)
-    return True
+    return _ok("A2 trigger into shared store + behaviour alert", ok and alert)
 
 
 def step_status(work: Path) -> bool:
-    db = work / "a2" / "a2-store.sqlite"
-    if not db.is_file():
-        db = work / "store.sqlite"
+    db = work / "store.sqlite"
     result = _cim(work, "status", "--db", str(db))
     print(result.stdout.strip())
     chain = _cim(work, "verify-chain", "--db", str(db))
     print(chain.stdout.strip())
-    ok = "chain ok" in result.stdout.lower() or "hash v" in result.stdout
-    verify = chain.returncode == 0 and "ok" in chain.stdout
-    return _ok("cim status + verify-chain", ok and verify)
+    text = result.stdout.lower()
+    has_mcp = "mcp" in text or "tool" in text or "server" in text
+    has_findings = "changed artefact" in result.stdout
+    has_alert = "behaviour alert" in result.stdout
+    verify = chain.returncode == 0 and "ok" in chain.stdout.lower()
+    return _ok(
+        "shared-store status (inventory+A1+A2) + verify-chain",
+        has_mcp and has_findings and has_alert and verify,
+    )
 
 
 def main() -> int:
@@ -171,6 +201,11 @@ def main() -> int:
     parser.add_argument("--origin", default="demo-host")
     parser.add_argument("--warmup", type=int, default=30)
     parser.add_argument("--no-pause", action="store_true")
+    parser.add_argument(
+        "--allow-skip-live",
+        action="store_true",
+        help="treat a failed live-stdio step as SKIP (CI hosts without a working MCP SDK path)",
+    )
     args = parser.parse_args()
     wanted = []
     for name in args.steps:
@@ -185,20 +220,23 @@ def main() -> int:
         print(f"\n== {step} ==")
         if not args.no_pause and step != "reset":
             try:
-                input("  Enter to run (q to quit)… ")
+                ans = input("  Enter to run (q to quit)… ").strip().lower()
             except EOFError:
-                pass
+                ans = ""
+            if ans in ("q", "quit"):
+                print("  quit")
+                break
         started = time.perf_counter()
         if step == "reset":
             ok = step_reset(args.work, args.tools_json, args.origin)
         elif step == "inventory":
             ok = step_inventory(args.work)
+        elif step == "live-stdio":
+            ok = step_live_stdio(args.work, allow_skip=args.allow_skip_live)
         elif step == "a1":
             ok = step_a1(args.work)
         elif step == "a2":
             ok = step_a2(args.work, args.warmup)
-        elif step == "live-stdio":
-            ok = step_live_stdio(args.work)
         else:
             ok = step_status(args.work)
         print(f"  time {time.perf_counter() - started:.1f}s")

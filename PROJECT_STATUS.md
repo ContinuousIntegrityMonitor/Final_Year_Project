@@ -1,10 +1,10 @@
 # PROJECT_STATUS — CIM (Layer-1 snapshot)
 
-- **Updated:** 2026-11-30 (target date only; the rest of this file is from 2026-11-25)
-- **Phase:** FYP I / Phase 1 (SEE) — target **first week of Dec 2026**: presentation + Open House poster, set by the FoS FYP committee on 2026-11-30; plan for Thu 3 Dec, exact date to follow ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); was the week of 14 Dec, plan §2.1)
-- **Milestone:** December 2026 demo (C1–C6) — code largely ready; live VM-MON + C6 open
-- **Org `main` tip:** after T-13 #51/#55/#56; Hamza decision‑7 + T-17 A1/A2 shipping
-- **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Verify: [`docs/FASIH_VERIFY_2026-11-25.md`](docs/FASIH_VERIFY_2026-11-25.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
+- **Updated:** 2026-12-01
+- **Phase:** FYP I / Phase 1 (SEE) — target **first week of Dec 2026**: presentation + Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md) **accepted** by Hamza 2026-12-01; was week of 14 Dec)
+- **Milestone:** December 2026 demo (C1–C6) — stand-in MCP+skills beats coded; live HexStrike C2–C4 + joint video open
+- **Org `main` tip:** `bda2b95` (through #65 ADR-008). Next: Hamza T-18 MCP complete PR (shared store + live-stdio + video recorder) — Fasih review only
+- **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
 
@@ -17,24 +17,27 @@
 
 | Task | Summary | Evidence |
 |------|---------|----------|
-| Through #49 | Scorer, MCP/skills wire, findings 1–2 | prior rows |
-| T-13 stage 1–3 | config loader, CLI restructure, `cim status`/`events` | #51, #55, #56 |
-| T-13 decision 7 | proxy/gateway `--config`, session + heartbeat, summary polish | this ship |
-| T-17 MCP A1/A2 | `cim mcp-attack` stand-ins | this ship |
+| Through #49 | Scorer, MCP/skills wire, findings 1–2 | prior |
+| T-13 complete | config → CLI → status/events → watch → acceptance | #51, #55–#59 |
+| Lab VMs | VM-MON, VM-TGT, listener | #60 |
+| T-18 skills beat | runbook + script + backup video (Fasih laptop) | #61 |
+| T-18 MCP beat v1 + polish | runbook + `demo_mcp_beat.py`; SIGTERM/help/alerts | #62–#63 |
+| CI coverage combine | `.coveragerc` for subprocesses | #64 |
+| ADR-008 date | first week of Dec | #65 |
 
 ## Open / next
 
 | Item | Owner | Status |
 |------|-------|--------|
-| T-13 stage 4 `cim watch` | Fasih (+ Hamza files already write heartbeat/session) | Next |
-| T-13 stage 5 acceptance + runbook | Fasih | Next |
-| Run [`docs/FASIH_VERIFY_2026-11-25.md`](docs/FASIH_VERIFY_2026-11-25.md) | Fasih | Asked |
-| VM-MON + live HexStrike C2–C4 | Both (Fasih builds VM) | Open |
-| C6 demo script + video (T-18) | Both | Open |
-| Report, slides, Open House poster (committee, ADR-008) | Both | Not started |
-| Repo collaborators: `undergradoffice.fos@itu.edu.pk` + advisor (committee) | Whoever holds `fyp26_cim@gmail.com` | Open |
-| Missing Semester write-up; cloud (ask the advisor) (ADR-008) | Both | Open |
-| FYP I progress (rough) | — | ~90% code; ~60% live C1–C6 |
+| T-18 MCP complete (shared store, live-stdio C2, MCP video script, ADR-008 accept, T-03 MCP review) | Hamza | This PR — **Fasih review only** |
+| Skills beat shared `cim.toml` / one stage store | Fasih (after this PR) | Asked |
+| VM-MON HexStrike C2–C4 live + joint rehearsals | Both | Open (Tue/Wed this week) |
+| MCP backup MP4 recorded | Hamza (+ Fasih for HexStrike cut) | Tooling in PR; file not in git |
+| Report, slides, Open House poster | Both | Not started |
+| Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor) | Whoever holds `fyp26_cim@gmail.com` | Open |
+| Missing Semester write-up; cloud (advisor) | Both | Open |
+| Milestone file full refresh | Both | Stale lines from 2026-11-24 |
+| FYP I progress (rough) | — | ~95% Hamza code; ~75% live C1–C6 with stand-ins; HexStrike live still open |
 
 ## Decisions index
 

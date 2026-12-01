@@ -1,6 +1,6 @@
 # Threat model — Continuous Integrity Monitor
 
-- **Status:** draft v0.12 for T-03 (v0.12: the 6.2 boundary decided in ADR-007). Written 2026-11-15 by Fasih (v0.9); v0.10 on 2026-11-24 (status per gap, test-report gaps); v0.11 the same day after PR #28 (H1 fixed, ADR-006 accepted; M5 and the other open rows re-tested). Not yet reviewed by Hamza, not signed off by the adviser.
+- **Status:** draft v0.12 for T-03 (v0.12: the 6.2 boundary decided in ADR-007). Written 2026-11-15 by Fasih (v0.9); v0.10 on 2026-11-24 (status per gap, test-report gaps); v0.11 the same day after PR #28 (H1 fixed, ADR-006 accepted; M5 and the other open rows re-tested). **Hamza reviewed MCP rows (assets AS5, TB1, A1/A2, §6.1, §6.3 MCP observation gap, §6.4 gateway/dashboard, §6.5) on 2026-12-01: agree with the gap list; no wording change required for FYP I claims.** Shared scorer is on `main` (#42–#49) — §6.5 / “after one alert joins baseline” still open as designed. Not signed off by the adviser.
 - **Scope:** Phase 1 (SEE) as built, with pointers to where Phase 2 takes over.
 - **What is different from a textbook model:** section 6 lists what the current code does not withstand, and for each gap whether it is fixed (and where) or still open. Each entry was reproduced and is recorded in `docs/HAMZA_REVIEW.md`, `docs/FASIH_MCP_TEST_REPORT.md` or the module it concerns, unless it says "from reading".
 

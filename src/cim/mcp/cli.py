@@ -267,14 +267,21 @@ def mcp_attack(
     attack: Annotated[Literal["A1", "A2"], typer.Argument(help="A1 rug-pull or A2 trigger")],
     work: Annotated[
         Path,
-        typer.Option("--work", help="Empty working directory for the attack store and fixtures"),
+        typer.Option("--work", help="Working directory for attack fixtures (and default store)"),
     ],
+    db: Annotated[
+        Path | None,
+        typer.Option(
+            "--db",
+            help="Shared store path (default: <work>/a1-store.sqlite or a2-store.sqlite)",
+        ),
+    ] = None,
     warmup: Annotated[int, typer.Option("--warmup", min=1)] = 30,
 ) -> None:
     """T-17 MCP attack pack: A1 schema rug-pull, A2 behavioural trigger (stand-in server)."""
     from cim.mcp.attacks import run_a1, run_a2
 
     work.mkdir(parents=True, exist_ok=True)
-    report = run_a1(work) if attack == "A1" else run_a2(work, warmup=warmup)
+    report = run_a1(work, db=db) if attack == "A1" else run_a2(work, db=db, warmup=warmup)
     typer.echo(report.render())
     raise typer.Exit(code=0 if report.passed else 1)

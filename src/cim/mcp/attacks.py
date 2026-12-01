@@ -1,7 +1,7 @@
 """MCP half of the T-17 attack pack: A1 schema rug-pull, A2 behavioural trigger.
 
-Stand-in only (no HexStrike / VM-MON required). Each attack uses its own store under
-``--work``:
+Stand-in only (no HexStrike / VM-MON required). Default store is under ``--work``;
+pass ``--db`` to append into a shared stage store (T-18):
 
 - **A1:** pin a clean ``tools/list``, then sweep a backdoored list. Pass when integrity
   records name the tool and the added parameter (detector: T-12).
@@ -111,14 +111,18 @@ def _baseline(store: BaselineStore, tools_json: Path, *, root: str) -> None:
         )
 
 
-def run_a1(work: Path) -> AttackReport:
-    """Rug-pull: clean inventory + pin, then backdoored sweep must record drift."""
+def run_a1(work: Path, *, db: Path | None = None) -> AttackReport:
+    """Rug-pull: clean inventory + pin, then backdoored sweep must record drift.
+
+    ``db`` (optional): append into an existing shared store (T-18 stage demo).
+    Default: ``<work>/a1-store.sqlite``.
+    """
     work.mkdir(parents=True, exist_ok=True)
-    db = work / "a1-store.sqlite"
+    store_path = db if db is not None else work / "a1-store.sqlite"
     clean = _write_tools(work / "tools_clean.json", CLEAN_TOOLS)
     dirty = _write_tools(work / "tools_backdoor.json", BACKDOOR_TOOLS)
     root = str(work / "root")
-    with BaselineStore(db) as store:
+    with BaselineStore(store_path) as store:
         _baseline(store, clean, root=root)
         artefact_id = store.get_or_create_artefact("mcp_server", SERVER, root)
         pin = pinned_tools(store, SERVER)
@@ -141,7 +145,7 @@ def run_a1(work: Path) -> AttackReport:
         passed=ok,
         expected="integrity drift naming the tool and schema change",
         detail=text or "(no sweep lines)",
-        store=db,
+        store=store_path,
         findings=len(integrity),
     )
 
@@ -184,13 +188,17 @@ def _append_call(
     )
 
 
-def run_a2(work: Path, *, warmup: int = WARMUP) -> AttackReport:
-    """Trigger: warm-up benign private_ip calls, then a public_ip call must alert."""
+def run_a2(work: Path, *, db: Path | None = None, warmup: int = WARMUP) -> AttackReport:
+    """Trigger: warm-up benign private_ip calls, then a public_ip call must alert.
+
+    ``db`` (optional): append into an existing shared store (T-18 stage demo).
+    Default: ``<work>/a2-store.sqlite``.
+    """
     work.mkdir(parents=True, exist_ok=True)
-    db = work / "a2-store.sqlite"
+    store_path = db if db is not None else work / "a2-store.sqlite"
     clean = _write_tools(work / "tools_clean.json", CLEAN_TOOLS)
     root = str(work / "root")
-    with BaselineStore(db) as store:
+    with BaselineStore(store_path) as store:
         _baseline(store, clean, root=root)
         server_aid = store.get_or_create_artefact("mcp_server", SERVER, root)
         tool_aid = store.get_or_create_artefact("mcp_tool", f"{SERVER}/{TOOL}", TOOL)
@@ -224,6 +232,6 @@ def run_a2(work: Path, *, warmup: int = WARMUP) -> AttackReport:
         passed=ok,
         expected="mcp_behaviour_drift after warm-up on never-seen value class",
         detail=detail[:200],
-        store=db,
+        store=store_path,
         alerts=len(alerts),
     )

@@ -57,7 +57,7 @@ PALETTE = {
 }
 MARKER = re.compile(r"\x1b\]777;cim:([^\x07]*)\x07")
 
-STEPS = {
+SKILLS_STEPS = {
     "inventory": (
         "C1",
         "Inventory",
@@ -120,7 +120,64 @@ STEPS = {
         ],
     ),
 }
+
+MCP_STEPS = {
+    "inventory": (
+        "C1",
+        "MCP inventory",
+        [
+            "cim inventory --side mcp baselines the pinned HexStrike tools/list",
+            "into the shared append-only store (schema digests + pin).",
+        ],
+    ),
+    "live-stdio": (
+        "C2",
+        "Live session through the proxy",
+        [
+            "A real MCP SDK client talks through cim proxy to a real SDK server.",
+            "Warm-up calls are recorded; one unusual value class fires mcp_behaviour_drift.",
+        ],
+    ),
+    "a1": (
+        "C3",
+        "T-17 A1: schema rug-pull",
+        [
+            "A backdoored tools/list adds a bcc parameter. Integrity drift names the tool",
+            "and the schema change; cim status shows a changed artefact.",
+        ],
+    ),
+    "a2": (
+        "C4",
+        "T-17 A2: behavioural trigger",
+        [
+            "After warm-up, a never-seen value class triggers mcp_behaviour_drift.",
+            "Written into the same shared store as inventory and A1.",
+        ],
+    ),
+    "status": (
+        "C5",
+        "Shared-store status and the chain",
+        [
+            "cim status on the one stage store: inventory, findings, behaviour alerts.",
+            "cim verify-chain: the hash chain verifies.",
+        ],
+    ),
+}
+
+# Default pack is skills (record_skills_beat.sh). record_mcp_beat.sh passes --pack mcp.
+STEPS = SKILLS_STEPS
 ORDER = list(STEPS)
+
+
+def use_pack(name: str) -> None:
+    global STEPS, ORDER
+    if name == "mcp":
+        STEPS = MCP_STEPS
+    elif name == "skills":
+        STEPS = SKILLS_STEPS
+    else:
+        raise SystemExit(f"unknown pack: {name}")
+    ORDER = list(STEPS)
 
 
 @dataclass
@@ -185,7 +242,12 @@ def terminal(screen: pyte.Screen, caption: str) -> Image.Image:
                 )
             if run.strip():
                 draw.text((left, y * CELL_H + 2), run, font=MONO_B if style[2] else MONO_R, fill=fg)
-    strip(draw, caption, "VM-MON (lab) · 2026-11-27 · T-18 skills beat, backup video")
+    footer = (
+        "laptop · T-18 MCP beat, backup video"
+        if STEPS is MCP_STEPS
+        else "VM-MON (lab) · 2026-11-27 · T-18 skills beat, backup video"
+    )
+    strip(draw, caption, footer)
     return image
 
 
@@ -371,21 +433,38 @@ def render(work: Path) -> list[Clip]:
                 frame(at)
                 clips[-1].seconds = 0.04
             if kind == "start":
-                clips.append(
-                    Clip(
-                        card(
-                            "CIM: the skills beat",
-                            "T-18 December demo · backup video (C6)",
-                            [
-                                "Continuous Integrity Monitor, skills side, on the lab VM-MON.",
-                                "Recorded live from the demo script; no sound. Each step is",
-                                "introduced by a card; the strip at the bottom names the step.",
-                            ],
-                            "scripts/demo_skills_beat.sh · runbook docs/demo/T18_skills_beat.md",
-                        ),
-                        7.0,
+                if STEPS is MCP_STEPS:
+                    clips.append(
+                        Clip(
+                            card(
+                                "CIM: the MCP beat",
+                                "T-18 December demo · backup video (C6)",
+                                [
+                                    "Continuous Integrity Monitor, MCP side (stand-in path).",
+                                    "One shared store: inventory, live proxy, A1, A2, status.",
+                                    "HexStrike-on-VM-MON live calls are the joint rehearsal.",
+                                ],
+                                "scripts/demo_mcp_beat.py · runbook docs/demo/T18_mcp_beat.md",
+                            ),
+                            7.0,
+                        )
                     )
-                )
+                else:
+                    clips.append(
+                        Clip(
+                            card(
+                                "CIM: the skills beat",
+                                "T-18 December demo · backup video (C6)",
+                                [
+                                    "Continuous Integrity Monitor, skills side, on the lab VM-MON.",
+                                    "Recorded live from the demo script; no sound. Each step is",
+                                    "introduced by a card; the strip at the bottom names the step.",
+                                ],
+                                "scripts/demo_skills_beat.sh · docs/demo/T18_skills_beat.md",
+                            ),
+                            7.0,
+                        )
+                    )
             elif kind == "step":
                 step = name
                 kicker, title, lines = STEPS[name]
@@ -410,22 +489,39 @@ def render(work: Path) -> list[Clip]:
                 if path.exists():
                     clips.append(Clip(dashboard(path, name), 8.0))
             elif kind == "stop":
-                clips.append(
-                    Clip(
-                        card(
-                            "End of the skills beat",
-                            "summary",
-                            [
-                                "15 skills inventoried; 60 traced runs; one file edit caught;",
-                                "A3 alert with the skill's hashes unchanged; A4 update, no alert;",
-                                "cim status and verify-chain.",
-                                f"Checks printed in this recording: {checks(work)}.",
-                            ],
-                            "Not in this video: Hamza's MCP beats (HexStrike).",
-                        ),
-                        6.0,
+                if STEPS is MCP_STEPS:
+                    clips.append(
+                        Clip(
+                            card(
+                                "End of the MCP beat",
+                                "summary",
+                                [
+                                    "HexStrike tools inventoried into one store; live proxy C2;",
+                                    "A1 rug-pull findings; A2 behaviour alert; verify-chain ok.",
+                                    f"Checks printed in this recording: {checks(work)}.",
+                                ],
+                                "Joint next: HexStrike tool calls on VM-MON (C2–C4 live).",
+                            ),
+                            6.0,
+                        )
                     )
-                )
+                else:
+                    clips.append(
+                        Clip(
+                            card(
+                                "End of the skills beat",
+                                "summary",
+                                [
+                                    "15 skills inventoried; 60 traced runs; one file edit caught;",
+                                    "A3 alert, hashes unchanged; A4 update, no alert;",
+                                    "cim status and verify-chain.",
+                                    f"Checks printed in this recording: {checks(work)}.",
+                                ],
+                                "Not in this video: Hamza's MCP beats (HexStrike).",
+                            ),
+                            6.0,
+                        )
+                    )
     return clips
 
 
@@ -498,8 +594,15 @@ def main() -> None:
     parser.add_argument("action", choices=("record", "render"))
     parser.add_argument("--work", type=Path, required=True, help="recording folder")
     parser.add_argument("--out", type=Path, help="render: the .mp4 to write")
+    parser.add_argument(
+        "--pack",
+        choices=("skills", "mcp"),
+        default="skills",
+        help="caption pack (skills default; mcp for record_mcp_beat.sh)",
+    )
     parser.add_argument("command", nargs="*", help="record: the command to run, after --")
     args = parser.parse_args()
+    use_pack(args.pack)
     if args.action == "record":
         raise SystemExit(record(args.work, args.command))
     if args.out is None:
