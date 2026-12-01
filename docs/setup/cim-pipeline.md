@@ -2,7 +2,7 @@
 
 How to install CIM on one Linux machine, point it at the skills and MCP servers to watch, keep
 it running, and read what it found. This is the setup for VM-MON (built on Fasih's machine for
-the December demo, week of 14 Dec), and it works the same on a laptop.
+the December demo, first week of December), and it works the same on a laptop.
 
 Design: [`docs/T13_PIPELINE_DESIGN.md`](../T13_PIPELINE_DESIGN.md). The acceptance test that runs
 these steps end to end is `tests/sys/test_t13_pipeline.py`.

@@ -2,7 +2,7 @@
 
 Three KVM virtual machines on one host-only network with no route to the internet (plan section
 4.6; [`corpora/mcp/topology.json`](../../corpora/mcp/topology.json)). Built on Fasih's laptop on
-2026-11-27 for the December demo (week of 14 Dec).
+2026-11-27 for the December demo (first week of December; ADR-008).
 
 | VM | Address | Size | What it runs | Doc |
 |---|---|---|---|---|
