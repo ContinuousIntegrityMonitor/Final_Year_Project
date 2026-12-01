@@ -83,19 +83,62 @@ def test_dashboard_alerts_include_skills(tmp_path: Path) -> None:
     # Demo-mode "Disconnected…" copy remains only inside the JS branch for data.demo.
 
 
-def test_demo_mcp_beat_stand_in(tmp_path: Path) -> None:
+def test_demo_mcp_beat_shared_store(tmp_path: Path) -> None:
+    """Shared store path (inventory → A1 → A2 → status). Live-stdio is separate (slower)."""
     work = tmp_path / "beat"
     script = REPO / "scripts" / "demo_mcp_beat.py"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_", "COVERAGE_"))}
     done = subprocess.run(
-        [sys.executable, str(script), "--work", str(work), "--no-pause", "all"],
+        [
+            sys.executable,
+            str(script),
+            "--work",
+            str(work),
+            "--no-pause",
+            "reset",
+            "inventory",
+            "a1",
+            "a2",
+            "status",
+        ],
         cwd=str(REPO),
         capture_output=True,
         text=True,
         check=False,
         env=env,
     )
-    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out
+    assert "PASS:" in done.stdout
+    assert (work / "store.sqlite").is_file()
+
+
+def test_demo_mcp_beat_live_stdio(tmp_path: Path) -> None:
+    """C2 stand-in: real SDK client through cim proxy into the shared store."""
+    work = tmp_path / "beat-live"
+    script = REPO / "scripts" / "demo_mcp_beat.py"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_", "COVERAGE_"))}
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--work",
+            str(work),
+            "--no-pause",
+            "reset",
+            "inventory",
+            "live-stdio",
+        ],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        timeout=120,
+    )
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out
+    assert "RESULT: PASS" in out or "live-stdio through cim proxy (C2)" in out
     assert "PASS:" in done.stdout
 
 

@@ -69,7 +69,7 @@ async def main(repo: Path, db: Path) -> int:
         print("add ->", out.content[0].text)
         out = await session.call_tool("shout", {"text": "10.0.0.5"})
         print("unusual shout ->", out.content[0].text)
-    await asyncio.sleep(0.5)  # proxy writer finishes after the child exits
+    await asyncio.sleep(1.5)  # proxy writer + session cleanup after the child exits
 
     con = sqlite3.connect(db)
     rows = con.execute("SELECT kind, payload FROM record ORDER BY id").fetchall()

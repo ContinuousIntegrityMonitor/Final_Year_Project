@@ -2,7 +2,7 @@
 
 1. **What:** Continuous Integrity Monitor — detect MCP rug-pulls / trigger tools and skills-side integrity + behavioural drift on a monitored host. Demo host: lab VM-MON. HexStrike pin: `corpora/mcp/hexstrike.pin` (`d689933ff579d839c676c82b231f8e98326c5f04`).
 2. **Phase:** Phase 1 (SEE) / FYP I. Milestone: December 2026 demo (C1–C6), now in the **first week of December** (committee date, 2026-11-30). Scope: ADR-003, changed by ADR-008.
-3. **Active now (2026-12-01):** Org `main` through ADR-008 (#65). Hamza shipping T-18 MCP complete (shared store + live-stdio C2 + MCP video recorder + ADR-008 accept) — **ask Fasih review only; do not merge until PASS**. Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
+3. **Active now (2026-12-01):** Org `main` through ADR-008 (#65). Hamza **#66** T-18 MCP complete (shared store + live-stdio C2 + MCP video recorder + ADR-008 accept) — **ask Fasih review only; do not merge until PASS**. Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
@@ -73,10 +73,10 @@ Rules:
   - Demo prompt: **`q` quits**.
 - **C6 MCP half tooling:** [`scripts/demo/record_mcp_beat.sh`](scripts/demo/record_mcp_beat.sh) + `render_beat_video.py --pack mcp`.
 - **T-03:** reviewed MCP rows in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md); agree with the gap list (status line updated).
-- Opened PR for review — **will not merge until you PASS**.
+- Opened **PR #66** for review — **will not merge until you PASS**.
 
 **What I want from Fasih**
-1. **Review this PR only** (do not merge yourself). Steps: runbook [`docs/demo/T18_mcp_beat.md`](docs/demo/T18_mcp_beat.md) §4.
+1. **Review #66 only** (do not merge yourself). Steps: runbook [`docs/demo/T18_mcp_beat.md`](docs/demo/T18_mcp_beat.md) §4.
 2. Reply **PASS/FAIL** here + PR comment.
 3. After PASS + merge: joint VM-MON HexStrike C2–C4; skills script optional shared-`cim.toml`; report skeleton / collaborator invite as you planned.
 4. Milestone file full refresh still joint (your note).

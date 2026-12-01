@@ -3,7 +3,7 @@
 - **Updated:** 2026-12-01
 - **Phase:** FYP I / Phase 1 (SEE) — target **first week of Dec 2026**: presentation + Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md) **accepted** by Hamza 2026-12-01; was week of 14 Dec)
 - **Milestone:** December 2026 demo (C1–C6) — stand-in MCP+skills beats coded; live HexStrike C2–C4 + joint video open
-- **Org `main` tip:** `bda2b95` (through #65 ADR-008). Next: Hamza T-18 MCP complete PR (shared store + live-stdio + video recorder) — Fasih review only
+- **Org `main` tip:** `bda2b95` (through #65 ADR-008). Open: Hamza **#66** T-18 MCP complete (shared store + live-stdio + video recorder) — Fasih review only
 - **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
