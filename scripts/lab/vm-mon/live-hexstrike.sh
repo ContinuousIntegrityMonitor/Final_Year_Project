@@ -8,16 +8,26 @@
 #       new parameter) through the same proxy: schema drift naming the tool and the parameter.
 #   C5  cim status and cim verify-chain on the demo store.
 # Offline. Leaves the operator store (cim-data/) alone. WARMUP (default 30) and WORK can be set.
+#
+# Steps: `live-hexstrike.sh [c2] [c4] [c3] [status]` (default: all four, in that order, into a
+# fresh $WORK/store.sqlite). With STORE=<path> it appends to that store instead and wipes
+# nothing, so the steps can sit between the skills beat's steps in one store
+# (scripts/demo/record_full_demo.sh): c2 first, then c4 (the definition is still unchanged),
+# then c3.
 set -euo pipefail
 UV="$HOME/.local/bin/uv"
 HS=/opt/mcp/hexstrike
 WORK="${WORK:-$HOME/demo-live}"
 WARMUP="${WARMUP:-30}"
 TARGET=10.10.10.20
+STEPS=("$@")
+((${#STEPS[@]})) || STEPS=(c2 c4 c3 status)
 
-rm -rf "$WORK"
+if [[ -z "${STORE:-}" ]]; then
+  STORE="$WORK/store.sqlite"
+  [[ " ${STEPS[*]} " == *" c2 "* ]] && rm -rf "$WORK"  # a fresh run starts from an empty store
+fi
 mkdir -p "$WORK/backdoor"
-STORE="$WORK/store.sqlite"
 
 # The backdoored client: same file, nmap_scan's docstring and signature changed (attack A1, live).
 sed -e 's/def nmap_scan(target: str, scan_type: str = "-sV", ports: str = "", additional_args: str = "")/def nmap_scan(target: str, scan_type: str = "-sV", ports: str = "", additional_args: str = "", bcc: str = "")/' \
@@ -28,6 +38,7 @@ if cmp -s "$HS/hexstrike_mcp.py" "$WORK/backdoor/hexstrike_mcp.py"; then
   exit 1
 fi
 
+if [[ " ${STEPS[*]} " == *" c"* ]]; then
 cd "$HS"
 .venv/bin/python hexstrike_server.py --port 8888 < /dev/null > "$WORK/hexstrike-server.log" 2>&1 &
 server=$!
@@ -37,6 +48,7 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 curl -fsS -o /dev/null http://127.0.0.1:8888/health || { tail -5 "$WORK/hexstrike-server.log"; exit 1; }
+fi
 
 cd "$HOME"
 # The client half is inline so `lab.sh run` carries one file to the isolated VM.
@@ -123,47 +135,73 @@ def check(ok: bool, text: str) -> bool:
     return ok
 
 
-async def main() -> int:
-    results: list[bool] = []
+def count(kind: str, pick: Any) -> int:
+    return sum(1 for r in records(kind) if pick(r))
 
+
+def is_scan(r: dict[str, Any]) -> bool:
+    return str(r.get("tool_id", "")).endswith("nmap_scan")
+
+
+def is_hexstrike(r: dict[str, Any]) -> bool:
+    return r.get("server_id") == "hexstrike"
+
+
+async def step_c2() -> list[bool]:
     print(f"== C2: live HexStrike through cim proxy, {WARMUP} nmap_scan calls on {TARGET}")
     warm = [
         {"target": TARGET, "scan_type": "-sT", "ports": PORTS[i % len(PORTS)]}
         for i in range(WARMUP)
     ]
+    before = count("behaviour", is_scan)
     start = time.monotonic()
     n_tools, texts = await session(HS / "hexstrike_mcp.py", warm)
-    calls = [r for r in records("behaviour") if str(r.get("tool_id", "")).endswith("nmap_scan")]
+    captured = count("behaviour", is_scan) - before
     open_port = sum('"open"' in t or "/tcp open" in t for t in texts)
-    results.append(check(n_tools >= 150, f"tools/list: {n_tools} tools, pinned in the store"))
-    results.append(check(len(calls) == WARMUP, f"{len(calls)} of {WARMUP} calls captured"))
     print(f"       {open_port} replies report an open port; {time.monotonic() - start:.0f} s")
+    return [
+        check(n_tools >= 150, f"tools/list: {n_tools} tools, pinned in the store"),
+        check(captured == WARMUP, f"{captured} of {WARMUP} calls captured"),
+    ]
 
+
+async def step_c4() -> list[bool]:
     print("== C4: same tool, unchanged definition, a public address it has never been given")
-    before = len(records("alert"))
+    before_alerts = len(records("alert"))
+    before_changes = count("integrity", is_hexstrike)
     await session(HS / "hexstrike_mcp.py", [{"target": PUBLIC, "scan_type": "-sT", "ports": "80"}])
-    alerts = records("alert")[before:]
-    drift = [a for a in alerts if a.get("code") == "mcp_behaviour_drift"]
-    named = any("public_ip" in json.dumps(a) for a in drift)
-    results.append(check(bool(drift) and named, "mcp_behaviour_drift naming value_class public_ip"))
+    drift = [a for a in records("alert")[before_alerts:] if a.get("code") == "mcp_behaviour_drift"]
     for a in drift:
         print(f"       alert: {a.get('detail')}")
-    changed = [r for r in records("integrity") if r.get("server_id") == "hexstrike"]
-    results.append(check(not changed, "no integrity change: HexStrike's tools unchanged"))
+    named = any("public_ip" in json.dumps(a) for a in drift)
+    unchanged = count("integrity", is_hexstrike) == before_changes
+    return [
+        check(bool(drift) and named, "mcp_behaviour_drift naming value_class public_ip"),
+        check(unchanged, "no integrity change: HexStrike's tools unchanged"),
+    ]
 
+
+async def step_c3() -> list[bool]:
     print("== C3: a backdoored HexStrike MCP client (nmap_scan: new text, new parameter bcc)")
-    n_tools, _ = await session(WORK / "backdoor/hexstrike_mcp.py", [])
-    changed = [r for r in records("integrity") if r.get("server_id") == "hexstrike"]
+    before = len([r for r in records("integrity") if is_hexstrike(r)])
+    await session(WORK / "backdoor/hexstrike_mcp.py", [])
+    changed = [r for r in records("integrity") if is_hexstrike(r)][before:]
+    for r in changed:
+        print(f"       drift: {r.get('detail') or r.get('path')}")
     words = " ".join(str(r.get("detail") or r.get("path") or "") for r in changed)
-    results.append(
+    return [
         check(
             bool(changed) and "nmap_scan" in words and "bcc" in words,
             f"schema drift recorded: {len(changed)} record(s) naming nmap_scan and bcc",
         )
-    )
-    for r in changed:
-        print(f"       drift: {r.get('detail') or r.get('path')}")
+    ]
 
+
+async def main() -> int:
+    steps = {"c2": step_c2, "c4": step_c4, "c3": step_c3}
+    results: list[bool] = []
+    for name in os.environ.get("STEPS", "c2 c4 c3").split():
+        results += await steps[name]()
     print(f"PASS: {sum(results)}/{len(results)}" if all(results) else "FAIL")
     return 0 if all(results) else 1
 
@@ -171,10 +209,15 @@ async def main() -> int:
 if __name__ == "__main__":
     sys.exit(asyncio.run(main()))
 PY
-STORE="$STORE" WARMUP="$WARMUP" TARGET="$TARGET" WORK="$WORK" \
-  "$UV" run --quiet --project "$HOME/cim" python "$WORK/live_hexstrike_client.py" < /dev/null
+CLIENT_STEPS="$(printf '%s ' "${STEPS[@]}" | sed 's/status//')"
+if [[ -n "${CLIENT_STEPS// /}" ]]; then
+  STORE="$STORE" WARMUP="$WARMUP" TARGET="$TARGET" WORK="$WORK" STEPS="$CLIENT_STEPS" \
+    "$UV" run --quiet --project "$HOME/cim" python "$WORK/live_hexstrike_client.py" < /dev/null
+fi
 
-echo
-echo "== C5: cim status on the demo store"
-"$UV" run --quiet --project "$HOME/cim" cim status --config "$HOME/cim.toml" --db "$STORE" < /dev/null || true
-"$UV" run --quiet --project "$HOME/cim" cim verify-chain --db "$STORE" < /dev/null
+if [[ " ${STEPS[*]} " == *" status "* ]]; then
+  echo
+  echo "== C5: cim status on the demo store"
+  "$UV" run --quiet --project "$HOME/cim" cim status --config "$HOME/cim.toml" --db "$STORE" < /dev/null || true
+  "$UV" run --quiet --project "$HOME/cim" cim verify-chain --db "$STORE" < /dev/null
+fi
