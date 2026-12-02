@@ -57,7 +57,7 @@ CIM is one Python package (`src/cim/`, Python 3.12, about 12 300 lines) with one
 The operator works with two interfaces:
 
 - **The command line** (`cim status`, `cim events`, `cim verify-chain`), which is what the demo runs and what `--json` scripts read.
-- **The dashboard** (`cim dashboard`), a local web page that polls `/api/board` and shows the chain state, the inventory of tools and skills, the recent calls with an evidence drawer, the changes and the alerts. It is read-only by default. Its demo buttons only exist with `--demo`, which also requires a per-run token and checks `Host` and `Origin` (review finding X1).
+- **The dashboard** (`cim dashboard`), a local web page that polls `/api/board` and shows the chain state, the inventory of tools and skills, the recent calls with an evidence drawer, the changes and the alerts. It listens on `127.0.0.1` only, checks the `Host` header on every route (review finding M5) and is read-only by default. Its demo buttons only exist with `--demo`, which also requires a per-run token and checks `Host` and `Origin` (review finding X1).
 
 The design follows the dashboard research notes (`docs/DASHBOARD_RESEARCH_NOTES.md`):
 

@@ -16,8 +16,8 @@ Each limit below was reproduced or follows from the design, and each is written 
 | **Mimicry.** An attack that only uses programs, paths and destinations already seen is invisible to the categorical features | Features see *what*, not *why* | FYP II adversarial evaluation |
 | **Destinations are classed by address, never by name** | The trace sees addresses | Open |
 | **Doing less never alerts** | Numeric features are scored upward only | By design |
-| **The HTTP gateway holds a streamed reply until it ends**, and two sessions that reuse a request id on one route can lose a call from the record | Review findings G5/M2 and G6/M3 | Open; FYP II |
-| **The dashboard's read routes have no `Host` check** | Review finding M5 | Must be fixed before the page is shown on a networked machine; the lab is isolated |
+
+Three findings from the MCP test report that earlier drafts listed as open are fixed (commit `ee4122e`, with a test each): the HTTP gateway now streams a reply as it arrives (M2), keeps two sessions' calls apart when they reuse a request id (M3), and the dashboard checks the `Host` header on its read routes too (M5), so a DNS-rebinding page cannot read the board.
 
 ## 10.2 FYP II (January–April 2027)
 
