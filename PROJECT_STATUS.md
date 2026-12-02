@@ -1,9 +1,9 @@
 # PROJECT_STATUS — CIM (Layer-1 snapshot)
 
-- **Updated:** 2026-12-01
-- **Phase:** FYP I / Phase 1 (SEE) — target **first week of Dec 2026**: presentation + Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md) **accepted** by Hamza 2026-12-01; was week of 14 Dec)
-- **Milestone:** December 2026 demo (C1–C6) — stand-in MCP+skills beats coded; live HexStrike C2–C4 + joint video open
-- **Org `main` tip:** `bda2b95` (through #65 ADR-008). Open: Hamza **#66** T-18 MCP complete (shared store + live-stdio + video recorder) — Fasih review only
+- **Updated:** 2026-12-02 (advisor's answers; critical pass; #66, #68, #69 merged)
+- **Phase:** FYP I / Phase 1 (SEE) — target **first week of Dec 2026**: presentation + Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud in FYP II, the product items of #67 in FYP II)
+- **Milestone:** December 2026 demo (C1–C6) — the advisor confirmed C1–C6 are the FYP I targets. **C1–C5 pass live on VM-MON against real HexStrike (2026-12-02, twice in a row)**; **C6: the whole demo recorded live, 2026-12-02**
+- **Org `main`:** through **#69** (report, test cases, Missing Semester, live C2–C6, tracer `sendmsg` fix), merged 2026-12-02 after #66 and #68. Open: **#67** (handoff) needs a rebase and a `T-XX:` title
 - **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
@@ -29,15 +29,18 @@
 
 | Item | Owner | Status |
 |------|-------|--------|
-| T-18 MCP complete (shared store, live-stdio C2, MCP video script, ADR-008 accept, T-03 MCP review) | Hamza | This PR — **Fasih review only** |
-| Skills beat shared `cim.toml` / one stage store | Fasih (after this PR) | Asked |
-| VM-MON HexStrike C2–C4 live + joint rehearsals | Both | Open (Tue/Wed this week) |
-| MCP backup MP4 recorded | Hamza (+ Fasih for HexStrike cut) | Tooling in PR; file not in git |
-| Report, slides, Open House poster | Both | Not started |
-| Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor) | Whoever holds `fyp26_cim@gmail.com` | Open |
-| Missing Semester write-up; cloud (advisor) | Both | Open |
-| Milestone file full refresh | Both | Stale lines from 2026-11-24 |
-| FYP I progress (rough) | — | ~95% Hamza code; ~75% live C1–C6 with stand-ins; HexStrike live still open |
+| Merge #66 → #68 → #69 | Fasih (asked 2026-12-02) | Done |
+| Rebase and retitle #67; sign the MCP test cases and report chapters (follow-up PR) | Hamza | Open |
+| Report (research outline), `docs/report/`, draft to the advisor by 3 Dec | Fasih drafts; Hamza reviews the MCP chapters | In progress |
+| Test cases (about 20 end-to-end, "reviewed by" column) | Fasih drafts; each member reviews own side by hand | Next |
+| Missing Semester appendix + slide + 3–4 live items; README front page | Fasih | Next |
+| Related-work survey (about 5 projects, comparison table) | Fasih | Next |
+| VM-MON updated (`4ef6b21`, + nmap); live HexStrike C2–C4 (`scripts/lab/vm-mon/live-hexstrike.sh`) | Fasih | **Done 2026-12-02**: PASS 5/5 twice |
+| Backup video of the whole demo (C6) | Fasih | **Done 2026-12-02** (`docs/demo/FULL_DEMO_VIDEO.md`) |
+| A joint rehearsal of both halves with both presenters | Both | Open |
+| Slides, Open House poster (both present their own half) | Both | Open |
+| Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
+| FYP II (advisor 2026-12-02): desktop app, agent bridge with no bypass, auto-disconnect, monitor as own user, cloud, full adversarial evaluation. The 5-min dashboard video (FYP-40) follows them | — | Deferred |
 
 ## Decisions index
 

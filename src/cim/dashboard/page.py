@@ -7,6 +7,9 @@ import html
 from cim.dashboard.board import Board
 from cim.mcp.envelope import WARMUP, ToolEnvelope
 
+# A longer tool list is folded away, so the board stays readable with a 150-tool server.
+TOOLS_SHOWN = 12
+
 _CSS = """
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
 :root {
@@ -137,6 +140,10 @@ h1 {
   margin-top: 1.15rem;
   align-items: start;
 }
+.board > * { min-width: 0; }
+#home { overflow-x: auto; }
+#home table { table-layout: fixed; width: 100%; }
+#home td { overflow-wrap: anywhere; }
 .verdict, .rail, #home {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -380,9 +387,13 @@ pre {
 }
 """
 
-_SCRIPT = """
+_SCRIPT = (
+    """
 <script>
 (function () {
+  var TOOLS_SHOWN = """
+    + str(TOOLS_SHOWN)
+    + """;
   var root = document.documentElement;
   var button = document.getElementById("theme");
   var live = document.getElementById("live-state");
@@ -545,6 +556,10 @@ _SCRIPT = """
   function pill(state) {
     return node("span", "pill " + state, state);
   }
+  function someNames(names) {
+    var more = names.length - 6;
+    return names.slice(0, 6).join(", ") + (more > 0 ? " and " + more + " more" : "");
+  }
   function mcpPanel(data) {
     var box = node("section", "panel-block");
     box.id = "mcp-panel";
@@ -569,7 +584,7 @@ _SCRIPT = """
       left.appendChild(node(
         "div",
         "meta",
-        tools.length ? tools.map(function (t) { return t.name; }).join(", ") : "no tools pinned"
+        tools.length ? someNames(tools.map(function (t) { return t.name; })) : "no tools pinned"
       ));
       line.appendChild(left);
       line.appendChild(pill(tools.length ? "healthy" : "learning"));
@@ -631,7 +646,9 @@ _SCRIPT = """
       box.id = "warnings";
       box.setAttribute("role", "status");
       box.appendChild(node("strong", "", "Warning. "));
-      box.appendChild(document.createTextNode("An old log was changed. MCP disconnected."));
+      // Only the --demo session is ever cut (by "Change a past log"); CIM disconnects nothing.
+      var cut = data.demo && data.connected !== true ? " MCP disconnected." : "";
+      box.appendChild(document.createTextNode("An old log was changed." + cut));
       box.appendChild(node(
         "p",
         "",
@@ -656,7 +673,7 @@ _SCRIPT = """
     warn.id = "warnings";
     warn.setAttribute("role", "status");
     warn.appendChild(node("strong", "", "Warning. "));
-    warn.appendChild(document.createTextNode("Strange behaviour detected. MCP disconnected."));
+    warn.appendChild(document.createTextNode("Strange behaviour detected."));
     warn.appendChild(node("p", "", "Input change: " + (drift.input_change || "")));
     warn.appendChild(node("p", "", "Output change: " + (drift.output_change || "")));
     return warn;
@@ -792,9 +809,9 @@ _SCRIPT = """
     data.alerts.forEach(function (alert) {
       var tr = document.createElement("tr");
       tr.appendChild(cell("When", alert.ts));
-      tr.appendChild(cell("Server", alert.code));
+      tr.appendChild(cell("Server", ""));
       tr.appendChild(cell("Tool", ""));
-      tr.appendChild(cell("What changed", alert.detail));
+      tr.appendChild(cell("What changed", "Behaviour alert: " + alert.detail));
       rows.push(tr);
     });
     if (!rows.length) section.appendChild(node("p", "empty", "Nothing has changed."));
@@ -821,7 +838,16 @@ _SCRIPT = """
       tr.appendChild(td);
       return tr;
     });
-    section.appendChild(table(["Server", "Tool", "Parameters", "Fingerprint"], rows));
+    var list = table(["Server", "Tool", "Parameters", "Fingerprint"], rows);
+    if (rows.length > TOOLS_SHOWN) {
+      var fold = document.createElement("details");
+      var label = document.createElement("summary");
+      label.textContent = rows.length + " tools: show the list";
+      fold.appendChild(label);
+      fold.appendChild(list);
+      list = fold;
+    }
+    section.appendChild(list);
     return section;
   }
   function calls(data) {
@@ -949,6 +975,7 @@ _SCRIPT = """
 })();
 </script>
 """
+)
 
 
 def render_page(
@@ -987,10 +1014,13 @@ def render_page(
         '<button type="button" id="theme">Pearl theme</button>',
         "</div>",
         "</header>",
-        f'<div id="live" data-sig="{_e(_signature(board, live))}">{_body(board, live)}</div>',
+        # MCP and Skills side by side at the top, so a shared store shows both sides on
+        # first sight (the board below grows with the tool list).
         '<div class="side-panels" id="side-panels">',
         f"{_mcp_panel(board)}{_skills_panel(board)}",
         "</div>",
+        f'<div id="live" data-sig="{_e(_signature(board, live))}">'
+        f"{_body(board, live, demo_disconnected=demo and not live)}</div>",
         '<section id="mcp-schema">',
         "<h2>MCP schema</h2>",
         f'<pre id="schema-body">{_schema_body(board)}</pre>',
@@ -1037,12 +1067,12 @@ def render_page(
     return "\n".join(parts)
 
 
-def _body(board: Board, connected: bool) -> str:
+def _body(board: Board, connected: bool, *, demo_disconnected: bool = False) -> str:
     return (
         '<div class="board">'
         '<aside class="verdict">'
         f"{_connection(board, connected)}{_headline(board)}{_self_check(board)}"
-        f'<div id="warnings">{_alert_inner(board)}</div>'
+        f'<div id="warnings">{_alert_inner(board, demo_disconnected=demo_disconnected)}</div>'
         "</aside>"
         f"{_rail(board)}"
         '<div id="home">'
@@ -1054,14 +1084,19 @@ def _body(board: Board, connected: bool) -> str:
     )
 
 
-def _alert_inner(board: Board) -> str:
-    """Inner HTML for #warnings (wrapper already has the id)."""
+def _alert_inner(board: Board, *, demo_disconnected: bool = False) -> str:
+    """Inner HTML for #warnings (wrapper already has the id).
+
+    CIM disconnects nothing in FYP I (auto-disconnect is FYP II, ADR-008). Only the --demo
+    page's own demo session is cut, by "Change a past log", so only then does it say so.
+    """
     if not board.chain_ok:
         where = "unknown" if board.broken_at is None else str(board.broken_at)
         return (
             '<div class="warning" role="status"><strong>Warning.</strong> '
-            "An old log was changed. MCP disconnected."
-            f"<p>Entry {where} no longer matches. Each later entry depends on the "
+            "An old log was changed."
+            + (" MCP disconnected." if demo_disconnected else "")
+            + f"<p>Entry {where} no longer matches. Each later entry depends on the "
             "fingerprint before it, so the rest of the chain cannot be trusted.</p></div>"
         )
     drift = next((alert for alert in board.alerts if alert.code == "mcp_behaviour_drift"), None)
@@ -1069,7 +1104,7 @@ def _alert_inner(board: Board) -> str:
         return '<p class="alert-line">No behaviour alert.</p>'
     return (
         '<div class="warning" role="status"><strong>Warning.</strong> '
-        "Strange behaviour detected. MCP disconnected."
+        "Strange behaviour detected."
         f"<p>Input change: {_e(drift.input_change)}</p>"
         f"<p>Output change: {_e(drift.output_change)}</p></div>"
     )
@@ -1097,6 +1132,12 @@ def _stats(board: Board) -> str:
     return f'<div class="stats">{body}</div>'
 
 
+def _some_names(names: list[str], shown: int = 6) -> str:
+    """The first few names, then how many more: a 150-tool server stays one line."""
+    more = len(names) - shown
+    return ", ".join(names[:shown]) + (f" and {more} more" if more > 0 else "")
+
+
 def _mcp_panel(board: Board) -> str:
     if not board.servers and not board.tools:
         body = '<p class="empty">No MCP servers in this store yet.</p>'
@@ -1104,7 +1145,7 @@ def _mcp_panel(board: Board) -> str:
         lines: list[str] = []
         for server_id in board.servers:
             tools = [t for t in board.tools if t.server_id == server_id]
-            names = ", ".join(t.name for t in tools) if tools else "no tools pinned"
+            names = _some_names([t.name for t in tools]) if tools else "no tools pinned"
             state = "healthy" if tools else "learning"
             lines.append(
                 '<div class="skill-line"><div>'
@@ -1248,6 +1289,8 @@ def _tamper_disabled(board: Board, connected: bool) -> str:
 
 def _rail(board: Board) -> str:
     waiting = "No calls yet. A line appears each time a tool is used."
+    if board.calls:  # the script draws the pattern after load; until then, say what is coming
+        waiting = f"{len(board.calls)} recent call(s): one line each, drawn as the page loads."
     if board.empty:
         waiting = "Nothing here yet."
     return (
@@ -1275,9 +1318,9 @@ def _changes(board: Board) -> str:
         rows.append(
             "<tr>"
             + _cell("When", _e(alert.ts))
-            + _cell("Server", _e(alert.code))
+            + _cell("Server", "")
             + _cell("Tool", "")
-            + _cell("What changed", _e(alert.detail))
+            + _cell("What changed", "Behaviour alert: " + _e(alert.detail))
             + "</tr>"
         )
     if not rows:
@@ -1332,6 +1375,8 @@ def _tools(board: Board) -> str:
             "<table><thead><tr><th>Server</th><th>Tool</th><th>Parameters</th>"
             f"<th>Fingerprint</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
         )
+        if len(rows) > TOOLS_SHOWN:
+            body = f"<details><summary>{len(rows)} tools: show the list</summary>{body}</details>"
     return f"<section><h2>Tools</h2>{body}</section>"
 
 

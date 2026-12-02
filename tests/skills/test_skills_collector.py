@@ -135,6 +135,34 @@ def test_connection_attempts_are_recorded_whatever_the_outcome() -> None:
     ]
 
 
+def test_sendmsg_and_sendmmsg_destinations_are_recorded() -> None:
+    # Lines as strace 7.3 prints them (sendmmsg with abbrev=!sendmmsg). Before this, a helper
+    # could send UDP anywhere with sendmsg and record no egress at all.
+    trace = parse_trace(
+        trace_of(
+            '400 1700000000.000001 sendmsg(4<socket:[1]>, {msg_name={sa_family=AF_INET, sin_port=htons(9999), sin_addr=inet_addr("8.8.8.8")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0) = 6',
+            '400 1700000000.000002 sendmsg(5<socket:[2]>, {msg_name={sa_family=AF_INET6, sin6_port=htons(53), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "2001:4860:4860::8888", &sin6_addr), sin6_scope_id=0}, msg_namelen=28, msg_iov=[...], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0) = 1',
+            # A connected socket: no address in the call; its connect already counted.
+            "400 1700000000.000003 sendmsg(6<socket:[3]>, {msg_name=NULL, msg_namelen=0, msg_iov=[...], msg_iovlen=1, msg_controllen=0, msg_flags=0}, 0) = 1",
+            '400 1700000000.000004 sendmmsg(3<socket:[4]>, [{msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(7001), sin_addr=inet_addr("8.8.4.4")}, msg_namelen=16, msg_iov=[{iov_base=""..., iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=1}, {msg_hdr={msg_name={sa_family=AF_INET, sin_port=htons(7002), sin_addr=inet_addr("1.1.1.1")}, msg_namelen=16, msg_iov=[{iov_base=""..., iov_len=1}], msg_iovlen=1, msg_controllen=0, msg_flags=0}, msg_len=1}], 2, 0) = 2',
+        ),
+        CWD,
+    )
+    assert trace.destinations == [
+        ("inet", "8.8.8.8", 9999),
+        ("inet6", "2001:4860:4860::8888", 53),
+        ("inet", "8.8.4.4", 7001),
+        ("inet", "1.1.1.1", 7002),
+    ]
+
+
+def test_the_tracer_shows_every_message_of_a_sendmmsg(tmp_path: Path) -> None:
+    command = StraceTracer(tmp_path / "trace.log").command(["true"])
+    assert "abbrev=!sendmmsg" in command
+    traced = command[command.index("-e", command.index("abbrev=!sendmmsg")) + 1]
+    assert {"?sendmsg", "?sendmmsg"} <= set(traced.removeprefix("trace=").split(","))
+
+
 def test_names_chosen_by_the_helper_cannot_forge_the_trace() -> None:
     # A file name is the helper's to choose. These try to look like other calls, results,
     # an address and an exit line; each must stay a plain path.
@@ -274,6 +302,19 @@ def test_a_millisecond_child_and_a_refused_connection_are_not_missed(tmp_path: P
         seen = observe(skill, script)
         assert seen.spawned == ("/usr/bin/true",)
         assert seen.egress == (Egress(dest_class="private_ip", port=9),)
+
+
+@pytest.mark.usefixtures("needs_tracer")
+def test_udp_sent_with_sendmsg_is_egress(tmp_path: Path) -> None:
+    body = (
+        "import socket\n"
+        "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+        "s.sendmsg([b'x'], [], 0, ('127.0.0.1', 9))\n"
+    )
+    skill, script = make_skill(tmp_path, "udp", body, suffix="py")
+    seen = observe(skill, script)
+    assert seen.run.result.returncode == 0, seen.run.result.stderr
+    assert seen.egress == (Egress(dest_class="private_ip", port=9),)
 
 
 @pytest.mark.usefixtures("needs_tracer")

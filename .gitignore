@@ -65,3 +65,6 @@ WHAT_TO_LEARN.md
 /PROJECT_OVERVIEW.docx
 /PROJECT_OVERVIEW.md
 /FYP1_FINAL_WEEK_PLAN.md
+
+# Built report (regenerate with scripts/report/build.py)
+docs/report/build/

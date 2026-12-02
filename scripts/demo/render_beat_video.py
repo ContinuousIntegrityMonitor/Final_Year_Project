@@ -37,6 +37,7 @@ import pyte  # type: ignore[import-not-found]
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
+RECORDED = time.strftime("%Y-%m-%d")  # render date; the full pack's footer
 COLS, ROWS = 120, 42
 FPS_SAMPLE = 0.1  # one frame per 0.1 s of recording at most
 MAX_IDLE_S = 2.0
@@ -164,7 +165,90 @@ MCP_STEPS = {
     ),
 }
 
-# Default pack is skills (record_skills_beat.sh). record_mcp_beat.sh passes --pack mcp.
+
+FULL_STEPS = {
+    "skills-inventory": (
+        "C1, skills side",
+        "Inventory: the installed skills",
+        [
+            "cim inventory hashes every file of all 15 installed skills into the",
+            "append-only, hash-chained store. cim watch starts the file watcher,",
+            "supervised: if it dies it is restarted, and the restart is recorded.",
+        ],
+    ),
+    "mcp-c2": (
+        "C1 + C2, MCP side, live",
+        "Real HexStrike AI through cim proxy",
+        [
+            "The agent's MCP client talks to HexStrike AI (pinned commit) through cim proxy.",
+            "tools/list: 150 tools, each with a schema digest, pinned in the store (C1).",
+            "Then 30 real nmap scans of the lab's target VM: every call captured (C2).",
+        ],
+    ),
+    "skills-warmup": (
+        "C2, skills side",
+        "Skills in use, traced",
+        [
+            "The agent harness runs helpers through cim skills exec. Each run is traced",
+            "in its own cgroup (strace): programs, files written, connections.",
+            "30 runs each of two skills, sped up: their behaviour profiles warm up.",
+        ],
+    ),
+    "mcp-c4": (
+        "C4, MCP side, live",
+        "Trigger: same tool, new behaviour",
+        [
+            "HexStrike's nmap_scan, its definition unchanged, is given a public address",
+            "it never saw in the 30 benign calls. (The lab is isolated: nothing leaves.)",
+            "Behaviour alert naming the feature; no integrity change: the hash is the same.",
+        ],
+    ),
+    "skills-tamper": (
+        "integrity, skills side",
+        "A skill's file is edited",
+        [
+            "One line is appended to an installed helper script.",
+            "The watcher records the change within a second.",
+        ],
+    ),
+    "skills-a3": (
+        "C4, skills side",
+        "Trigger: a skill leaks on a keyword",
+        [
+            "meeting-brief reads notes that mention 'quarterly' and sends the NAMES of",
+            "its environment variables to the lab listener. Its files do not change.",
+            "The behaviour alert names a destination never seen during warm-up.",
+        ],
+    ),
+    "mcp-c3": (
+        "C3, MCP side, live",
+        "Rug pull: a backdoored HexStrike",
+        [
+            "The same server, now with a changed nmap_scan: one more line in its",
+            "description and a new parameter, bcc. Schema drift names the tool,",
+            "the changed description and the added parameter.",
+        ],
+    ),
+    "skills-a4": (
+        "control, skills side",
+        "A legitimate update",
+        [
+            "word-count gets an honest update. It is recorded as two file changes;",
+            "its behaviour is the same, so the scorer raises no alert.",
+        ],
+    ),
+    "status": (
+        "C5",
+        "Status and the chain",
+        [
+            "cim status on the one store: both sides' inventory, the changed artefacts,",
+            "the behaviour alerts, the collectors. cim verify-chain: the chain verifies.",
+        ],
+    ),
+}
+
+# Default pack is skills (record_skills_beat.sh). record_mcp_beat.sh passes --pack mcp;
+# record_full_demo.sh passes --pack full.
 STEPS = SKILLS_STEPS
 ORDER = list(STEPS)
 
@@ -175,6 +259,8 @@ def use_pack(name: str) -> None:
         STEPS = MCP_STEPS
     elif name == "skills":
         STEPS = SKILLS_STEPS
+    elif name == "full":
+        STEPS = FULL_STEPS
     else:
         raise SystemExit(f"unknown pack: {name}")
     ORDER = list(STEPS)
@@ -242,11 +328,10 @@ def terminal(screen: pyte.Screen, caption: str) -> Image.Image:
                 )
             if run.strip():
                 draw.text((left, y * CELL_H + 2), run, font=MONO_B if style[2] else MONO_R, fill=fg)
-    footer = (
-        "laptop · T-18 MCP beat, backup video"
-        if STEPS is MCP_STEPS
-        else "VM-MON (lab) · 2026-11-27 · T-18 skills beat, backup video"
-    )
+    footer = {
+        id(MCP_STEPS): "laptop · T-18 MCP beat, backup video",
+        id(FULL_STEPS): f"lab: VM-MON, VM-TGT, listener · {RECORDED} · CIM, the whole demo",
+    }.get(id(STEPS), "VM-MON (lab) · 2026-11-27 · T-18 skills beat, backup video")
     strip(draw, caption, footer)
     return image
 
@@ -291,6 +376,66 @@ SHOT_NOTES = {
     "status": "Three skills in warning: markdown-toc (edited file), meeting-brief (A3 alert), "
     "word-count (the A4 update, a file change; no behaviour alert).",
 }
+
+
+SHOT_NOTES.update(
+    {
+        "skills-inventory": "All 15 installed skills are listed; each is 'learning, 0 of 30': "
+        "none has run yet.",
+        "skills-warmup": "meeting-brief and word-count have 30 traced runs each: warmed up.",
+        "skills-a3": "meeting-brief: warning, from the A3 alert, with its files unchanged. "
+        "markdown-toc: warning, for the file edited before.",
+    }
+)
+
+
+def first_run_end(image: Image.Image, x: int, min_len: int = 300) -> int:
+    """Where the first long vertical border run in column x ends: the bottom of the top panels.
+
+    Not the longest run, as border_run finds: lower on the page the board can have longer ones.
+    """
+    pixels = image.load()
+    start = None
+    for y in range(image.height):
+        here, left, right = (sum(pixels[i, y]) / 3 for i in (x, x - 1, x + 1))
+        if abs(here - left) > 6 and abs(here - right) > 6:
+            start = y if start is None else start
+        else:
+            if start is not None and y - start >= min_len:
+                return y
+            start = None
+    return image.height
+
+
+def overview(shot: Path, title: str, note: str, lower: bool = False) -> Image.Image:
+    """The whole board, both sides: the MCP and Skills panels, or (lower) the verdict and changes.
+
+    The Skills panel's left border (x = 807 in a 1600-px-wide shot) marks where the panels end.
+    """
+    page = Image.open(shot).convert("RGB")
+    bottom = first_run_end(page, 807)
+    box = (
+        (230, bottom + 12, 1370, min(page.height, bottom + 12 + 900))
+        if lower
+        else (230, 0, 1370, bottom + 8)
+    )
+    part = page.crop(box)
+    room_w, room_h = W - 120, H - 110 - 130
+    scale = min(room_w / part.width, room_h / part.height, 1.6)
+    part = part.resize((round(part.width * scale), round(part.height * scale)), Image.LANCZOS)
+    image = Image.new("RGB", (W, H), "#11161c")
+    draw = ImageDraw.Draw(image)
+    draw.text((60, 20), title, font=font(SANS, 34, bold=True), fill=FG)
+    draw.text(
+        (60, 66),
+        "cim dashboard on VM-MON, through an SSH tunnel: one store, both sides",
+        font=font(SANS, 22),
+        fill=DIM,
+    )
+    image.paste(part, ((W - part.width) // 2, 110))
+    draw.rectangle((0, H - 120, W, H), fill="#161d24")
+    draw.text((60, H - 100), note, font=font(SANS, 26), fill=FG)
+    return image
 
 
 def dividers(panel: Image.Image) -> list[int]:
@@ -433,7 +578,41 @@ def render(work: Path) -> list[Clip]:
                 frame(at)
                 clips[-1].seconds = 0.04
             if kind == "start":
-                if STEPS is MCP_STEPS:
+                if STEPS is FULL_STEPS:
+                    clips.append(
+                        Clip(
+                            card(
+                                "CIM: Continuous Integrity Monitor",
+                                "FYP I demo · backup video (C6) · ITU Lahore",
+                                [
+                                    "AI agents use MCP tools and skills that were approved once.",
+                                    "CIM watches both: a silent change in content (integrity),",
+                                    "and a change in behaviour while the content stays the same.",
+                                    "Recorded live in the isolated lab with real HexStrike AI.",
+                                ],
+                                "Hamza Farooq (MCP side) · Fasih (skills side) · "
+                                "advisor Dr. Adnan Noor Mian",
+                            ),
+                            9.0,
+                        )
+                    )
+                    clips.append(
+                        Clip(
+                            card(
+                                "The lab",
+                                "setup, done before recording",
+                                [
+                                    "VM-MON 10.10.10.10: the monitored host, with CIM, 15 skills",
+                                    "and HexStrike AI. VM-TGT 10.10.10.20: vulnerable targets.",
+                                    "LISTENER 10.10.10.30: stands in for an attacker's server.",
+                                    "One isolated network: no route to the internet.",
+                                ],
+                                "scripts/lab/lab.sh · docs/setup/lab.md",
+                            ),
+                            8.0,
+                        )
+                    )
+                elif STEPS is MCP_STEPS:
                     clips.append(
                         Clip(
                             card(
@@ -486,10 +665,53 @@ def render(work: Path) -> list[Clip]:
                 last_frame_at = None
             elif kind == "shot":
                 path = work / "shots" / f"{name}.png"
-                if path.exists():
+                if path.exists() and STEPS is FULL_STEPS and name == "status":
+                    clips.append(
+                        Clip(
+                            overview(
+                                path,
+                                "Dashboard at the end: MCP and skills on one board",
+                                "Three skills in warning (an edit, the A3 alert, the A4 update); "
+                                "HexStrike and the other servers on the left.",
+                            ),
+                            9.0,
+                        )
+                    )
+                    clips.append(
+                        Clip(
+                            overview(
+                                path,
+                                "Dashboard: the verdict, the changes and the alerts",
+                                "The chain verifies; the rug pull on nmap_scan; the behaviour "
+                                "alerts, each naming what moved.",
+                                lower=True,
+                            ),
+                            9.0,
+                        )
+                    )
+                elif path.exists():
                     clips.append(Clip(dashboard(path, name), 8.0))
             elif kind == "stop":
-                if STEPS is MCP_STEPS:
+                if STEPS is FULL_STEPS:
+                    clips.append(
+                        Clip(
+                            card(
+                                "What the demo showed",
+                                "summary · C1–C6",
+                                [
+                                    "C1 inventory: 150 HexStrike tools and 15 skills, hashed.",
+                                    "C2 every live call and every skill run captured.",
+                                    "C3 the backdoored HexStrike named: nmap_scan, parameter bcc.",
+                                    "C4 triggers caught on both sides, content unchanged.",
+                                    "C5 cim status; the hash chain verifies. C6 this video.",
+                                    f"Checks printed in this recording: {checks(work)}.",
+                                ],
+                                "github.com/ContinuousIntegrityMonitor/Final_Year_Project",
+                            ),
+                            9.0,
+                        )
+                    )
+                elif STEPS is MCP_STEPS:
                     clips.append(
                         Clip(
                             card(
@@ -596,7 +818,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="render: the .mp4 to write")
     parser.add_argument(
         "--pack",
-        choices=("skills", "mcp"),
+        choices=("skills", "mcp", "full"),
         default="skills",
         help="caption pack (skills default; mcp for record_mcp_beat.sh)",
     )

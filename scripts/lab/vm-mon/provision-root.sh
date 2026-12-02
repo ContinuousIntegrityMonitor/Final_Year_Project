@@ -17,7 +17,7 @@ id cim >/dev/null
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq git strace curl ca-certificates jq python3 python3-venv python3-pip \
-  docker.io qemu-guest-agent >/dev/null
+  docker.io qemu-guest-agent nmap >/dev/null
 usermod -aG docker cim
 loginctl enable-linger cim
 systemctl enable --now docker qemu-guest-agent >/dev/null 2>&1
