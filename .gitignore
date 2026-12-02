@@ -68,3 +68,6 @@ WHAT_TO_LEARN.md
 
 # Built report (regenerate with scripts/report/build.py)
 docs/report/build/
+
+# Personal HTTP gateway routes (copy config/cursor-http-gateway.example.json)
+config/cursor-http-gateway.json

@@ -21,7 +21,7 @@ TOP_FOLDERS = [
     ("src/cim/adjudicator/", "[H leads] LLM adjudication (FYP II placeholder)"),
     ("tests/", "mcp/ [H], skills/ [F], common/ and sys/ [JOINT]"),
     ("corpora/", "mcp/ [H] HexStrike pin and tool lists; skills/ [F] seed skills + MANIFEST.json"),
-    ("config/", "[H] HTTP gateway route file"),
+    ("config/", "[H] example HTTP gateway routes; the real file is gitignored"),
     ("scripts/", "[JOINT] bootstrap, checks, generators, demo and measurement scripts"),
     ("scripts/demo/", "[JOINT] demo video recorders and renderer"),
     ("scripts/lab/", "[F] lab VMs: build, provision, isolate, check"),

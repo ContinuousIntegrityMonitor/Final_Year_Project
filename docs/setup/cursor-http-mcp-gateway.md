@@ -8,11 +8,20 @@ Stdio Playwright (path 1) stays on `cim proxy` and `logs/cursor-playwright.sqlit
 
 ## Start the gateway
 
-From the project root:
+From the project root, once: copy the example and put your own routes in it. The copy is
+gitignored, so your upstream URLs (which can carry account or project ids) stay on your machine.
+
+```text
+cp config/cursor-http-gateway.example.json config/cursor-http-gateway.json
+```
+
+Then:
 
 ```text
 uv run cim http-gateway --config config/cursor-http-gateway.json
 ```
+
+The table below is one machine's routes, as an example.
 
 Default listen: `http://127.0.0.1:8877`. Routes are under `/s/<id>`:
 
@@ -40,7 +49,7 @@ Default listen: `http://127.0.0.1:8877`. Routes are under `/s/<id>`:
   Without this token the gateway **refuses to start** if a route would attach a
   stored Bearer (H1). Routes with no `authorization_env` (e.g. local Graphiti)
   can still run with an empty gateway token.
-- Cursor’s built-in OAuth against the **real** host does not run when the MCP URL is localhost. For OAuth servers, set a Bearer token in the environment named in the route’s `authorization_env` (see `config/cursor-http-gateway.json`), e.g. `CIM_MCP_AUTH_ROMA`. The gateway adds `Authorization: Bearer …` only when the client passed the gateway token and did not send its own Authorization.
+- Cursor’s built-in OAuth against the **real** host does not run when the MCP URL is localhost. For OAuth servers, set a Bearer token in the environment named in the route’s `authorization_env` (see `config/cursor-http-gateway.example.json`), e.g. `CIM_MCP_AUTH_ROMA`. The gateway adds `Authorization: Bearer …` only when the client passed the gateway token and did not send its own Authorization.
 - Graphiti on loopback usually needs no Bearer; if every other route uses `authorization_env`, you still need `CIM_HTTP_GATEWAY_TOKEN` for the process to start.
 - POST bodies must use `Content-Type: application/json`. `Origin: null` is refused.
 
