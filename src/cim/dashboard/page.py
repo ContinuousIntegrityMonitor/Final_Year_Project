@@ -1289,6 +1289,8 @@ def _tamper_disabled(board: Board, connected: bool) -> str:
 
 def _rail(board: Board) -> str:
     waiting = "No calls yet. A line appears each time a tool is used."
+    if board.calls:  # the script draws the pattern after load; until then, say what is coming
+        waiting = f"{len(board.calls)} recent call(s): one line each, drawn as the page loads."
     if board.empty:
         waiting = "Nothing here yet."
     return (

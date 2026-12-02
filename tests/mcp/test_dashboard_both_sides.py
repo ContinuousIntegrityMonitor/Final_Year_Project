@@ -138,3 +138,5 @@ def test_both_panels_come_first_and_a_long_tool_list_is_folded(tmp_path: Path) -
     assert page.index('id="mcp-panel"') < page.index('id="live"')
     assert "151 tools: show the list" in page
     assert "and 144 more" in page  # the MCP panel lists six names, then a count
+    # The store has a call: the first paint of the activity legend must not deny it.
+    assert 'id="print-legend">No calls yet' not in page

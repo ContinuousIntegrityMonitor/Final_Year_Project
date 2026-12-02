@@ -389,13 +389,31 @@ SHOT_NOTES.update(
 )
 
 
+def first_run_end(image: Image.Image, x: int, min_len: int = 300) -> int:
+    """Where the first long vertical border run in column x ends: the bottom of the top panels.
+
+    Not the longest run, as border_run finds: lower on the page the board can have longer ones.
+    """
+    pixels = image.load()
+    start = None
+    for y in range(image.height):
+        here, left, right = (sum(pixels[i, y]) / 3 for i in (x, x - 1, x + 1))
+        if abs(here - left) > 6 and abs(here - right) > 6:
+            start = y if start is None else start
+        else:
+            if start is not None and y - start >= min_len:
+                return y
+            start = None
+    return image.height
+
+
 def overview(shot: Path, title: str, note: str, lower: bool = False) -> Image.Image:
     """The whole board, both sides: the MCP and Skills panels, or (lower) the verdict and changes.
 
     The Skills panel's left border (x = 807 in a 1600-px-wide shot) marks where the panels end.
     """
     page = Image.open(shot).convert("RGB")
-    _, bottom = border_run(page, 807)
+    bottom = first_run_end(page, 807)
     box = (
         (230, bottom + 12, 1370, min(page.height, bottom + 12 + 900))
         if lower
