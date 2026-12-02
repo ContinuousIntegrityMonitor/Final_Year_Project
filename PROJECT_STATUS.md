@@ -30,7 +30,8 @@
 | Item | Owner | Status |
 |------|-------|--------|
 | Merge #66 → #68 → #69 | Fasih (asked 2026-12-02) | Done |
-| Rebase #67 (FASIH_OWN on main); sign MCP test cases later | Hamza | This ship |
+| Rebase #67 (FASIH_OWN on main); sign MCP test cases later | Hamza | Done (#67 merged) |
+| **Evaluation enforce:** auto-disconnect MCP+skills + all agent calls through CIM (E1–E6) | **Fasih** implement+test | Asked [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md) |
 | Report (research outline), `docs/report/`, draft to the advisor by 3 Dec | Fasih drafts; Hamza reviews the MCP chapters | In progress |
 | Test cases (about 20 end-to-end, "reviewed by" column) | Fasih drafts; each member reviews own side by hand | Next |
 | Missing Semester appendix + slide + 3–4 live items; README front page | Fasih | Next |
@@ -40,7 +41,8 @@
 | A joint rehearsal of both halves with both presenters | Both | Open |
 | Slides, Open House poster (both present their own half) | Both | Open |
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
-| FYP II (advisor 2026-12-02): desktop app, agent bridge with no bypass, auto-disconnect, monitor as own user, cloud, full adversarial evaluation. The 5-min dashboard video (FYP-40) follows them | — | Deferred |
+| FYP II (advisor): full desktop app, own-user monitor, cloud, full adversarial eval, Hyperframes video | — | Deferred |
+| Evaluation slice of auto-disconnect + CIM facade (Hamza 2026-12-02) | Fasih | Asked now (not full FYP II product) |
 
 ## Decisions index
 
