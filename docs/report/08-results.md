@@ -42,6 +42,8 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 | `shout` result 3× the largest seen | alert | alert | `result_size` z 10.0 |
 | `shout` result 60 bytes over the largest seen | quiet | quiet | composite z 2.6 |
 
+**Which rule did the work.** Every attack caught in §8.1 was caught by the never-seen rule (5.1): a new `value_class` (A2) or a new destination (A3). The z-score rule fired only on the injected changes above (6 processes, a result 3× the largest). The live attacks are also deterministic: A3's 10 of 10 is the same run repeated, so it shows that detection is reliable, not how likely detection is across varied attacks. That is the adversarial evaluation of FYP II.
+
 **Reading it honestly.** The seed skills are deterministic, so their benign series barely vary and the standard-deviation floor keeps small moves quiet. A benign zero therefore shows that the gate works. It does not show that z ≥ 4 is right for real skills, which vary more; calibration on a realistic benign set is FYP II work.
 
 ## 8.3 Other measured properties
@@ -49,7 +51,7 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 | Property | Plan test | Result | Evidence |
 |---|---|---|---|
 | Proxy completeness | SYS-03 | 100 of 100 calls logged in order; output byte-identical to the server run directly | `tests/mcp/test_proxy.py` |
-| Proxy overhead | SYS-04 | p95 added round-trip latency ≤ 50 ms (60 calls, proxied vs direct) | same |
+| Proxy overhead | SYS-04 | Measured on the laptop (2 December, 5 × 200 echo calls each way): the proxy adds **0.05 ms median, 0.27 ms at p95** to a round trip (direct: 0.01 / 0.03 ms; proxied: 0.07 / 0.30 ms). The test gate is ≤ 50 ms at p95 | `scripts/proxy_overhead.py`; `tests/mcp/test_proxy.py` |
 | Integrity latency | SYS-02 | A skill file edit is recorded within 5 s with inotify, and within the sweep interval without it | `tests/skills/test_skills_watcher.py` |
 | Chain tamper | SYS-14 | Editing, re-dating, moving or deleting a historical record breaks `verify-chain` | `tests/common/test_store.py`, `tests/common/test_chain.py` |
 | Warm-up guarantee | SYS-08 | No alert before 30 observations; zero alerts on 680 benign observations after warm-up | `tests/common/test_scorer.py`; §8.2 |

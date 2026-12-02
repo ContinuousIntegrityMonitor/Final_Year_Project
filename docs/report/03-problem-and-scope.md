@@ -31,7 +31,7 @@ without breaking the agent's session, and without alerting on normal use.
 | AD3 | Code already running as the monitored user (AD2 after its first run) | Read and write that user's files, including the store; signal that user's processes | Gain root |
 | AD4 | A web page in the operator's browser | Send requests to `127.0.0.1` ports | Run code on the host directly |
 
-Trusted in Phase 1: the kernel, the operator, the agent client and CIM's own code on disk. Out of scope: a root or kernel-level attacker, a malicious agent client, attacks on CIM's dependencies, and denial of service against the host.
+Trusted in Phase 1: the kernel, the operator, the agent client, the agent's configuration (which routes its tools and skills through CIM) and CIM's own code on disk. Out of scope: a root or kernel-level attacker, a malicious agent client, attacks on CIM's dependencies, and denial of service against the host.
 
 ## 3.4 The attacks CIM must catch
 
@@ -64,6 +64,12 @@ The FYP I targets are the December criteria of the plan (§2.1), confirmed by th
 In Phase 1 the helpers, the monitor and the store all run as the same Linux user. That shapes what CIM can honestly claim (ADR-007):
 
 > Behaviour is attributed per invocation and cannot be missed by a short-lived process. Against a helper that actively evades the monitor (leaving its cgroup, tampering with its trace), Phase 1 gives no guarantee: helpers and the monitor share one user. Phase 2 separates them.
+
+And for coverage, which bounds both planes:
+
+> CIM sees what is routed through it: an MCP server that the agent starts through `cim proxy` or reaches through the gateway, and a skill helper that the agent harness runs with `cim skills exec`. In Phase 1 nothing forces that routing, and the agent's own configuration is not watched, so a server or helper reached some other way is not monitored. What the agent itself does because a skill's instructions told it to (for example a shell command it runs on its own) is outside both planes: CIM hashes a skill's instructions but does not interpret them. Forcing every call and run through CIM is FYP II work (ADR-008).
+
+In the demo, the skills half plays the harness: the demo script calls `cim skills exec` itself.
 
 And for the store (threat model §7):
 

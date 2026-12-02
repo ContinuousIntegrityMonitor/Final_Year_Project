@@ -20,7 +20,16 @@ The projects below fall into two groups: **agent-specific scanners**, built for 
 
 **5. Falco [R11].** A CNCF runtime-security project that watches Linux system calls through a kernel driver, by default an eBPF probe, and checks every event against rules. A rule describes a behaviour that is not allowed, for example a shell started inside a container. The official rules live in their own repository, and plugins extend Falco to other event sources [R11]. Like CIM's skills collector, it watches system calls as they happen. But its rules are written by hand and describe bad behaviour in general. They do not learn what a particular MCP tool or skill normally does, and an event is attributed to a process or container, not to the tool call or skill run that caused it.
 
-## 2.3 Comparison
+## 2.3 The research CIM's planes build on
+
+The five projects are tools. Each of CIM's three mechanisms also has a research line behind it, and each line names a weakness CIM inherits.
+
+- **File integrity.** Tripwire [R12] introduced the model AIDE follows: a database of signatures for the files that should not change, checked later against the disk. Its authors already stressed that the database and the checker must be protected from the attacker they watch for, the same point §5.7 makes about CIM's store.
+- **Learned behaviour profiles.** Forrest et al. [R13] showed that a process's normal behaviour can be learned from its system calls, and that departures from it reveal intrusions; their profile is a set of short call sequences seen in training, and anything outside the set is anomalous. CIM's never-seen rule (§5.3) is the same idea, applied per tool and per skill to coarser features (programs, write roots, destinations, argument classes).
+- **Evading a learned profile.** Wagner and Soto [R14] showed that an attacker who knows the profile can build a *mimicry* attack out of behaviour the profile already allows. This is the limit §10.1 lists for CIM: an attack that only uses programs, paths and destinations already seen is invisible to its categorical features.
+- **Tamper-evident logs.** Schneier and Kelsey [R15] chained audit-log entries by hash and keyed each entry with a key that evolves and is then destroyed, so an attacker who takes the machine cannot rewrite what was logged before. Crosby and Wallach [R16] replaced the linear chain with a history tree so that an auditor can check any past entry against a published commitment in logarithmic time. CIM's chain is the plain, unkeyed form: it detects edits, but a full rebuild only against a tip kept elsewhere (§5.7). Both papers show the way to close that gap without waiting for remote attestation.
+
+## 2.4 Comparison
 
 | | MCP-Scan [R4] | Cisco MCP Scanner [R6] | SkillSpector [R8] | AIDE [R9] | Falco [R11] | **CIM** |
 |---|---|---|---|---|---|---|
@@ -31,9 +40,9 @@ The projects below fall into two groups: **agent-specific scanners**, built for 
 | Same content, different behaviour (trigger) | No | No | No | No | Only if a hand-written rule matches | **Yes**, against a learned profile per tool and skill |
 | How it decides | Rules and hash comparison | YARA, LLM judge, API | Static and semantic analysis | Hash comparison | Hand-written rules | Hash comparison and statistical drift (z-score, never-seen values) |
 | Evidence an attacker cannot quietly edit | No | No | No | No: keep the database read-only | No | **Edits detected** (hash chain); full rebuild needs an off-host tip |
-| Open source | Not checked | Yes (Apache-2.0) | Yes (Apache-2.0) | Yes | Yes | Yes (public repository) |
+| Open source | Yes (Apache-2.0); now Snyk Agent Scan, closed to outside contributions [R4] | Yes (Apache-2.0) | Yes (Apache-2.0) | Yes | Yes | Yes (public repository) |
 
-## 2.4 The gap CIM fills
+## 2.5 The gap CIM fills
 
 The agent-specific tools look at an MCP tool or a skill **before or between uses**: they read its definition or code and judge it. That catches content that looks malicious and, for MCP-Scan, a definition that changed between two scans. None of them watches what the tool or skill **does each time it is used**. So a trigger is invisible to all three: a tool or helper whose definition and files stay exactly the same, and which misbehaves only on a chosen input.
 

@@ -18,7 +18,11 @@ Known limits:
 - Only what the helper asks the kernel for by name is recorded. Data written through a
   descriptor it inherited, or received from another process, is not a file-write target.
 - A destination is classed by address. Which name was looked up is not recorded, so the
-  `domain` class of the contract is never produced here.
+  `domain` class of the contract is never produced here. A lookup through the system
+  resolver shows only as `unix_socket` (or the resolver's own address), so a name used to
+  carry data out (DNS exfiltration) is not seen.
+- Listening (`bind`, `listen`, `accept`) is not traced: a helper that opens a port and waits
+  records nothing. Nor is I/O submitted through io_uring, which never enters these calls.
 """
 
 from __future__ import annotations
@@ -75,9 +79,12 @@ _OPEN_CALLS: dict[str, tuple[int | None, int, int]] = {
     "openat": (0, 1, 2),
     "openat2": (0, 1, 2),
 }
+# Calls that name where data goes. sendmsg and sendmmsg reach any address an unconnected
+# socket can, like sendto: leaving them out let a helper send UDP to anywhere unrecorded.
+_SEND_CALLS = ("connect", "sendto", "sendmsg", "sendmmsg")
 _WRITE_FLAGS = re.compile(r"\bO_(WRONLY|RDWR|CREAT|TRUNC|APPEND)\b")
 _SPAWN_CALLS = frozenset({"clone", "clone3", "fork", "vfork"})
-_OTHER_CALLS = ("execve", "execveat", "chdir", "fchdir", "connect", "sendto")
+_OTHER_CALLS = ("execve", "execveat", "chdir", "fchdir", *_SEND_CALLS)
 TRACED_CALLS = (*_OTHER_CALLS, *_OPEN_CALLS, *_WRITE_CALLS, *sorted(_SPAWN_CALLS))
 
 _LINE = re.compile(r"^(\d+)\s+(\d+)\.(\d{6})\s+(.*)$")
@@ -292,7 +299,7 @@ def parse_trace(lines: list[str], cwd: str) -> Trace:
             continue
         line = _Line(call.group(1), call.group(2), call.group(3))
         name = line.name
-        if name in ("connect", "sendto"):
+        if name in _SEND_CALLS:
             _read_destination(line, trace)
         if not line.ok:
             continue
@@ -330,21 +337,26 @@ def parse_trace(lines: list[str], cwd: str) -> Trace:
 
 
 def _read_destination(line: _Line, trace: Trace) -> None:
-    """Record where a connect or sendto was aimed.
+    """Record where a connect, sendto, sendmsg or sendmmsg was aimed.
+
+    sendmmsg carries several messages, each with its own address, so every address in the
+    line counts.
 
     A network address counts whatever came of the call: a refused connection still sent a
     packet towards it. A unix socket counts only if the call succeeded. A failed one reached
     nobody, and on some systems every program makes one at start-up, looking for a
     name-service cache that is not running.
     """
+    found = False
     for family, pattern in (("inet", _INET), ("inet6", _INET6)):
-        match = pattern.search(line.skeleton)
-        if match is not None:
+        for match in pattern.finditer(line.skeleton):
             trace.destinations.append((family, line.text_in(match), int(match.group(1))))
-            return
-    match = _UNIX.search(line.skeleton)
-    if match is not None and line.ok:
-        trace.destinations.append(("unix", line.text_in(match), 0))
+            found = True
+    if found:
+        return
+    if line.ok:
+        for match in _UNIX.finditer(line.skeleton):
+            trace.destinations.append(("unix", line.text_in(match), 0))
 
 
 def write_root(path: str, home: str, skill_dir: str) -> str | None:
@@ -399,6 +411,8 @@ class StraceTracer:
         calls = ",".join(f"?{name}" for name in TRACED_CALLS)  # ? = skip names this CPU lacks
         return [
             "strace", "-f", "-ttt", "-y", "-s", "0", "--seccomp-bpf", "-e", "signal=none",
+            # sendmmsg's array of messages would print as [...], hiding every address in it.
+            "-e", "abbrev=!sendmmsg",
             "-e", f"trace={calls}", "-o", str(self.log), "--", *inner,
         ]  # fmt: skip
 

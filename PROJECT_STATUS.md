@@ -1,9 +1,9 @@
 # PROJECT_STATUS — CIM (Layer-1 snapshot)
 
-- **Updated:** 2026-12-02 (advisor's answers)
+- **Updated:** 2026-12-02 (advisor's answers; critical pass; #66, #68, #69 merged)
 - **Phase:** FYP I / Phase 1 (SEE) — target **first week of Dec 2026**: presentation + Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud in FYP II, the product items of #67 in FYP II)
 - **Milestone:** December 2026 demo (C1–C6) — the advisor confirmed C1–C6 are the FYP I targets. **C1–C5 pass live on VM-MON against real HexStrike (2026-12-02, twice in a row)**; **C6: the whole demo recorded live, 2026-12-02**
-- **Org `main` tip:** `bda2b95` (through #65). Open: **#66** (Fasih PASS, to merge) → **#68** (review reply) → report PR; **#67** (handoff) needs a rebase
+- **Org `main`:** through **#69** (report, test cases, Missing Semester, live C2–C6, tracer `sendmsg` fix), merged 2026-12-02 after #66 and #68. Open: **#67** (handoff) needs a rebase and a `T-XX:` title
 - **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
@@ -29,7 +29,8 @@
 
 | Item | Owner | Status |
 |------|-------|--------|
-| Merge #66 → #68 → report PR; rebase #67 | Hamza | #66 has Fasih's PASS |
+| Merge #66 → #68 → #69 | Fasih (asked 2026-12-02) | Done |
+| Rebase and retitle #67; sign the MCP test cases and report chapters (follow-up PR) | Hamza | Open |
 | Report (research outline), `docs/report/`, draft to the advisor by 3 Dec | Fasih drafts; Hamza reviews the MCP chapters | In progress |
 | Test cases (about 20 end-to-end, "reviewed by" column) | Fasih drafts; each member reviews own side by hand | Next |
 | Missing Semester appendix + slide + 3–4 live items; README front page | Fasih | Next |

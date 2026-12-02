@@ -41,6 +41,8 @@ Let *U*_*f* be the union of the values of *f* over every observation in the wind
 
 and every new value is named in the alert. A never-seen value always reaches the threshold, whatever τ_*f* is.
 
+Rule (5.1) is not a statistic: it is an allow-list learned from the window, in the line of Forrest et al. [R13]. It is also the rule that caught every attack in §8.1. The z-score below only covers the counters (processes, programs, writes, destinations, result size).
+
 ## 5.4 Numeric features: an integer z-score, upward only
 
 Let the window hold *n* values *x*₁ … *x*ₙ of *f*, with *S* = Σ *x*ᵢ and *Q* = Σ *x*ᵢ². For the new value *x*:
