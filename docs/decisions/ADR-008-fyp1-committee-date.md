@@ -1,7 +1,7 @@
 # ADR-008: FYP I ends in the first week of December (committee date)
 
 - **Date:** 2026-11-30
-- **Status:** Accepted (Hamza agreed 2026-12-01). Items 3–4 still need the advisor's answer on outline / cloud / which account to invite.
+- **Status:** Accepted (Hamza agreed 2026-12-01). The advisor answered on 2026-12-02 (section "The advisor's answers"): items 3–4 are settled.
 - **Decided by:** the FoS FYP / MS-Thesis Committee set the date. Scope extras proposed by Fasih; accepted by Hamza.
 - **Changes:** ADR-003 (its date, and two items it put off until FYP II). Its main rule stays: FYP I is a working system, and product polish waits for FYP II.
 
@@ -37,3 +37,24 @@ The email also sets requirements for FYP I:
 - The report, the slides and the poster are new work that is not in the plan's task list. They share the week with the joint live demo (C2–C4 against HexStrike on VM-MON).
 - Joint rehearsals have about two days instead of two weeks. The fallback is the stand-in beats, which run offline, and the backup videos.
 - Questions for the advisor: report outline and format; whether cloud is expected now; whether C1–C6 are "all targets"; which GitHub account to invite.
+
+## The advisor's answers (2026-12-02)
+
+Fasih sent 14 questions (`FYP1_Advisor_Questions`, kept off git). The advisor answered every one with the option the team had marked as its preference. Decided:
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Complete functionality | The six targets are enough: C1–C6 of plan section 2.1. |
+| 2 | Work for FYP II | **All of it waits for FYP II:** the monitor as its own Linux user (ADR-007 option C), automatic disconnect / quarantine of a tool or skill (T-29), forcing the agent (Cursor or Claude) through CIM with no bypass, a desktop application in place of the browser dashboard, and the full adversarial evaluation (T-33–T-36). This covers FYP-36, FYP-37 and FYP-38 of Hamza's handoff (`docs/FASIH_OWN_2026-12-01.md`). The advisor was not asked about FYP-40 (the 5-minute dashboard video); it was meant to come after those three, so it waits with them. The C6 backup videos are separate and stay in FYP I. |
+| 3 | Live or recorded | Live on the lab VMs. If a live part fails: the offline version of the same scenario and the backup video, said clearly to be stand-ins. |
+| 4 | Demo machine | Fasih's laptop, which hosts the three lab VMs. |
+| 5 | Report outline | **Research outline.** |
+| 6 | Format and length | No preference was marked, so no answer. The report is written in Markdown (`docs/report/`) and built to both Word and PDF. |
+| 7 | Related work | About 5 related projects in a comparison table, plus a paragraph on the gap CIM fills. Tools and their official documentation count as sources alongside papers. |
+| 8 | Results | A caught / not-caught table per attack, plus the threshold sweep. |
+| 9 | Test cases | Table: ID, purpose, steps, expected result, actual result. About 20 end-to-end acceptance tests. A "reviewed by" column on each. |
+| 10 | Draft review | The advisor reads a draft sent by 3 December. |
+| 11 | The Missing Semester | A mapping in a report appendix, one slide, and 3–4 things shown live. |
+| 12 | Cloud | **Waits for FYP II.** Item 4 of the decision is closed: no cloud part in FYP I; the slides say so. |
+| 13 | Repository | Stays public. The accounts to invite for the advisor and Dr. Adnan Noor Mian are still to be given (the form left them blank). |
+| 14 | Presentation | Both members present, each their own half. Slot length not yet known. |
