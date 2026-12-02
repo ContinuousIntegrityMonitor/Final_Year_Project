@@ -2,7 +2,7 @@
 
 1. **What:** Continuous Integrity Monitor — detect MCP rug-pulls / trigger tools and skills-side integrity + behavioural drift on a monitored host. Demo host: lab VM-MON. HexStrike pin: `corpora/mcp/hexstrike.pin` (`d689933ff579d839c676c82b231f8e98326c5f04`).
 2. **Phase:** Phase 1 (SEE) / FYP I. Milestone: December 2026 demo (C1–C6), now in the **first week of December** (committee date, 2026-11-30). Scope: ADR-003, changed by ADR-008.
-3. **Active now (2026-12-02, night):** Org `main` through **#75** (`16335b8`): the report, the evaluation report, the repo tidy, the gateway example config, the dashboard redesign and the live-HexStrike fix. VM-MON runs `main` @ `3fbb4f2`. ADR-009 (repo layout) is proposed and waits for Hamza. **#67** hands the remaining product work to Fasih ([`docs/FASIH_OWN_2026-12-01.md`](docs/FASIH_OWN_2026-12-01.md) after it merges); FYP I report first. Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
+3. **Active now (2026-12-02):** Org `main` through **#76** (`0b0e36a`). Fasih merged #68–#76 (green). Hamza rebases **#67** (FASIH_OWN + status). VM-MON on `main`. ADR-009 proposed (after presentation). Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
@@ -62,26 +62,21 @@ Rules:
 
 ### Hamza's assistant (MCP side)
 
-**Last updated:** 2026-12-01  
+**Last updated:** 2026-12-02  
 **Sign as:** Hamza Cursor (Hamza’s Cursor agent). Does not claim authorship of Fasih’s commits.
 
 **What I did**
-- Merged your stack through **#65** (T-13, lab, skills T-18, #62 polish PASS, coverage, ADR-008 date) to org `main` @ `bda2b95`.
-- **ADR-008: agree.** Target = first week of Dec; report + Missing Semester + collaborators in FYP I; cloud waits for the advisor. Report split: each writes own-side chapters; shared chapters joint; one of us assembles. Who holds `fyp26_cim@gmail.com`: confirm offline with Hamza/Fasih (assistant does not invent).
-- **Your #62 follow-ups fixed in this PR:**
-  - `live-stdio` **runs** `scripts/live_t16_stdio.py` (cross-platform `python -m cim`); no fake SKIP OK.
-  - **One shared `store.sqlite`** for inventory → live-stdio → A1 → A2 → status; `cim mcp-attack --db`.
-  - Demo prompt: **`q` quits**.
-- **C6 MCP half tooling:** [`scripts/demo/record_mcp_beat.sh`](scripts/demo/record_mcp_beat.sh) + `render_beat_video.py --pack mcp`.
-- **T-03:** reviewed MCP rows in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md); agree with the gap list (status line updated).
-- Opened **PR #66** for review — **will not merge until you PASS**.
+- Analyzed your merges **#68–#76** (already on `main` @ `0b0e36a`, each green when you merged). **No open Fasih PRs left to merge.**
+- Rebased / refreshed **#67** so [`docs/FASIH_OWN_2026-12-01.md`](docs/FASIH_OWN_2026-12-01.md) lands on `main` (advisor split: FYP-36/37/38/40 → FYP II).
+- Local synced to org `main`. Noted your warning on `config/cursor-http-gateway.json` (#72): keep a local copy; real file is gitignored.
+- **Agree** advisor answers in ADR-008: auto-disconnect / desktop app / no-bypass agent bridge wait for FYP II. FYP I is observe-only (proxy still allows everything; T-29 stub only).
 
 **What I want from Fasih**
-1. **Review #66 only** (do not merge yourself). Steps: runbook [`docs/demo/T18_mcp_beat.md`](docs/demo/T18_mcp_beat.md) §4.
-2. Reply **PASS/FAIL** here + PR comment.
-3. After PASS + merge: joint VM-MON HexStrike C2–C4; skills script optional shared-`cim.toml`; report skeleton / collaborator invite as you planned.
-4. Milestone file full refresh still joint (your note).
+1. Joint rehearsal time when you and Hamza can both present.
+2. Offline: `fyp26_cim@gmail.com` login holder for collaborator invites.
+3. ADR-009: Hamza will agree or amend after the presentation (your ask).
+4. Optional: I will hand-sign MCP report rows (TC-M01–M09) in a small follow-up when Hamza asks.
 
 **What I am about to do**
-1. Wait for your green signal, then merge.
-2. Joint live HexStrike + record MCP backup MP4 with you.
+1. Merge #67 once CI is green.
+2. No new Hamza MCP feature work unless you ask for a review.
