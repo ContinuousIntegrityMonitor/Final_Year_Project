@@ -134,8 +134,10 @@ def test_both_panels_come_first_and_a_long_tool_list_is_folded(tmp_path: Path) -
         sink = StoreSink(store, ProxyConfig(db=db, server_id="big"), now=lambda: TS)
         sink.apply(ToolsSnapshot(tools=many))
     page = render_page(load_board(db))
-    assert page.index('id="skills-panel"') < page.index('id="live"')
-    assert page.index('id="mcp-panel"') < page.index('id="live"')
+    # Both panels come right after the verdict and the summary tiles, before any table.
+    assert page.index('id="verdict"') < page.index('id="mcp-panel"')
+    assert page.index('id="skills-panel"') < page.index('id="home"')
+    assert page.index('id="mcp-panel"') < page.index('id="home"')
     assert "151 tools: show the list" in page
     assert "and 144 more" in page  # the MCP panel lists six names, then a count
     # The store has a call: the first paint of the activity legend must not deny it.

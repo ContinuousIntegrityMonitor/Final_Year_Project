@@ -10,256 +10,267 @@ from cim.mcp.envelope import WARMUP, ToolEnvelope
 # A longer tool list is folded away, so the board stays readable with a 150-tool server.
 TOOLS_SHOWN = 12
 
+# System fonts only: the lab VMs have no internet, so a web font would never load there.
 _CSS = """
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
 :root {
   color-scheme: dark;
-  --bg: #12151a;
-  --bg-2: #171b22;
-  --surface: #1c222c;
-  --surface-2: #232a36;
-  --ink: #e8eaed;
-  --muted: #9aa3ad;
-  --line: rgba(232, 234, 237, 0.12);
-  --accent: #6b8cae;
-  --accent-ink: #12151a;
-  --safe: #3d9a6a;
-  --warn: #c45c26;
-  --danger: #c62828;
-  --ridge: #c5ccd6;
-  --pad: #151a21;
+  --bg: #0b0f14;
+  --bg-glow: rgba(79, 140, 255, 0.10);
+  --surface: #111821;
+  --surface-2: #17202b;
+  --surface-3: #1d2834;
+  --ink: #e6edf3;
+  --ink-2: #c3ccd6;
+  --muted: #8b98a8;
+  --line: rgba(148, 163, 184, 0.14);
+  --line-2: rgba(148, 163, 184, 0.24);
+  --accent: #5b8def;
+  --accent-ink: #ffffff;
+  --ok: #34b37b;
+  --info: #5b8def;
+  --warn: #e3a23b;
+  --bad: #f05d5d;
+  --ridge: #a9b6c6;
+  --pad: #0d131a;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.25);
+  --radius: 12px;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #eef1f4;
-  --bg-2: #e4e8ee;
+  --bg: #f4f6f9;
+  --bg-glow: rgba(47, 111, 228, 0.07);
   --surface: #ffffff;
-  --surface-2: #f7f8fa;
-  --ink: #1a2330;
-  --muted: #5b6775;
-  --line: rgba(26, 35, 48, 0.12);
-  --accent: #3d5f80;
+  --surface-2: #f6f8fb;
+  --surface-3: #eef2f7;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #5b6676;
+  --line: rgba(15, 23, 42, 0.09);
+  --line-2: rgba(15, 23, 42, 0.16);
+  --accent: #2f6fe4;
   --accent-ink: #ffffff;
-  --safe: #1f7a4d;
-  --warn: #a84a1a;
-  --danger: #b71c1c;
-  --ridge: #3a4654;
-  --pad: #e8ecf1;
+  --ok: #15803d;
+  --info: #2f6fe4;
+  --warn: #b45309;
+  --bad: #c81e1e;
+  --ridge: #475569;
+  --pad: #f1f4f8;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.05);
 }
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   min-height: 100vh;
   color: var(--ink);
-  font: 15px/1.45 "IBM Plex Sans", "Segoe UI", sans-serif;
+  font: 14px/1.5 var(--sans);
   font-variant-numeric: tabular-nums;
   background:
-    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(107, 140, 174, 0.18), transparent 55%),
-    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(61, 154, 106, 0.08), transparent 50%),
-    linear-gradient(180deg, var(--bg-2), var(--bg) 40%);
+    radial-gradient(900px 420px at 0% -10%, var(--bg-glow), transparent 70%),
+    var(--bg);
 }
+h1, h2, h3, p { margin: 0; }
+code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
 button {
   font: inherit;
   font-weight: 600;
   color: var(--ink);
   background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 0.55rem 1rem;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem;
   cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
+button:hover:not(:disabled) { background: var(--surface-3); }
 button.primary {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: transparent;
 }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.shell {
-  max-width: 72rem;
-  margin: 0 auto;
-  padding: 1.1rem 1.25rem 5.5rem;
-}
-.top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  padding-bottom: 0.9rem;
+
+/* Top bar */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: baseline; gap: 0.55rem; }
-.word {
-  margin: 0;
-  font-size: 0.85rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+.topbar-inner {
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 0.75rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
-h1 {
-  margin: 0;
-  font-size: 1.55rem;
-  font-weight: 650;
-  letter-spacing: -0.03em;
+.brand { display: flex; align-items: center; gap: 0.7rem; }
+.mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(
+    135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #7c5cff)
+  );
+  color: #fff;
+  flex: none;
 }
-.actions { display: flex; align-items: center; gap: 0.7rem; }
-.live {
+.mark svg { width: 18px; height: 18px; }
+.word { font-size: 15px; font-weight: 700; letter-spacing: 0.02em; }
+h1 { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.actions { display: flex; align-items: center; gap: 0.6rem; }
+.chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.92rem;
+  gap: 0.45rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--safe);
-}
+.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.chip.ok .dot { background: var(--ok); }
+.chip.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.chip.bad .dot { background: var(--bad); }
+.live .dot { background: var(--ok); }
 @media (prefers-reduced-motion: no-preference) {
-  .dot { animation: pulse 2.2s ease-in-out infinite; }
+  .live .dot { animation: pulse 2.2s ease-in-out infinite; }
 }
 @keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
+  50% { box-shadow: 0 0 0 5px transparent; }
 }
-#theme {
-  background: transparent;
-  border-color: var(--line);
-  color: var(--ink);
-  font-weight: 500;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.85rem;
-}
-.board {
-  display: grid;
-  grid-template-columns: minmax(14rem, 17rem) minmax(14rem, 1fr) minmax(16rem, 22rem);
-  gap: 1.1rem;
-  margin-top: 1.15rem;
-  align-items: start;
-}
-.board > * { min-width: 0; }
-#home { overflow-x: auto; }
-#home table { table-layout: fixed; width: 100%; }
-#home td { overflow-wrap: anywhere; }
-.verdict, .rail, #home {
+#theme { padding: 0.3rem 0.7rem; font-size: 12.5px; font-weight: 500; border-radius: 999px; }
+
+/* Page */
+.shell { max-width: 80rem; margin: 0 auto; padding: 1.4rem 1.5rem 6rem; }
+#live { display: grid; gap: 1rem; }
+.card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  padding: 1rem 1.05rem 1.1rem;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  min-width: 0;
 }
-.verdict .banner {
-  margin: 0.55rem 0 0;
-  font-size: 1.2rem;
-  line-height: 1.3;
-  font-weight: 600;
-}
-.connection { margin: 0; font-weight: 600; font-size: 0.95rem; }
-.connection.on { color: var(--safe); }
-.connection.off { color: var(--muted); }
-.ok { color: var(--safe); }
-.bad { color: var(--danger); }
-.check { margin: 0.45rem 0 0; color: var(--muted); font-size: 0.88rem; }
-.warning {
-  margin-top: 0.85rem;
-  padding: 0.75rem 0.8rem;
-  border: 1px solid var(--danger);
-  border-radius: 0.65rem;
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-}
-.warning strong { color: var(--danger); }
-.warning p { margin: 0.35rem 0 0; font-size: 0.9rem; }
-.alert-line { margin: 0.85rem 0 0; color: var(--muted); font-size: 0.9rem; }
-.rail h2, #home h2, #mcp-schema h2, #exchange h2, .panel-title {
-  margin: 0 0 0.55rem;
-  font-size: 0.95rem;
-  font-weight: 650;
-}
-.side-panels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem;
-  margin-top: 1rem;
-}
-@media (max-width: 960px) {
-  .side-panels { grid-template-columns: 1fr; }
-}
-.panel-block {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  padding: 1rem 1.05rem;
-}
-.panel-block h2 {
+.card-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-bottom: 1px solid var(--line);
 }
-.panel-block h2 .tag {
-  font-size: 0.72rem;
+.card-head h2 { font-size: 13.5px; font-weight: 650; letter-spacing: 0.005em; }
+.card-body { padding: 0.95rem 1.1rem 1.05rem; }
+.tag, .count {
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.pill {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 0.12rem 0.4rem;
-  border-radius: 0.35rem;
-  border: 1px solid var(--line);
+.count {
+  letter-spacing: 0;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink-2);
 }
-.pill.healthy {
-  color: var(--safe);
-  border-color: color-mix(in srgb, var(--safe) 45%, transparent);
-}
-.pill.learning {
-  color: #c9b66a;
-  border-color: color-mix(in srgb, #c9b66a 45%, transparent);
-}
-.pill.warning {
-  color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
-}
-.skill-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.45rem 0;
-  border-top: 1px solid var(--line);
-  font-size: 0.86rem;
-}
-.skill-line:first-of-type { border-top: 0; padding-top: 0; }
-.skill-line .meta { color: var(--muted); font-size: 0.78rem; margin-top: 0.15rem; }
-.bar {
-  height: 4px;
-  background: var(--pad);
-  border-radius: 2px;
-  margin-top: 0.3rem;
+
+/* Verdict and activity pattern */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem; }
+.verdict {
+  position: relative;
   overflow: hidden;
+  padding: 1.25rem 1.35rem 1.3rem 1.6rem;
 }
-.bar > i {
-  display: block;
-  height: 100%;
-  background: #c9b66a;
-  border-radius: 2px;
+.verdict::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--muted);
 }
-.bar.ready > i { background: var(--safe); }
+.verdict.state-ok::before { background: var(--ok); }
+.verdict.state-warn::before { background: var(--warn); }
+.verdict.state-bad::before { background: var(--bad); }
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.state-ok .kicker { color: var(--ok); }
+.state-warn .kicker { color: var(--warn); }
+.state-bad .kicker { color: var(--bad); }
+.connection { margin-top: 0.75rem; font-size: 13px; color: var(--muted); }
+.connection.on { color: var(--ok); }
+.banner {
+  margin-top: 0.3rem;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  max-width: 48rem;
+}
+.banner code {
+  font-size: 15px;
+  padding: 0.05rem 0.3rem;
+  border-radius: 5px;
+  background: var(--surface-3);
+}
+.ok { color: var(--ok); }
+.bad { color: var(--bad); }
+.check { margin-top: 0.6rem; font-size: 13px; color: var(--muted); }
+.check.ok, .check.bad { font-weight: 500; }
+#warnings { margin-top: 1rem; }
+.warning {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--bad) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bad) 9%, transparent);
+  font-size: 13.5px;
+}
+.warning strong { color: var(--bad); }
+.warning p { margin-top: 0.3rem; color: var(--ink-2); }
+.alert-line { font-size: 13px; color: var(--muted); }
+.rail { display: flex; flex-direction: column; }
+.rail .card-body { display: flex; flex-direction: column; gap: 0.6rem; flex: 1; }
 .print-pad {
-  width: 100%;
-  aspect-ratio: 1 / 1.15;
-  border-radius: 0.55rem;
-  background: var(--pad);
+  flex: 1;
+  min-height: 11rem;
+  border-radius: 10px;
+  background:
+    radial-gradient(
+      circle at 50% 45%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%
+    ),
+    var(--pad);
   border: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.print { width: 88%; height: auto; display: block; }
+.print { width: 62%; max-height: 13rem; height: auto; display: block; }
 .ridge {
   fill: none;
   stroke: var(--ridge);
@@ -270,9 +281,9 @@ h1 {
   stroke-dashoffset: 800;
   animation: draw 0.7s ease forwards;
 }
-.ridge.unusual { stroke: var(--danger); stroke-width: 2.6; }
+.ridge.unusual { stroke: var(--warn); stroke-width: 2.6; }
 .ridge.broken {
-  stroke: var(--danger);
+  stroke: var(--bad);
   stroke-width: 2.4;
   stroke-dasharray: 6 7;
   stroke-dashoffset: 0;
@@ -280,94 +291,199 @@ h1 {
   opacity: 0.85;
 }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-.legend {
-  margin: 0.65rem 0 0;
+.legend { color: var(--muted); font-size: 12.5px; text-align: center; }
+
+/* Summary tiles */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.stat { padding: 0.95rem 1.1rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.stat span {
+  order: -1;
   color: var(--muted);
-  font-size: 0.85rem;
-  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
-.stats {
+.stat b { font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; }
+.stat.hot b { color: var(--bad); }
+.stat.notice b { color: var(--warn); }
+
+/* MCP and Skills panels */
+.side-panels {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.55rem;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1rem;
+  align-items: start;
 }
-.stat {
-  padding: 0.45rem 0.35rem;
-  border-radius: 0.5rem;
-  background: var(--surface-2);
-  text-align: center;
+.note, .empty { color: var(--muted); font-size: 13px; }
+.panel-note { margin-bottom: 0.55rem; }
+.server-line, .skill-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
 }
-.stat b { display: block; font-size: 1.35rem; line-height: 1.1; font-weight: 650; }
-.stat span { color: var(--muted); font-size: 0.75rem; }
-details { margin-top: 0.85rem; }
-summary {
-  cursor: pointer;
-  font-weight: 650;
-  color: var(--accent);
-  list-style: none;
+.server-line:first-of-type { border-top: 0; }
+.name { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.meta { color: var(--muted); font-size: 12px; margin-top: 0.1rem; overflow-wrap: anywhere; }
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.4rem;
 }
-summary::-webkit-details-marker { display: none; }
-#home section { margin-top: 0.95rem; }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
+.skill-line { align-items: flex-start; }
+.skill-line > div { min-width: 0; flex: 1; }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface-3);
 }
+.pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pill.healthy { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.pill.learning { color: var(--info); background: color-mix(in srgb, var(--info) 13%, transparent); }
+.pill.warning { color: var(--warn); background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.bar {
+  height: 4px;
+  background: var(--surface-3);
+  border-radius: 2px;
+  margin-top: 0.4rem;
+  overflow: hidden;
+}
+.bar > i { display: block; height: 100%; background: var(--info); border-radius: 2px; }
+.bar.ready > i { background: var(--ok); }
+
+/* Tables */
+#home {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+#home .wide { grid-column: 1 / -1; }
+.table-wrap { overflow: auto; max-height: 30rem; }
+.table-wrap thead th { position: sticky; top: 0; z-index: 1; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td {
   text-align: left;
-  padding: 0.4rem 0.35rem;
+  padding: 0.55rem 1.1rem;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
-th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
-code, pre {
-  font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace;
-  font-size: 0.82rem;
+th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: var(--surface-2);
 }
-.note, .empty { color: var(--muted); margin: 0.35rem 0 0; font-size: 0.88rem; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+td.mono { color: var(--ink-2); white-space: nowrap; }
+.section .empty, .section .note { padding: 0.85rem 1.1rem; }
+.section .note + .empty { padding-top: 0; }
+.alert-row td:last-child { color: var(--bad); }
+.fold > summary {
+  padding: 0.75rem 1.1rem;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "▸ "; }
+.fold[open] > summary::before { content: "▾ "; }
+
+/* Schema and last call */
+.extra { margin-top: 1rem; }
+#mcp-schema > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.1rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 650;
+  font-size: 13.5px;
+}
+#mcp-schema > summary::-webkit-details-marker { display: none; }
+#mcp-schema[open] > summary { border-bottom: 1px solid var(--line); }
+#mcp-schema pre { margin: 1rem 1.1rem 1.1rem; max-height: 28rem; }
+#exchange h3 {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+#exchange h3:first-child { margin-top: 0; }
+pre {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  background: var(--pad);
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow: auto;
+  color: var(--ink-2);
+}
+
+/* Demo controls */
 .demo-bar {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.45rem;
   justify-content: center;
-  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  border-top: 1px solid var(--line);
-  backdrop-filter: blur(10px);
+  padding: 0.5rem;
+  max-width: calc(100% - 2rem);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(12px);
 }
-#mcp-schema, #exchange {
-  margin-top: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  padding: 1rem 1.05rem;
-}
-#exchange h3 { margin: 0.75rem 0 0.3rem; font-size: 0.9rem; }
-pre {
-  margin: 0;
-  padding: 0.7rem 0.75rem;
-  background: var(--pad);
-  border-radius: 0.5rem;
-  border: 1px solid var(--line);
-  white-space: pre-wrap;
-  overflow-x: auto;
-}
+
 @media (prefers-reduced-motion: reduce) {
   .ridge { animation: none; stroke-dashoffset: 0; }
-  .dot { animation: none; }
+  .live .dot { animation: none; }
 }
-@media (max-width: 960px) {
-  .board { grid-template-columns: 1fr; }
-  .shell { padding-bottom: 7rem; }
-  .stats { grid-template-columns: 1fr 1fr; }
+@media (max-width: 1100px) {
+  .hero, .side-panels { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  #home { grid-template-columns: 1fr; }
+  .skill-grid { grid-template-columns: 1fr; }
+  .topbar-inner { flex-wrap: wrap; }
+  .shell { padding-bottom: 9rem; }
 }
 @media (max-width: 640px) {
-  .top { flex-direction: column; align-items: flex-start; }
+  .shell { padding: 1rem 0.9rem 9rem; }
+  .banner { font-size: 18px; }
   table, tbody, tr, td { display: block; width: 100%; }
   thead {
     position: absolute;
@@ -376,16 +492,24 @@ pre {
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  tr { border-bottom: 1px solid var(--line); padding: 0.35rem 0; }
-  td { border: none; padding: 0.1rem 0; }
+  tr { border-bottom: 1px solid var(--line); padding: 0.45rem 0; }
+  td { border: none; padding: 0.1rem 1.1rem; white-space: normal; }
   td::before {
     content: attr(data-label);
     display: block;
     color: var(--muted);
-    font-size: 0.75rem;
+    font-size: 11px;
   }
 }
 """
+
+# The shield in the top bar.
+_MARK = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/>'
+    '<path d="M8.5 12.5l2.3 2.3 4.7-5"/></svg>'
+)
 
 _SCRIPT = (
     """
@@ -405,12 +529,12 @@ _SCRIPT = (
     if (mode === "light") root.setAttribute("data-theme", "light");
     else root.removeAttribute("data-theme");
     button.textContent = root.getAttribute("data-theme") === "light"
-      ? "Steel theme" : "Pearl theme";
+      ? "Dark mode" : "Light mode";
   }
   applyTheme(savedTheme());
   button.addEventListener("click", function () {
-    var next = root.getAttribute("data-theme") === "light" ? "steel" : "light";
-    try { localStorage.setItem("cim-theme", next === "light" ? "light" : "steel"); } catch (e) {}
+    var next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+    try { localStorage.setItem("cim-theme", next); } catch (e) {}
     applyTheme(next);
   });
   function node(tag, className, text) {
@@ -419,23 +543,49 @@ _SCRIPT = (
     if (text != null) el.textContent = text;
     return el;
   }
-  function cell(label, text) {
-    var td = node("td", "", text);
+  function cell(label, text, className) {
+    var td = node("td", className || "", text);
     td.setAttribute("data-label", label);
     return td;
   }
   function table(headers, rows) {
-    var wrap = document.createElement("table");
+    var wrap = node("div", "table-wrap");
+    var t = document.createElement("table");
     var head = document.createElement("thead");
     var hr = document.createElement("tr");
     headers.forEach(function (name) { hr.appendChild(node("th", "", name)); });
     head.appendChild(hr);
     var body = document.createElement("tbody");
     rows.forEach(function (row) { body.appendChild(row); });
-    wrap.appendChild(head);
-    wrap.appendChild(body);
+    t.appendChild(head);
+    t.appendChild(body);
+    wrap.appendChild(t);
     return wrap;
   }
+  function card(id, title, count, wide) {
+    var box = node("section", "card section" + (wide ? " wide" : ""));
+    box.id = id;
+    var head = node("header", "card-head");
+    head.appendChild(node("h2", "", title));
+    if (count != null) head.appendChild(node("span", "count", String(count)));
+    box.appendChild(head);
+    return box;
+  }
+  function skillAlerts(data) {
+    return (data.skills && data.skills.summary) ? (data.skills.summary.alerts || 0) : 0;
+  }
+  function verdictState(data) {
+    if (data.empty) return "idle";
+    if (!data.chain_ok) return "bad";
+    if (data.alerts.length || skillAlerts(data) || data.changes.length) return "warn";
+    return "ok";
+  }
+  var KICKER = {
+    idle: "Waiting for data",
+    bad: "Integrity broken",
+    warn: "Attention needed",
+    ok: "All clear"
+  };
   function headline(data) {
     var p = node("p", "banner");
     p.id = "status";
@@ -482,10 +632,29 @@ _SCRIPT = (
       "|" + data.chain_ok + "|" + data.broken_at + "|" + data.changes.length +
       "|" + data.connected + "|" + data.alerts.length + "|" + skillsN + "|" + skillWarn;
   }
+  function chainChip(data) {
+    var chip = document.getElementById("chain-chip");
+    if (!chip) return;
+    var label = chip.querySelector("span");
+    chip.className = "chip" + (data.empty ? "" : data.chain_ok ? " ok" : " bad");
+    label.textContent = data.empty
+      ? "No records"
+      : data.chain_ok
+        ? "Chain verified · " + data.record_count + " entries"
+        : "Chain broken";
+  }
   function refresh(data) {
     var sig = signature(data);
     if (sig === seen) return;
     seen = sig;
+    chainChip(data);
+    var verdict = document.getElementById("verdict");
+    if (verdict) {
+      var state = verdictState(data);
+      verdict.className = "card verdict state-" + state;
+      var kicker = document.getElementById("verdict-kicker");
+      if (kicker) kicker.textContent = KICKER[state];
+    }
     var conn = document.getElementById("connection");
     if (conn) conn.replaceWith(connectionLine(data));
     var status = document.getElementById("status");
@@ -494,16 +663,22 @@ _SCRIPT = (
     if (check) check.replaceWith(selfCheck(data));
     var warnings = document.getElementById("warnings");
     if (warnings) warnings.replaceWith(alertLine(data));
-    var home = document.getElementById("home");
-    if (!home) return;
-    home.replaceChildren();
-    home.appendChild(stats(data));
-    home.appendChild(detailList(data));
+    var kpis = document.getElementById("kpis");
+    if (kpis) kpis.replaceWith(stats(data));
     var panels = document.getElementById("side-panels");
     if (panels) {
       panels.replaceChildren();
       panels.appendChild(mcpPanel(data));
       panels.appendChild(skillsPanel(data));
+    }
+    var home = document.getElementById("home");
+    if (home) {
+      home.replaceChildren();
+      home.appendChild(changes(data));
+      home.appendChild(tools(data));
+      home.appendChild(calls(data));
+      home.appendChild(patterns(data));
+      home.appendChild(skillChanges(data));
     }
     showSchema(data);
   }
@@ -537,20 +712,21 @@ _SCRIPT = (
     if (clear) clear.classList.toggle("primary", !connected && data.record_count > 0);
     return p;
   }
-  function stat(value, label) {
-    var box = node("div", "stat");
+  function stat(value, label, tone) {
+    var box = node("div", "card stat" + (tone ? " " + tone : ""));
     box.appendChild(node("b", "", String(value)));
     box.appendChild(node("span", "", label));
     return box;
   }
   function stats(data) {
     var wrap = node("div", "stats");
+    wrap.id = "kpis";
     var skills = (data.skills && data.skills.summary) ? data.skills.summary.skills : 0;
-    var skillAlerts = (data.skills && data.skills.summary) ? (data.skills.summary.alerts || 0) : 0;
+    var alerts = data.alerts.length + skillAlerts(data);
     wrap.appendChild(stat(data.tools.length, "MCP tools"));
     wrap.appendChild(stat(skills, "Skills"));
-    wrap.appendChild(stat(data.changes.length, "MCP changes"));
-    wrap.appendChild(stat(data.alerts.length + skillAlerts, "Alerts"));
+    wrap.appendChild(stat(data.changes.length, "MCP changes", data.changes.length ? "notice" : ""));
+    wrap.appendChild(stat(alerts, "Alerts", alerts ? "hot" : ""));
     return wrap;
   }
   function pill(state) {
@@ -560,27 +736,34 @@ _SCRIPT = (
     var more = names.length - 6;
     return names.slice(0, 6).join(", ") + (more > 0 ? " and " + more + " more" : "");
   }
+  function panel(id, title, tag) {
+    var box = node("section", "card panel-block");
+    box.id = id;
+    var head = node("header", "card-head");
+    head.appendChild(node("h2", "panel-title", title));
+    head.appendChild(node("span", "tag", tag));
+    box.appendChild(head);
+    var body = node("div", "card-body");
+    box.appendChild(body);
+    return { box: box, body: body };
+  }
   function mcpPanel(data) {
-    var box = node("section", "panel-block");
-    box.id = "mcp-panel";
-    var h = node("h2", "panel-title", "MCP");
-    h.appendChild(node("span", "tag", "servers & tools"));
-    box.appendChild(h);
-    box.appendChild(node(
+    var p = panel("mcp-panel", "MCP", "servers & tools");
+    if (!data.servers.length && !data.tools.length) {
+      p.body.appendChild(node("p", "empty", "No MCP servers in this store yet."));
+      return p.box;
+    }
+    p.body.appendChild(node(
       "p",
-      "note",
+      "note panel-note",
       data.servers.length + " server(s), " + data.tools.length + " tool(s), " +
       data.calls.length + " recent call(s)."
     ));
-    if (!data.servers.length && !data.tools.length) {
-      box.appendChild(node("p", "empty", "No MCP servers in this store yet."));
-      return box;
-    }
     data.servers.forEach(function (serverId) {
       var tools = data.tools.filter(function (t) { return t.server_id === serverId; });
-      var line = node("div", "skill-line");
+      var line = node("div", "server-line");
       var left = node("div", "");
-      left.appendChild(node("div", "", serverId));
+      left.appendChild(node("div", "name", serverId));
       left.appendChild(node(
         "div",
         "meta",
@@ -588,33 +771,30 @@ _SCRIPT = (
       ));
       line.appendChild(left);
       line.appendChild(pill(tools.length ? "healthy" : "learning"));
-      box.appendChild(line);
+      p.body.appendChild(line);
     });
-    return box;
+    return p.box;
   }
   function skillsPanel(data) {
-    var box = node("section", "panel-block");
-    box.id = "skills-panel";
-    var h = node("h2", "panel-title", "Skills");
-    h.appendChild(node("span", "tag", "U1"));
-    box.appendChild(h);
+    var p = panel("skills-panel", "Skills", "integrity & behaviour");
     var skills = data.skills;
     if (!skills || !skills.skills || !skills.skills.length) {
-      box.appendChild(node("p", "empty", "No skills in this store yet."));
-      return box;
+      p.body.appendChild(node("p", "empty", "No skills in this store yet."));
+      return p.box;
     }
     var s = skills.summary;
-    box.appendChild(node(
+    p.body.appendChild(node(
       "p",
-      "note",
+      "note panel-note",
       s.skills + " installed · " + s.healthy + " healthy · " +
       s.learning + " learning · " + s.warning + " warning"
     ));
+    var grid = node("div", "skill-grid");
     var warmup = skills.warmup || data.warmup || 30;
     skills.skills.forEach(function (row) {
       var line = node("div", "skill-line");
       var left = node("div", "");
-      left.appendChild(node("div", "", row.name || row.skill_id));
+      left.appendChild(node("div", "name", row.name || row.skill_id));
       var bits = [];
       if (row.integrity && row.integrity.state !== "unchanged") {
         bits.push("files " + row.integrity.state +
@@ -634,9 +814,10 @@ _SCRIPT = (
       left.appendChild(bar);
       line.appendChild(left);
       line.appendChild(pill(row.state || "learning"));
-      box.appendChild(line);
+      grid.appendChild(line);
     });
-    return box;
+    p.body.appendChild(grid);
+    return p.box;
   }
   function alertLine(data) {
     var i;
@@ -678,33 +859,17 @@ _SCRIPT = (
     warn.appendChild(node("p", "", "Output change: " + (drift.output_change || "")));
     return warn;
   }
-  function detailList(data) {
-    var box = document.createElement("details");
-    box.open = true;
-    var summary = document.createElement("summary");
-    summary.textContent = "See the list";
-    box.appendChild(summary);
-    box.appendChild(changes(data));
-    box.appendChild(tools(data));
-    box.appendChild(calls(data));
-    box.appendChild(patterns(data));
-    box.appendChild(skillChanges(data));
-    return box;
-  }
   function skillChanges(data) {
-    var section = node("section", "");
-    section.appendChild(node("h2", "", "Skill changes"));
-    var rows = [];
-    if (data.skills && data.skills.changes) {
-      rows = data.skills.changes.map(function (change) {
-        var tr = document.createElement("tr");
-        tr.appendChild(cell("When", change.ts));
-        tr.appendChild(cell("Skill", change.skill_id));
-        tr.appendChild(cell("Change", change.change));
-        tr.appendChild(cell("Path", change.path || ""));
-        return tr;
-      });
-    }
+    var list = data.skills && data.skills.changes ? data.skills.changes : [];
+    var section = card("sec-skill-changes", "Skill changes", list.length, true);
+    var rows = list.map(function (change) {
+      var tr = document.createElement("tr");
+      tr.appendChild(cell("When", change.ts, "mono"));
+      tr.appendChild(cell("Skill", change.skill_id));
+      tr.appendChild(cell("Change", change.change));
+      tr.appendChild(cell("Path", change.path || ""));
+      return tr;
+    });
     if (!rows.length) section.appendChild(node("p", "empty", "No skill file changes."));
     else section.appendChild(table(["When", "Skill", "Change", "Path"], rows));
     return section;
@@ -796,19 +961,20 @@ _SCRIPT = (
     pump();
   }
   function changes(data) {
-    var section = node("section", "");
-    section.appendChild(node("h2", "", "Changes"));
+    var section = card(
+      "sec-changes", "Changes and alerts", data.changes.length + data.alerts.length, true
+    );
     var rows = data.changes.map(function (change) {
       var tr = document.createElement("tr");
-      tr.appendChild(cell("When", change.ts));
+      tr.appendChild(cell("When", change.ts, "mono"));
       tr.appendChild(cell("Server", change.server_id));
       tr.appendChild(cell("Tool", change.tool));
       tr.appendChild(cell("What changed", change.detail));
       return tr;
     });
     data.alerts.forEach(function (alert) {
-      var tr = document.createElement("tr");
-      tr.appendChild(cell("When", alert.ts));
+      var tr = node("tr", "alert-row");
+      tr.appendChild(cell("When", alert.ts, "mono"));
       tr.appendChild(cell("Server", ""));
       tr.appendChild(cell("Tool", ""));
       tr.appendChild(cell("What changed", "Behaviour alert: " + alert.detail));
@@ -819,8 +985,7 @@ _SCRIPT = (
     return section;
   }
   function tools(data) {
-    var section = node("section", "");
-    section.appendChild(node("h2", "", "Tools"));
+    var section = card("sec-tools", "Tools", data.tools.length, false);
     if (!data.tools.length) {
       section.appendChild(node("p", "empty", "No tools yet."));
       return section;
@@ -840,7 +1005,7 @@ _SCRIPT = (
     });
     var list = table(["Server", "Tool", "Parameters", "Fingerprint"], rows);
     if (rows.length > TOOLS_SHOWN) {
-      var fold = document.createElement("details");
+      var fold = node("details", "fold");
       var label = document.createElement("summary");
       label.textContent = rows.length + " tools: show the list";
       fold.appendChild(label);
@@ -851,15 +1016,14 @@ _SCRIPT = (
     return section;
   }
   function calls(data) {
-    var section = node("section", "");
-    section.appendChild(node("h2", "", "Calls"));
+    var section = card("sec-calls", "Calls", data.calls.length, false);
     if (!data.calls.length) {
       section.appendChild(node("p", "empty", "No calls yet."));
       return section;
     }
     var rows = data.calls.map(function (call) {
       var tr = document.createElement("tr");
-      tr.appendChild(cell("When", call.ts));
+      tr.appendChild(cell("When", call.ts, "mono"));
       tr.appendChild(cell("Tool", call.tool));
       tr.appendChild(cell("Outcome", call.outcome));
       tr.appendChild(cell("Duration", call.duration_us + " µs"));
@@ -869,8 +1033,7 @@ _SCRIPT = (
     return section;
   }
   function patterns(data) {
-    var section = node("section", "");
-    section.appendChild(node("h2", "", "Normal behavior"));
+    var section = card("sec-patterns", "Normal behaviour", data.patterns.length, true);
     section.appendChild(node(
       "p",
       "note",
@@ -903,6 +1066,8 @@ _SCRIPT = (
   function showSchema(data) {
     var box = document.getElementById("schema-body");
     if (!box) return;
+    var count = document.getElementById("schema-count");
+    if (count) count.textContent = String(data.tools ? data.tools.length : 0);
     if (!data.tools || !data.tools.length) {
       box.textContent = "Not connected.";
       return;
@@ -977,6 +1142,13 @@ _SCRIPT = (
 """
 )
 
+_KICKER = {
+    "idle": "Waiting for data",
+    "bad": "Integrity broken",
+    "warn": "Attention needed",
+    "ok": "All clear",
+}
+
 
 def render_page(
     board: Board,
@@ -1003,38 +1175,40 @@ def render_page(
         f"<style>{_CSS}</style>",
         "</head>",
         f'<body data-demo-token="{token_attr}">',
-        '<div class="shell">',
-        '<header class="top">',
+        '<header class="topbar"><div class="topbar-inner">',
         '<div class="brand">',
+        f'<span class="mark">{_MARK}</span>',
+        "<div>",
         '<p class="word">CIM</p>',
-        "<h1>Monitor</h1>",
+        "<h1>Continuous Integrity Monitor</h1>",
+        "</div>",
         "</div>",
         '<div class="actions">',
-        '<p class="live"><i class="dot"></i><span id="live-state">Live</span></p>',
-        '<button type="button" id="theme">Pearl theme</button>',
+        _chain_chip(board),
+        '<p class="chip live"><i class="dot"></i><span id="live-state">Live</span></p>',
+        '<button type="button" id="theme">Light mode</button>',
         "</div>",
-        "</header>",
-        # MCP and Skills side by side at the top, so a shared store shows both sides on
-        # first sight (the board below grows with the tool list).
-        '<div class="side-panels" id="side-panels">',
-        f"{_mcp_panel(board)}{_skills_panel(board)}",
-        "</div>",
+        "</div></header>",
+        '<main class="shell">',
         f'<div id="live" data-sig="{_e(_signature(board, live))}">'
         f"{_body(board, live, demo_disconnected=demo and not live)}</div>",
-        '<section id="mcp-schema">',
-        "<h2>MCP schema</h2>",
+        '<details class="card extra" id="mcp-schema">',
+        f'<summary>MCP schema <span class="count" id="schema-count">{len(board.tools)}</span>'
+        "</summary>",
         f'<pre id="schema-body">{_schema_body(board)}</pre>',
-        "</section>",
-        '<section id="exchange" hidden>',
-        "<h2>Last call</h2>",
+        "</details>",
+        '<section class="card extra" id="exchange" hidden>',
+        '<header class="card-head"><h2>Last call</h2></header>',
+        '<div class="card-body">',
         "<h3>Schema</h3>",
         '<pre id="ex-schema"></pre>',
         "<h3>Input</h3>",
         '<pre id="ex-input"></pre>',
         "<h3>Output</h3>",
         '<pre id="ex-output"></pre>',
-        "</section>",
         "</div>",
+        "</section>",
+        "</main>",
     ]
     if demo:
         parts.extend(
@@ -1068,20 +1242,48 @@ def render_page(
 
 
 def _body(board: Board, connected: bool, *, demo_disconnected: bool = False) -> str:
+    state = _verdict_state(board)
     return (
-        '<div class="board">'
-        '<aside class="verdict">'
+        '<section class="hero">'
+        f'<div class="card verdict state-{state}" id="verdict">'
+        f'<p class="kicker" id="verdict-kicker">{_KICKER[state]}</p>'
         f"{_connection(board, connected)}{_headline(board)}{_self_check(board)}"
         f'<div id="warnings">{_alert_inner(board, demo_disconnected=demo_disconnected)}</div>'
-        "</aside>"
+        "</div>"
         f"{_rail(board)}"
-        '<div id="home">'
+        "</section>"
         f"{_stats(board)}"
-        "<details open><summary>See the list</summary>"
+        # MCP and Skills side by side, so a shared store shows both sides on first sight.
+        f'<div class="side-panels" id="side-panels">{_mcp_panel(board)}{_skills_panel(board)}</div>'
+        '<div id="home">'
         f"{_changes(board)}{_tools(board)}{_calls(board)}{_patterns(board)}"
         f"{_skill_changes(board)}"
-        "</details></div></div>"
+        "</div>"
     )
+
+
+def _skill_alerts(board: Board) -> int:
+    return board.skills.total_alerts if board.skills is not None else 0
+
+
+def _verdict_state(board: Board) -> str:
+    if board.empty:
+        return "idle"
+    if not board.chain_ok:
+        return "bad"
+    if board.alerts or _skill_alerts(board) or board.changes:
+        return "warn"
+    return "ok"
+
+
+def _chain_chip(board: Board) -> str:
+    if board.empty:
+        tone, label = "", "No records"
+    elif board.chain_ok:
+        tone, label = " ok", f"Chain verified · {board.record_count} entries"
+    else:
+        tone, label = " bad", "Chain broken"
+    return f'<p class="chip{tone}" id="chain-chip"><i class="dot"></i><span>{label}</span></p>'
 
 
 def _alert_inner(board: Board, *, demo_disconnected: bool = False) -> str:
@@ -1119,23 +1321,33 @@ def _schema_body(board: Board) -> str:
 
 def _stats(board: Board) -> str:
     skill_n = len(board.skills.skills) if board.skills is not None else 0
-    skill_alerts = board.skills.total_alerts if board.skills is not None else 0
+    alerts = len(board.alerts) + _skill_alerts(board)
     cards = (
-        (len(board.tools), "MCP tools"),
-        (skill_n, "Skills"),
-        (len(board.changes), "MCP changes"),
-        (len(board.alerts) + skill_alerts, "Alerts"),
+        (len(board.tools), "MCP tools", ""),
+        (skill_n, "Skills", ""),
+        (len(board.changes), "MCP changes", " notice" if board.changes else ""),
+        (alerts, "Alerts", " hot" if alerts else ""),
     )
     body = "".join(
-        f'<div class="stat"><b>{value}</b><span>{label}</span></div>' for value, label in cards
+        f'<div class="card stat{tone}"><b>{value}</b><span>{label}</span></div>'
+        for value, label, tone in cards
     )
-    return f'<div class="stats">{body}</div>'
+    return f'<div class="stats" id="kpis">{body}</div>'
 
 
 def _some_names(names: list[str], shown: int = 6) -> str:
     """The first few names, then how many more: a 150-tool server stays one line."""
     more = len(names) - shown
     return ", ".join(names[:shown]) + (f" and {more} more" if more > 0 else "")
+
+
+def _panel(panel_id: str, title: str, tag: str, body: str) -> str:
+    return (
+        f'<section class="card panel-block" id="{panel_id}">'
+        f'<header class="card-head"><h2 class="panel-title">{title}</h2>'
+        f'<span class="tag">{tag}</span></header>'
+        f'<div class="card-body">{body}</div></section>'
+    )
 
 
 def _mcp_panel(board: Board) -> str:
@@ -1148,20 +1360,17 @@ def _mcp_panel(board: Board) -> str:
             names = _some_names([t.name for t in tools]) if tools else "no tools pinned"
             state = "healthy" if tools else "learning"
             lines.append(
-                '<div class="skill-line"><div>'
-                f"<div>{_e(server_id)}</div>"
+                '<div class="server-line"><div>'
+                f'<div class="name">{_e(server_id)}</div>'
                 f'<div class="meta">{_e(names)}</div></div>'
                 f'<span class="pill {state}">{state}</span></div>'
             )
         body = (
-            f'<p class="note">{len(board.servers)} server(s), {len(board.tools)} tool(s), '
-            f"{len(board.calls)} recent call(s).</p>{''.join(lines)}"
+            f'<p class="note panel-note">{len(board.servers)} server(s), '
+            f"{len(board.tools)} tool(s), {len(board.calls)} recent call(s).</p>"
+            f"{''.join(lines)}"
         )
-    return (
-        '<section class="panel-block" id="mcp-panel">'
-        '<h2 class="panel-title">MCP <span class="tag">servers &amp; tools</span></h2>'
-        f"{body}</section>"
-    )
+    return _panel("mcp-panel", "MCP", "servers &amp; tools", body)
 
 
 def _skills_panel(board: Board) -> str:
@@ -1173,7 +1382,7 @@ def _skills_panel(board: Board) -> str:
             f"{len(skills.skills)} installed · {skills.count('healthy')} healthy · "
             f"{skills.count('learning')} learning · {skills.count('warning')} warning"
         )
-        lines: list[str] = [f'<p class="note">{_e(summary)}</p>']
+        lines: list[str] = []
         for row in skills.skills:
             obs = row.profile.observations if row.profile is not None else 0
             if row.integrity != "unchanged":
@@ -1186,17 +1395,16 @@ def _skills_panel(board: Board) -> str:
             ready = " ready" if row.state == "healthy" else ""
             lines.append(
                 '<div class="skill-line"><div>'
-                f"<div>{_e(row.name or row.skill_id)}</div>"
+                f'<div class="name">{_e(row.name or row.skill_id)}</div>'
                 f'<div class="meta">{_e(meta)}</div>'
                 f'<div class="bar{ready}"><i style="width:{width:.1f}%"></i></div>'
                 f'</div><span class="pill {row.state}">{_e(row.state)}</span></div>'
             )
-        body = "".join(lines)
-    return (
-        '<section class="panel-block" id="skills-panel">'
-        '<h2 class="panel-title">Skills <span class="tag">U1</span></h2>'
-        f"{body}</section>"
-    )
+        body = (
+            f'<p class="note panel-note">{_e(summary)}</p>'
+            f'<div class="skill-grid">{"".join(lines)}</div>'
+        )
+    return _panel("skills-panel", "Skills", "integrity &amp; behaviour", body)
 
 
 def _primary(on: bool) -> str:
@@ -1294,12 +1502,32 @@ def _rail(board: Board) -> str:
     if board.empty:
         waiting = "Nothing here yet."
     return (
-        '<aside class="rail"><h2>Activity pattern</h2>'
+        '<aside class="card rail">'
+        '<header class="card-head"><h2>Activity pattern</h2>'
+        '<span class="tag">calls &amp; changes</span></header>'
+        '<div class="card-body">'
         '<div class="print-pad">'
         '<svg id="print" class="print" viewBox="0 0 220 260" role="img" '
         'aria-label="Fingerprint forming"></svg>'
         "</div>"
-        f'<p class="legend" id="print-legend">{waiting}</p></aside>'
+        f'<p class="legend" id="print-legend">{waiting}</p></div></aside>'
+    )
+
+
+def _section(section_id: str, title: str, count: int, body: str, *, wide: bool) -> str:
+    klass = "card section wide" if wide else "card section"
+    return (
+        f'<section class="{klass}" id="{section_id}">'
+        f'<header class="card-head"><h2>{title}</h2><span class="count">{count}</span></header>'
+        f"{body}</section>"
+    )
+
+
+def _table(headers: tuple[str, ...], rows: list[str]) -> str:
+    head = "".join(f"<th>{name}</th>" for name in headers)
+    return (
+        f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead>'
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
@@ -1308,7 +1536,7 @@ def _changes(board: Board) -> str:
     for change in board.changes:
         rows.append(
             "<tr>"
-            + _cell("When", _e(change.ts))
+            + _cell("When", _e(change.ts), mono=True)
             + _cell("Server", _e(change.server_id))
             + _cell("Tool", _e(change.tool))
             + _cell("What changed", _e(change.detail))
@@ -1316,8 +1544,8 @@ def _changes(board: Board) -> str:
         )
     for alert in board.alerts:
         rows.append(
-            "<tr>"
-            + _cell("When", _e(alert.ts))
+            '<tr class="alert-row">'
+            + _cell("When", _e(alert.ts), mono=True)
             + _cell("Server", "")
             + _cell("Tool", "")
             + _cell("What changed", "Behaviour alert: " + _e(alert.detail))
@@ -1326,11 +1554,8 @@ def _changes(board: Board) -> str:
     if not rows:
         body = '<p class="empty">Nothing has changed.</p>'
     else:
-        body = (
-            "<table><thead><tr><th>When</th><th>Server</th><th>Tool</th>"
-            f"<th>What changed</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-        )
-    return f"<section><h2>Changes</h2>{body}</section>"
+        body = _table(("When", "Server", "Tool", "What changed"), rows)
+    return _section("sec-changes", "Changes and alerts", len(rows), body, wide=True)
 
 
 def _skill_changes(board: Board) -> str:
@@ -1342,17 +1567,14 @@ def _skill_changes(board: Board) -> str:
         for change in changes:
             rows.append(
                 "<tr>"
-                + _cell("When", _e(change.ts))
+                + _cell("When", _e(change.ts), mono=True)
                 + _cell("Skill", _e(change.skill_id))
                 + _cell("Change", _e(change.change))
                 + _cell("Path", _e(change.path))
                 + "</tr>"
             )
-        body = (
-            "<table><thead><tr><th>When</th><th>Skill</th><th>Change</th>"
-            f"<th>Path</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-        )
-    return f"<section><h2>Skill changes</h2>{body}</section>"
+        body = _table(("When", "Skill", "Change", "Path"), rows)
+    return _section("sec-skill-changes", "Skill changes", len(changes), body, wide=True)
 
 
 def _tools(board: Board) -> str:
@@ -1371,13 +1593,13 @@ def _tools(board: Board) -> str:
                 + _cell("Fingerprint", f'<code title="{_e(tool.digest)}">{_e(short)}</code>')
                 + "</tr>"
             )
-        body = (
-            "<table><thead><tr><th>Server</th><th>Tool</th><th>Parameters</th>"
-            f"<th>Fingerprint</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-        )
+        body = _table(("Server", "Tool", "Parameters", "Fingerprint"), rows)
         if len(rows) > TOOLS_SHOWN:
-            body = f"<details><summary>{len(rows)} tools: show the list</summary>{body}</details>"
-    return f"<section><h2>Tools</h2>{body}</section>"
+            body = (
+                f'<details class="fold"><summary>{len(rows)} tools: show the list</summary>'
+                f"{body}</details>"
+            )
+    return _section("sec-tools", "Tools", len(board.tools), body, wide=False)
 
 
 def _calls(board: Board) -> str:
@@ -1388,17 +1610,14 @@ def _calls(board: Board) -> str:
         for call in board.calls:
             rows.append(
                 "<tr>"
-                + _cell("When", _e(call.ts))
+                + _cell("When", _e(call.ts), mono=True)
                 + _cell("Tool", _e(call.tool))
                 + _cell("Outcome", _e(call.outcome))
                 + _cell("Duration", f"{call.duration_us} µs")
                 + "</tr>"
             )
-        body = (
-            "<table><thead><tr><th>When</th><th>Tool</th><th>Outcome</th>"
-            f"<th>Duration</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
-        )
-    return "<section><h2>Calls</h2>" + body + "</section>"
+        body = _table(("When", "Tool", "Outcome", "Duration"), rows)
+    return _section("sec-calls", "Calls", len(board.calls), body, wide=False)
 
 
 def _patterns(board: Board) -> str:
@@ -1421,12 +1640,10 @@ def _patterns(board: Board) -> str:
                 + _cell("Median result size", str(pattern.result_size_median))
                 + "</tr>"
             )
-        body = (
-            "<table><thead><tr><th>Tool</th><th>State</th><th>Window</th><th>Errors</th>"
-            "<th>Value classes</th><th>Median result size</th></tr></thead>"
-            f"<tbody>{''.join(rows)}</tbody></table>"
+        body = _table(
+            ("Tool", "State", "Window", "Errors", "Value classes", "Median result size"), rows
         )
-    return f"<section><h2>Normal behavior</h2>{note}{body}</section>"
+    return _section("sec-patterns", "Normal behaviour", len(board.patterns), note + body, wide=True)
 
 
 def _state(pattern: ToolEnvelope) -> str:
@@ -1435,8 +1652,9 @@ def _state(pattern: ToolEnvelope) -> str:
     return f"learning {pattern.observations} of {WARMUP}"
 
 
-def _cell(label: str, value: str) -> str:
-    return f'<td data-label="{_e(label)}">{value}</td>'
+def _cell(label: str, value: str, *, mono: bool = False) -> str:
+    klass = ' class="mono"' if mono else ""
+    return f'<td{klass} data-label="{_e(label)}">{value}</td>'
 
 
 def _e(value: object) -> str:
