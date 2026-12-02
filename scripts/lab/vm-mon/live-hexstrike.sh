@@ -106,8 +106,15 @@ def params(client: Path) -> StdioServerParameters:
 
 
 def records(kind: str) -> list[dict[str, Any]]:
+    # A fresh run counts before the proxy has written anything: no store yet means no records.
+    # (connect() would create an empty file, so check first.)
+    if not STORE.exists():
+        return []
     con = sqlite3.connect(STORE)
     try:
+        table = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'record'"
+        if con.execute(table).fetchone() is None:
+            return []
         rows = con.execute("SELECT payload FROM record WHERE kind = ? ORDER BY id", (kind,))
         return [json.loads(row[0]) for row in rows]
     finally:

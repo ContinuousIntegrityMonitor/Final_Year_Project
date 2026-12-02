@@ -77,7 +77,7 @@ State on org `main` @ `96b309e` (2026-12-02). Each task file in `progress/tasks/
 - A joint rehearsal with Hamza driving the MCP half.
 - Hand review and signature of the 28 test cases (report Chapter 9), each member their own.
 - The adviser's sign-off on the threat model (T-03).
-- VM-MON runs `e063b5c`; move it to `main` before the presentation if time allows (the `sendmsg` fix is the only behaviour change since).
+- Done 2026-12-02: VM-MON moved to `main` @ `3fbb4f2` (new dashboard, `sendmsg` fix), snapshot `cim-3fbb4f2`; `check_lab.sh` PASS; live C2–C5 PASS 5/5 twice after the fresh-store fix to `live-hexstrike.sh`.
 
 ## Remotes
 
