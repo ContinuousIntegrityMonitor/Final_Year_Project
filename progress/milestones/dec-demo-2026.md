@@ -1,14 +1,14 @@
 # December 2026 demo — C1–C6
 
 - **Status:** C1–C5 achieved live on VM-MON (2026-12-02): HexStrike tool calls against VM-TGT (C2), the backdoored HexStrike client (C3) and the MCP trigger (C4) through `cim proxy`, PASS twice in a row. C6: **the whole demo recorded live in the lab, 2026-12-02** (`docs/demo/FULL_DEMO_VIDEO.md`; 3 min 53 s, 21 OK / 0 FAIL). C6: skills backup video done; MCP recorder shipping 2026-12-01. **Full criterion table below is partly stale (last full pass 2026-11-24); joint refresh still due.**
-- **Checked (partial):** 2026-12-01 org `main` @ `bda2b95` (through #65). Earlier full pass 2026-11-24 @ `d25ef41`.
-- **Suite (then):** `uv run pytest -m "not lab"` → 355 passed. Later: 516+ on Fasih’s #62 review.
+- **Checked:** 2026-12-02 org `main` @ `96b309e` (through #69): suite, attacks A1–A4 ×10, sweep, proxy overhead, both demo scripts (`docs/EVALUATION_REPORT.md`). Earlier full pass 2026-11-24 @ `d25ef41`.
+- **Suite:** `uv run pytest -m "not lab"` → 527 passed, coverage 89.68% (2026-12-02, `96b309e`). Earlier: 355 passed (2026-11-24).
 - **Target date:** the **first week of December 2026**, with a presentation and an Open House poster, set by the FoS FYP committee on 2026-11-30. Plan for Thursday 3 December; the exact date follows from the committee ([ADR-008](../../docs/decisions/ADR-008-fyp1-committee-date.md)). Until 2026-11-30 it was the week of 14 December with a dry run the week before (plan section 2.1; Hamza confirmed it on 2026-11-25).
 - **Scope:** ADR-003. Criteria wording below is from the plan, section 2.1.
 
 ## Criteria
 
-**C1 — `cim inventory` shows every bound MCP tool (with schema digests) and every installed skill (with content hashes), all in the append-only store.** Partly achieved.
+**C1 — `cim inventory` shows every bound MCP tool (with schema digests) and every installed skill (with content hashes), all in the append-only store.** **Achieved live (2026-11-27, again 2026-12-02).**
 - Done: `uv run cim inventory --db S --tools-json corpora/mcp/tools_list.json` → `tools=150 … chain=ok pin=written`. The list is the pinned HexStrike `tools/list` (commit `d689933`), recorded on the dev PC, not on VM-MON.
 - Done: `uv run python -m cim.skills inventory --db S --root corpora/skills` → `skills=15 new_baselines=15 chain=ok` into the same store; `cim verify-chain --db S` → `ok (167 records)`. Corpus manifest: `python -m cim.skills corpus verify` → `manifest verifies` (11 benign, 4 suspicious; T-05 PRs #2, #4, T-17 PR #23).
 - Done (2026-11-27): one `cim inventory` covers both sides (T-13, PR #55).
@@ -35,47 +35,49 @@
 - Skills side (a stretch goal in the plan): `uv run python -m cim.skills attack A3 --work <empty dir>` → tree digest unchanged, sweep records no file change, the run after the trigger has a never-seen destination, `PASS`. But no alert record is written: the store holds 15 artefact and 31 behaviour records, and `python -m cim.skills board --json` shows `alerts: 0`. The alert waits on the scorer.
 - Done on the lab (2026-11-27), skills side: A3 on VM-MON against the lab listener → PASS, `skill_behaviour_drift` naming `private_ip:9000`; the listener logged the payload. Open: no MCP trigger against HexStrike yet.
 
-**C5 — `cim status` shows inventory, events, alerts; chain verification passes.** Partly achieved.
+**C5 — `cim status` shows inventory, events, alerts; chain verification passes.** **Achieved live (2026-12-02).**
+- **Done live:** on VM-MON the demo store's `cim status` lists the inventory, 1 changed artefact and 1 behaviour alert; `cim verify-chain` ok (189 records).
 - Done: `uv run cim verify-chain --db S` → `ok (N records) tip=…`; `--expect-tip` and `--min-count` catch a chain cut short (PR #11, `tests/common/test_store.py::test_cli_catches_a_chain_that_was_cut_short`).
 - Done: `cim dashboard --db S` shows tools, calls, changes and alerts, with MCP and Skills panels (PR #21 read model, wired in PR #28).
-- In review (PR `T-13: cim status and cim events`): `cim status` shows store and chain, inventory (both sides), findings as changed artefacts, behaviour alerts, monitor events, capture faults and learning state; `--json`; exit 0 clean / 1 otherwise. `cim events` lists every record by side. Checked on a live `cim proxy` store (1 MCP behaviour alert) and an A3 store (1 skill alert), both exit 1.
-- Done on VM-MON (2026-11-27): `cim status --require-watch` exit 0 with `cim watch` running under systemd and supervising the skills watcher (T-13 stage 4, PR #58, still in review).
+- Done (merged, T-13): `cim status` shows store and chain, inventory (both sides), findings as changed artefacts, behaviour alerts, monitor events, capture faults and learning state; `--json`; exit 0 clean / 1 otherwise. `cim events` lists every record by side. Checked on a live `cim proxy` store (1 MCP behaviour alert) and an A3 store (1 skill alert), both exit 1.
+- Done on VM-MON (2026-11-27): `cim status --require-watch` exit 0 with `cim watch` running under systemd and supervising the skills watcher (T-13 stage 4, PR #58, merged 2026-11-28).
 
-**C6 — Backup video recorded; demo script committed to the repo.** Not achieved.
-- No demo script is in the repo (searched `docs/` and the root). No video recorded. Both belong to T-18 (rehearsals), which has no progress file yet.
+**C6 — Backup video recorded; demo script committed to the repo.** **Achieved (2026-12-02).**
+- Video: the whole demo, both sides, live in the lab, one store; 3 min 53 s; 21 OK / 0 FAIL (`docs/demo/FULL_DEMO_VIDEO.md`; the MP4 is on Fasih's laptop, not in git). Earlier: skills-half video, 2026-11-27.
+- Demo scripts: `scripts/demo_skills_beat.sh`, `scripts/demo_mcp_beat.py`, `scripts/lab/vm-mon/live-hexstrike.sh`, recorder `scripts/demo/record_full_demo.sh`; runbooks in `docs/demo/`.
 
 ## Building blocks
 
-State on org `main` @ `d25ef41`. "Task file" is what `progress/tasks/T-XX.md` says, where it differs.
+State on org `main` @ `96b309e` (2026-12-02). Each task file in `progress/tasks/` has the detail.
 
 | Task | State | Evidence |
 |---|---|---|
-| T-01 infra / CI | Done | `ci-push` and `merge-gate` workflows; assistant exchange PR #10 |
-| T-02 contract | 1.0, then 1.0.1 and 1.1.0 merged (additions only) | `637b043`; PR #26, `tests/common/test_schema_v11.py`. MCP writers have not adopted the 1.1 fields yet (`docs/CONTRACT_V1_1.md` section 3) |
-| T-03 threat model | Draft v0.10 on `main` | PR #24. v0.11 and v0.12 are in open PRs #29 and #30. Waits on Hamza's review of the MCP rows, then the adviser |
-| T-04 MCP lab | Done (pin, topology, harness); lab built 2026-11-27 | `0d87cf9`; pin `corpora/mcp/hexstrike.pin`; 150-tool list `corpora/mcp/tools_list.json`. VM-MON, VM-TGT, listener: `scripts/lab/lab.sh`, `docs/setup/lab.md`; `scripts/lab/check_lab.sh` PASS |
-| T-05 skills runner + corpus | Done | PRs #2, #4; `corpus verify` |
-| T-06 baseline store | Merged; fixes S1, S3–S5 merged | PRs #1, #11. ADR-006 (S2) accepted in PR #28; its hash-formula code is not written. Task file: IP |
-| T-07 MCP inventory | On `main` since 2026-11-09 | merge `d1af665` (no PR); `cim inventory` above. Task file: IP |
+| T-01 infra / CI | Done | `ci-push` and `merge-gate` workflows |
+| T-02 contract | Done: 1.0, 1.0.1, 1.1.0; MCP writers on 1.1 | PR #26; Hamza's #34–#44 |
+| T-03 threat model | v0.13; Hamza reviewed the MCP rows (2026-12-01); waits for the adviser's sign-off | `docs/THREAT_MODEL.md` |
+| T-04 MCP lab | Done; lab built 2026-11-27 | `scripts/lab/`, `docs/setup/lab.md`, `scripts/lab/check_lab.sh` |
+| T-05 skills runner + corpus | Done | PRs #2, #4 |
+| T-06 baseline store | Done; hash v2 (ADR-006) in `6092525` | PRs #1, #11 |
+| T-07 MCP inventory | Done | `cim inventory` |
 | T-08 skills inventory | Done | PR #5 |
-| T-09 MCP proxy | On `main` since 2026-11-09; fixes P1–P3 merged | `d1af665`; PR #12. Task file: IP |
+| T-09 MCP proxy | Done | PR #12; overhead +0.07 ms median |
 | T-10 skills watcher | Done | PR #6 |
-| T-11 behaviour collector | Done | PR #7. Helper / monitor boundary: ADR-007 in open PR #30 |
-| T-12 rug-pull detector | On `main` since 2026-11-09; fixes D1–D5, C1 merged | `d1af665`; PR #13. Task file: IP |
-| T-13 pipeline / `cim` CLI | In progress: config loader and CLI restructure in review | PR #25 (design), #34 (agreed), #51 (config loader), PR `T-13: cli.py restructure`; `cim status` is still a stub |
-| T-14 MCP envelope | On `main` since 2026-11-09 | `d1af665`; `cim envelope`. Task file: IP |
-| T-15 skills profile | Done (feature half); read model wired into the dashboard | PRs #8, #21, #28 |
-| T-16 scorer | Shared scorer on `main`, both sides alert; threshold sweep recorded | PRs #42, #43, #46, #47, #49; `docs/results/T16_threshold_sweep.md`. No `progress/tasks/T-16.md` |
-| T-16b HTTP gateway | Merged; H1 fixed | PRs #16, #28. M2, M3, M5, L1 still reproduce. Task file still says "PR open" |
-| T-17 attack pack | Skills half (A3, A4) built; MCP half (A1, A2) not in the repo | PR #23; `python -m cim.skills attack A3\|A4` |
-| T-18 rehearsals + video | Not started | no task file, no demo script |
+| T-11 behaviour collector | Done; `sendmsg`/`sendmmsg` traced since `96b309e` | PR #7, ADR-007 |
+| T-12 rug-pull detector | Done | PR #13 |
+| T-13 pipeline / `cim` CLI | Done (2026-11-28) | PRs #51, #55–#59 |
+| T-14 MCP envelope | Done | `cim envelope` |
+| T-15 skills profile | Done | PRs #8, #21, #28 |
+| T-16 scorer | Done; sweep 0 of 680 at z ≥ 4 | PRs #42–#49; `docs/results/T16_threshold_sweep.md`. No `progress/tasks/T-16.md` |
+| T-16b HTTP gateway | Done; H1, M2, M3, M5, L1 fixed | PRs #16, #28; `ee4122e` |
+| T-17 attack pack | Done (2026-12-02): all four attacks pass, all four run on the lab | `cim mcp-attack`, `python -m cim.skills attack` |
+| T-18 rehearsals + video | Video and scripts done; joint rehearsal with Hamza open | `docs/demo/` |
 
 ## Still open for December
 
-- The lab is built on Fasih's machine (2026-11-27): VM-MON (CIM + skills + HexStrike at the pin), VM-TGT (3 vulhub targets, pinned by digest) and the listener, all isolated on 10.10.10.0/24, each with a `base` snapshot; `scripts/lab/check_lab.sh` PASS, including A3 against the lab listener. Still to do: HexStrike tool calls against VM-TGT (C2), the rug-pull swap (C3) and the MCP trigger (C4) live.
-- T-13 is in progress: a single two-sided `cim inventory` (C1) comes with the CLI restructure PR, `cim status` (C5) with the status PR; `cim watch` is next.
-- No live HexStrike call has been made through the proxy or gateway.
-- No backup video and no demo script (C6, T-18).
+- A joint rehearsal with Hamza driving the MCP half.
+- Hand review and signature of the 28 test cases (report Chapter 9), each member their own.
+- The adviser's sign-off on the threat model (T-03).
+- VM-MON runs `e063b5c`; move it to `main` before the presentation if time allows (the `sendmsg` fix is the only behaviour change since).
 
 ## Remotes
 
