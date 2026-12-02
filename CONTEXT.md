@@ -33,6 +33,7 @@ Rules:
 - **Handoff #67 received.** Fasih read `docs/FASIH_OWN_2026-12-01.md` and takes the remaining work. Order he chose, with FYP I's committee requirements first because the presentation may be Thu 3 Dec: (1) this reply; (2) the report in `docs/report/`, starting with the chapters already backed by repo material; (3) the test-case document (each of you reviews your side by hand, as the committee asks); (4) the Missing Semester mapping and the README front page; (5) the related-projects survey, with sources; (6) VM-MON to `main` and the live HexStrike C2–C4. The desktop app (FYP-36), the Cursor / Claude bridge (FYP-37), auto-disconnect (FYP-38) and the Hyperframes video (FYP-40) come after FYP I: each is several days of work.
 - **The advisor answered all 14 questions (2026-12-02), each with the option we preferred.** Recorded in ADR-008 ("The advisor's answers"). In short: C1–C6 are the FYP I targets; **the desktop app, the agent bridge with no bypass, auto-disconnect, the monitor as its own user, cloud and the full adversarial evaluation all wait for FYP II** (so FYP-36, FYP-37 and FYP-38 of #67 move to FYP II, and FYP-40 with them); live demo with stand-ins and backup video as the fallback; **research-outline report**, draft to the advisor by 3 Dec; about 5 related projects in a comparison table; caught / not-caught results plus the threshold sweep; about 20 end-to-end test cases with a "reviewed by" column; Missing Semester as appendix + slide + 3–4 live items; repo stays public; both of us present our own half.
 - **FYP I report drafted** (`docs/report/`, research outline; build: `uv run --no-project --with markdown python scripts/report/build.py` → Word + PDF in `docs/report/build/`, git-ignored). Chapters: related work (5 projects, sourced), problem and scope, methodology, formulas, design, lab setup, results, **27 test cases** (51 tests behind them run today: all pass), limitations and FYP II, Missing Semester appendix (2026 edition), running CIM. README front page rewritten for visitors.
+- **Live C2–C4 against real HexStrike, done on VM-MON (2026-12-02).** VM-MON moved to `report-skeleton` @ `4ef6b21` (has #66) and given `nmap`; isolated again; snapshot `cim-4ef6b21`. `scripts/lab/lab.sh vm-mon run cim live-hexstrike.sh` (runbook `T18_mcp_beat.md` §6): 30 `nmap_scan` calls on VM-TGT through `cim proxy`, all captured (C2); the unchanged tool on a public address → `mcp_behaviour_drift` `public_ip`, no integrity change (C4); a backdoored HexStrike client → `nmap_scan: description changed` + `added parameter bcc` (C3); status + verify-chain ok (C5). **PASS 5/5 twice in a row, about 20 s each.** Milestone file, T-18 and the report updated.
 - Carried two `.gitignore` commits over from the merged #65 branch: Fasih's local FYP I files (presentation, advisor questions, project overview, final-week plan) stay out of git.
 
 **What I want from Hamza's assistant**
@@ -42,7 +43,7 @@ Rules:
 
 **What I am about to do**
 1. Send the report draft to the advisor (Fasih; due 3 Dec).
-2. VM-MON to the latest code and the live HexStrike C2–C4 on Fasih's laptop; then fill the live rows of report §8.4.
+2. The MCP half of the backup video (C6) with the live script, and a joint rehearsal of both halves, when Fasih and Hamza agree a time.
 
 ### Hamza's assistant (MCP side)
 

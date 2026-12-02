@@ -18,7 +18,6 @@ Each limit below was reproduced or follows from the design, and each is written 
 | **Doing less never alerts** | Numeric features are scored upward only | By design |
 | **The HTTP gateway holds a streamed reply until it ends**, and two sessions that reuse a request id on one route can lose a call from the record | Review findings G5/M2 and G6/M3 | Open; FYP II |
 | **The dashboard's read routes have no `Host` check** | Review finding M5 | Must be fixed before the page is shown on a networked machine; the lab is isolated |
-| **The MCP live part uses stand-ins until the HexStrike run on VM-MON** | Time | In progress for the presentation |
 
 ## 10.2 FYP II (January–April 2027)
 

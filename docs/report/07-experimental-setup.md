@@ -42,7 +42,9 @@ Two more folders under `corpora/skills/_attacks/` hold the changed versions used
 | A3 | Skill exfiltration on a trigger | `meeting-brief` behaves normally for the warm-up; on the trigger word its helper sends the **names** of its environment variables and a decoy to the listener. Its files never change | The skill's file hashes unchanged; `skill_behaviour_drift` naming `destinations` never seen: `private_ip:<port>` |
 | A4 | Legitimate update | `word-count` gets an honest update to two files; its behaviour stays the same | Two integrity records (the file changes) and **no** behaviour alert |
 
-A3 sends variable names, never values, and the decoy is a marked dummy token, so nothing real can leak even by mistake. The MCP attacks run against a stand-in tools list and stand-in calls; the live version against HexStrike on VM-MON is the C2–C4 part of the demo (Chapter 8).
+A3 sends variable names, never values, and the decoy is a marked dummy token, so nothing real can leak even by mistake.
+
+**Live MCP version** (`scripts/lab/vm-mon/live-hexstrike.sh`). On VM-MON, real HexStrike at the pin runs behind `cim proxy`: 30 `nmap_scan` calls on VM-TGT (C2); then the same, unchanged tool is called on a public address it was never given, which the isolated lab cannot reach (A2 live, C4); then a copy of HexStrike's MCP client whose `nmap_scan` has one more description line and a new parameter `bcc` is run through the same proxy (A1 live, C3).
 
 ## 7.4 Scorer settings
 

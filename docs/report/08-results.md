@@ -9,6 +9,8 @@
 | A1 | MCP rug pull | Laptop (stand-in tools list) | PASS on every run of the test suite and the demo script | **Caught**: integrity records name `nmap_scan` (description changed; added parameter `bcc`) | `tests/mcp/test_mcp_attacks.py`; `cim mcp-attack A1` |
 | A2 | MCP trigger tool | Laptop (stand-in calls) | as above | **Caught**: `mcp_behaviour_drift`, `value_class` never seen: `public_ip` | same; `cim mcp-attack A2` |
 | A2 (live client) | Trigger through a real MCP client and `cim proxy` | Laptop, real SDK client and server | PASS | **Caught**: `mcp_behaviour_drift`, `value_class` never seen: `private_ip` | `scripts/live_t16_stdio.py` |
+| A2 (live, lab) | HexStrike's `nmap_scan`, unchanged, on a public address after 30 benign scans of VM-TGT | VM-MON, real HexStrike | 2 | **Caught both times**: `nmap_scan changed how it is used: value class public_ip`; no integrity record | `scripts/lab/vm-mon/live-hexstrike.sh` |
+| A1 (live, lab) | Backdoored HexStrike MCP client through the same proxy | VM-MON, real HexStrike | 2 | **Caught both times**: `nmap_scan: description changed`, `nmap_scan: added parameter bcc (string)` | same |
 | A3 | Skill exfiltration on a trigger | Laptop | 10 | **Caught 10 of 10**; file hashes unchanged in every run | `progress/tasks/T-17.md`; `cim skills attack A3` |
 | A3 (lab) | The same, to the real listener | VM-MON → LISTENER | 1 | **Caught**: `destinations` never seen: `private_ip:9000`; the listener logged the 148-byte payload from 10.10.10.10 | `docs/setup/lab.md` |
 | A4 | Legitimate update | Laptop | 10 | **No false alarm in 10 of 10**: the update recorded as two file changes, no behaviour alert | `progress/tasks/T-17.md`; `cim skills attack A4` |
@@ -58,11 +60,11 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 
 | # | Criterion | Status (2 December 2026) |
 |---|---|---|
-| C1 | Inventory of tools and skills in the store | **Met** on VM-MON: 15 skills; HexStrike's 150 tools listed through `cim proxy` |
-| C2 | Live session through the proxy, every call captured | **Met with a stand-in** (real SDK client and server through `cim proxy`). Live HexStrike scans of VM-TGT: in progress |
-| C3 | Rug-pull alert with a diff | **Met with a stand-in** (A1). Backdoored HexStrike on VM-MON: in progress |
-| C4 | Trigger alert naming the feature, hash unchanged | **Met** on the skills side in the lab (A3); MCP side with a stand-in (A2) |
-| C5 | `cim status` and chain verification | **Met** on the laptop and on VM-MON |
+| C1 | Inventory of tools and skills in the store | **Met live** on VM-MON: 15 skills; HexStrike's 150 tools listed through `cim proxy` and pinned |
+| C2 | Live session through the proxy, every call captured | **Met live** (2 Dec): 30 HexStrike `nmap_scan` calls on VM-TGT through `cim proxy`, 30 of 30 captured, every reply reporting an open port |
+| C3 | Rug-pull alert with a diff | **Met live** (2 Dec): the backdoored HexStrike client gives `description changed` and `added parameter bcc (string)` |
+| C4 | Trigger alert naming the feature, hash unchanged | **Met live** on both sides: MCP (`value class public_ip`, no integrity change) and skills (A3, `private_ip:9000`, file hashes unchanged) |
+| C5 | `cim status` and chain verification | **Met live** on VM-MON: the demo store lists the inventory, 1 changed artefact and 1 behaviour alert; `verify-chain` ok (189 records) |
 | C6 | Backup video and demo script | Skills half: script committed, video recorded (2 m 52 s). MCP half: script and recorder committed, video to record |
 
-**Demo rehearsals.** The skills beat ran 16 of 16 steps twice on VM-MON (25 s each without pauses). The MCP beat passes 6 of 6 steps in about 4 s on the laptop.
+**Demo rehearsals.** The live MCP part ran twice in a row on VM-MON on 2 December (PASS 5/5, about 20 s each). The skills beat ran 16 of 16 steps twice on VM-MON (25 s each without pauses). The MCP stand-in beat passes 6 of 6 steps in about 4 s on the laptop.

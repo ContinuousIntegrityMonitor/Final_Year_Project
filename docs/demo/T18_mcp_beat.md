@@ -57,7 +57,23 @@ Reply **PASS/FAIL** in `CONTEXT.md` (Fasih’s section). **Hamza will merge only
 
 ## 6. VM-MON live HexStrike (joint)
 
-On VM-MON as `cim`, with HexStrike at the pin and `cim watch` up:
+**Live C2–C5 in one command** (Fasih, 2026-12-02), from the laptop:
+
+```bash
+scripts/lab/lab.sh vm-mon run cim live-hexstrike.sh     # about 20 s; PASS 5/5
+```
+
+It starts HexStrike's server at the pin on VM-MON and, through `cim proxy` into a fresh demo store
+(`~/demo-live/store.sqlite`, the operator store is left alone): **C2** 30 `nmap_scan` calls on VM-TGT,
+all captured; **C4** the same unchanged tool on a public address it was never given →
+`mcp_behaviour_drift` naming `public_ip` and no integrity change; **C3** a backdoored copy of
+HexStrike's MCP client (`nmap_scan`: one more description line, a new parameter `bcc`) → schema drift
+naming both; **C5** `cim status` and `cim verify-chain` on the demo store. Run twice in a row on
+2026-12-02: PASS 5/5 both times. VM-MON needs `nmap` (in `provision-root.sh` since 2026-12-02).
+Show it on the dashboard: `scripts/lab/vm_mon.sh ssh cim 'cd ~ && .local/bin/uv run --project cim cim dashboard --db demo-live/store.sqlite --port 8765'`
+with the tunnel `-L 8765:127.0.0.1:8765`.
+
+The older stand-in commands, on VM-MON as `cim`, with HexStrike at the pin and `cim watch` up:
 
 ```bash
 # Prefer one shared store for the stage dashboard

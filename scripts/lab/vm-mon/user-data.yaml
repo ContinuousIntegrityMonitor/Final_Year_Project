@@ -34,6 +34,7 @@ packages:
   - python3-pip
   - docker.io
   - qemu-guest-agent
+  - nmap          # HexStrike's nmap_scan runs it against VM-TGT (C2)
 runcmd:
   - [usermod, -aG, docker, cim]
   - [loginctl, enable-linger, cim]   # a systemd user session for cim: cgroup scopes, cim watch

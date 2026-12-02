@@ -5,7 +5,7 @@
 ## 9.1 How to read the table
 
 - **Steps** say what a person does; the **automated test** named under each case does the same thing and is what CI runs on every pull request.
-- **Actual** is the result of running that test, or the command named, on **2 December 2026** on Fasih's laptop (Fedora 44, Python 3.12), at the code of PR #66. All 51 automated tests behind these 27 cases passed (`pytest` on the list in §9.5), and both demo scripts passed.
+- **Actual** is the result of running that test, or the command named, on **2 December 2026** on Fasih's laptop (Fedora 44, Python 3.12), at the code of PR #66. All 51 automated tests behind these 28 cases passed (`pytest` on the list in §9.5), and both demo scripts passed.
 - A case marked **lab** also ran on the isolated lab VMs on the date given.
 
 ## 9.2 Skills side (TC-S, Fasih)
@@ -37,6 +37,7 @@
 | TC-M07 | **A2:** a trigger tool is caught while its definition is unchanged | `cim mcp-attack A2` (30 warm-up calls with private addresses, then a public one) | `mcp_behaviour_drift` naming `value_class` never seen: `public_ip` | Pass. *Test:* `test_a2_trigger_writes_behaviour_alert` | |
 | TC-M08 | Live trigger through a real client and the proxy | `scripts/live_t16_stdio.py`: 35 calls to `shout`, then one holding a private IP | `mcp_behaviour_drift` naming `private_ip`; chain valid | Pass. *Test:* `test_demo_mcp_beat_live_stdio`; also run by hand on 2 Dec | |
 | TC-M09 | The HTTP gateway captures and protects tokens | Route a client through `cim http-gateway`; start a route that injects a token without a gateway token; send `Origin: null` | Calls recorded; the gateway refuses to start; the request is refused | Pass. *Tests:* `test_gateway_records_list_and_call`, `test_h1_refuses_start_when_authorization_env_without_gateway_token`, `test_h1_origin_null_and_non_json_post_are_refused` | |
+| TC-M10 | **Live C2–C4 against real HexStrike (lab)** | On VM-MON: `scripts/lab/lab.sh vm-mon run cim live-hexstrike.sh` | 150 tools pinned; 30 of 30 `nmap_scan` calls on VM-TGT captured; `mcp_behaviour_drift` naming `public_ip` with no integrity change; schema drift naming `nmap_scan` and `bcc`; chain valid | Pass, 5 of 5 checks, twice in a row on 2 Dec (about 20 s each). **Lab** | |
 
 ## 9.4 Whole system (TC-J, joint)
 
