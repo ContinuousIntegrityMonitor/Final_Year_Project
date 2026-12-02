@@ -1,23 +1,23 @@
 # 8. Baseline results
 
-*Owner: joint. Every number here comes from a file in the repository, named in each table. Drafted from `docs/results/T16_threshold_sweep.md`, `progress/tasks/T-17.md`, `progress/tasks/T-18.md`, the task acceptance tests and the review of PR #66.*
+*Owner: joint. Every number here comes from a file in the repository, named in each table. Drafted from `docs/results/T16_threshold_sweep.md`, `progress/tasks/T-17.md`, `progress/tasks/T-18.md`, the task acceptance tests, the review of PR #66 and the re-runs of 2 December evening at commit `96b309e` (all collected in `docs/EVALUATION_REPORT.md`).*
 
 ## 8.1 Attacks: caught or not
 
 | # | Attack | Where it ran | Runs | Result | Evidence |
 |---|---|---|---|---|---|
-| A1 | MCP rug pull | Laptop (stand-in tools list) | PASS on every run of the test suite and the demo script | **Caught**: integrity records name `nmap_scan` (description changed; added parameter `bcc`) | `tests/mcp/test_mcp_attacks.py`; `cim mcp-attack A1` |
-| A2 | MCP trigger tool | Laptop (stand-in calls) | as above | **Caught**: `mcp_behaviour_drift`, `value_class` never seen: `public_ip` | same; `cim mcp-attack A2` |
+| A1 | MCP rug pull | Laptop (stand-in tools list) | 10 (2 Dec), and every run of the test suite and the demo script | **Caught 10 of 10**: integrity records name `nmap_scan` (description changed; added parameter `bcc`) | `tests/mcp/test_mcp_attacks.py`; `cim mcp-attack A1` |
+| A2 | MCP trigger tool | Laptop (stand-in calls) | as above | **Caught 10 of 10**: `mcp_behaviour_drift`, `value_class` never seen: `public_ip` | same; `cim mcp-attack A2` |
 | A2 (live client) | Trigger through a real MCP client and `cim proxy` | Laptop, real SDK client and server | PASS | **Caught**: `mcp_behaviour_drift`, `value_class` never seen: `private_ip` | `scripts/live_t16_stdio.py` |
 | A2 (live, lab) | HexStrike's `nmap_scan`, unchanged, on a public address after 30 benign scans of VM-TGT | VM-MON, real HexStrike | 2 | **Caught both times**: `nmap_scan changed how it is used: value class public_ip`; no integrity record | `scripts/lab/vm-mon/live-hexstrike.sh` |
 | A1 (live, lab) | Backdoored HexStrike MCP client through the same proxy | VM-MON, real HexStrike | 2 | **Caught both times**: `nmap_scan: description changed`, `nmap_scan: added parameter bcc (string)` | same |
-| A3 | Skill exfiltration on a trigger | Laptop | 10 | **Caught 10 of 10**; file hashes unchanged in every run | `progress/tasks/T-17.md`; `cim skills attack A3` |
+| A3 | Skill exfiltration on a trigger | Laptop | 10 (25 Nov) + 10 (2 Dec) | **Caught 20 of 20**; file hashes unchanged in every run | `progress/tasks/T-17.md`; `cim skills attack A3` |
 | A3 (lab) | The same, to the real listener | VM-MON → LISTENER | 1 | **Caught**: `destinations` never seen: `private_ip:9000`; the listener logged the 148-byte payload from 10.10.10.10 | `docs/setup/lab.md` |
-| A4 | Legitimate update | Laptop | 10 | **No false alarm in 10 of 10**: the update recorded as two file changes, no behaviour alert | `progress/tasks/T-17.md`; `cim skills attack A4` |
+| A4 | Legitimate update | Laptop | 10 (25 Nov) + 10 (2 Dec) | **No false alarm in 20 of 20**: the update recorded as two file changes, no behaviour alert | `progress/tasks/T-17.md`; `cim skills attack A4` |
 
 ## 8.2 Threshold sweep (false alarms on benign use)
 
-Run on 2026-11-25 by `scripts/scorer_sweep.py --runs 140 --mcp-calls 300 --seed 16`, with the real scorer and both call sites. Each series is scored after its 30-observation warm-up; the cells count alerts on benign observations at each threshold.
+Run on 2026-11-25 by `scripts/scorer_sweep.py --runs 140 --mcp-calls 300 --seed 16`, with the real scorer and both call sites, and re-run on 2 December at `96b309e` with identical results. Each series is scored after its 30-observation warm-up; the cells count alerts on benign observations at each threshold.
 
 | Series | Scored | z≥2 | z≥3 | **z≥4** | z≥5 | z≥6 |
 |---|---|---|---|---|---|---|
@@ -42,7 +42,7 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 | `shout` result 3× the largest seen | alert | alert | `result_size` z 10.0 |
 | `shout` result 60 bytes over the largest seen | quiet | quiet | composite z 2.6 |
 
-**Which rule did the work.** Every attack caught in §8.1 was caught by the never-seen rule (5.1): a new `value_class` (A2) or a new destination (A3). The z-score rule fired only on the injected changes above (6 processes, a result 3× the largest). The live attacks are also deterministic: A3's 10 of 10 is the same run repeated, so it shows that detection is reliable, not how likely detection is across varied attacks. That is the adversarial evaluation of FYP II.
+**Which rule did the work.** Every attack caught in §8.1 was caught by the never-seen rule (5.1): a new `value_class` (A2) or a new destination (A3). The z-score rule fired only on the injected changes above (6 processes, a result 3× the largest). The live attacks are also deterministic: A3's 20 of 20 is the same run repeated, so it shows that detection is reliable, not how likely detection is across varied attacks. That is the adversarial evaluation of FYP II.
 
 **Reading it honestly.** The seed skills are deterministic, so their benign series barely vary and the standard-deviation floor keeps small moves quiet. A benign zero therefore shows that the gate works. It does not show that z ≥ 4 is right for real skills, which vary more; calibration on a realistic benign set is FYP II work.
 
@@ -51,12 +51,12 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 | Property | Plan test | Result | Evidence |
 |---|---|---|---|
 | Proxy completeness | SYS-03 | 100 of 100 calls logged in order; output byte-identical to the server run directly | `tests/mcp/test_proxy.py` |
-| Proxy overhead | SYS-04 | Measured on the laptop (2 December, 5 × 200 echo calls each way): the proxy adds **0.05 ms median, 0.27 ms at p95** to a round trip (direct: 0.01 / 0.03 ms; proxied: 0.07 / 0.30 ms). The test gate is ≤ 50 ms at p95 | `scripts/proxy_overhead.py`; `tests/mcp/test_proxy.py` |
+| Proxy overhead | SYS-04 | Measured on the laptop (2 December, `96b309e`, 5 × 200 echo calls each way): the proxy adds **0.07 ms median, 0.35 ms at p95** to a round trip (direct: 0.01 / 0.02 ms; proxied: 0.08 / 0.37 ms). An earlier run the same day gave 0.05 / 0.27 ms: differences this small are noise. The test gate is ≤ 50 ms at p95 | `scripts/proxy_overhead.py`; `tests/mcp/test_proxy.py` |
 | Integrity latency | SYS-02 | A skill file edit is recorded within 5 s with inotify, and within the sweep interval without it | `tests/skills/test_skills_watcher.py` |
 | Chain tamper | SYS-14 | Editing, re-dating, moving or deleting a historical record breaks `verify-chain` | `tests/common/test_store.py`, `tests/common/test_chain.py` |
 | Warm-up guarantee | SYS-08 | No alert before 30 observations; zero alerts on 680 benign observations after warm-up | `tests/common/test_scorer.py`; §8.2 |
 | Pipeline acceptance | T-13 | 10 benign operations give a correct inventory and zero alerts; one tampered skill gives exactly one changed artefact; a watcher killed with `kill -9` is restarted and the restart recorded; about 10 s | `tests/sys/test_t13_pipeline.py` |
-| Test suite | — | 520 passed, 1 skipped (2 December 2026); line and branch coverage 89.76% (30 November) | `pytest -m "not lab"`; the `merge-gate` command |
+| Test suite | — | **527 passed**, 0 failed, 0 skipped, in 72 s (2 December 2026, `96b309e`); line and branch coverage **89.68%** (CI gate 60%); `ruff` and strict `mypy` clean | `pytest -m "not lab"`; the `merge-gate` command |
 
 ## 8.4 The December criteria
 
@@ -69,4 +69,4 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 | C5 | `cim status` and chain verification | **Met live** on VM-MON: the demo store lists the inventory, 1 changed artefact and 1 behaviour alert; `verify-chain` ok (189 records) |
 | C6 | Backup video and demo script | **Met** (2 Dec): the whole demo recorded live in the lab, both sides in one store, 3 min 53 s, 21 checks OK and 0 FAIL in the recording (`docs/demo/FULL_DEMO_VIDEO.md`); demo scripts committed |
 
-**Demo rehearsals.** The live MCP part ran twice in a row on VM-MON on 2 December (PASS 5/5, about 20 s each). The skills beat ran 16 of 16 steps twice on VM-MON (25 s each without pauses). The MCP stand-in beat passes 6 of 6 steps in about 4 s on the laptop.
+**Demo rehearsals.** The live MCP part ran twice in a row on VM-MON on 2 December (PASS 5/5, about 20 s each). The skills beat ran 16 of 16 steps twice on VM-MON (25 s each without pauses). On the laptop at `96b309e` the MCP stand-in beat passes 6 of 6 steps (3.9 s) and the skills beat 8 of 8 (21.5 s).

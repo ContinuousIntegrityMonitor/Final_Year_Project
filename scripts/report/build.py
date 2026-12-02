@@ -1,6 +1,8 @@
 """Build the FYP I report from docs/report/*.md into one Word file and one PDF.
 
-usage: uv run --no-project --with markdown python scripts/report/build.py [--out DIR]
+usage: uv run --no-project --with markdown python scripts/report/build.py [--out DIR] [--evaluation]
+
+With --evaluation it builds the single evaluation report, docs/EVALUATION_REPORT.md, instead.
 
 Needs LibreOffice (`soffice`) for the Word and PDF conversion and ImageMagick (`magick`)
 to turn the SVG figures into PNG. The chapters are the source of truth: the built files
@@ -23,6 +25,8 @@ import markdown
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = ROOT / "docs" / "report"
 NAME = "CIM_FYP1_Report"
+EVALUATION = ROOT / "docs" / "EVALUATION_REPORT.md"
+EVALUATION_NAME = "CIM_FYP1_Evaluation"
 
 # Reading order. Each file starts with one level-1 heading.
 CHAPTERS = [
@@ -95,8 +99,8 @@ def chapter_html(path: Path, images: dict[str, Path]) -> str:
     return html.replace("<table>", '<table border="1" cellpadding="4" cellspacing="0">')
 
 
-def build(out: Path) -> tuple[Path, Path]:
-    missing = [name for name in CHAPTERS if not (REPORT / name).is_file()]
+def build(out: Path, sources: list[Path], name: str, title: str) -> tuple[Path, Path]:
+    missing = [str(path) for path in sources if not path.is_file()]
     if missing:
         sys.exit(f"missing chapters: {', '.join(missing)}")
     for tool in ("soffice", "magick"):
@@ -111,15 +115,15 @@ def build(out: Path) -> tuple[Path, Path]:
             for svg in sorted((REPORT / "figures").glob("*.svg"))
         }
         images |= {f"figures/{png.name}": png for png in sorted((REPORT / "figures").glob("*.png"))}
-        parts = [chapter_html(REPORT / name, images) for name in CHAPTERS]
+        parts = [chapter_html(path, images) for path in sources]
         parts[0] = re.sub(r"<h1>", '<h1 class="first">', parts[0], count=1)
         html = (
             "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-            f"<title>CIM FYP I report</title><style>{CSS}</style></head><body>"
+            f"<title>{title}</title><style>{CSS}</style></head><body>"
             + "\n".join(parts)
             + "</body></html>"
         )
-        source = tmp / f"{NAME}.html"
+        source = tmp / f"{name}.html"
         source.write_text(html, encoding="utf-8")
 
         profile = (tmp / "lo-profile").as_uri()
@@ -137,13 +141,13 @@ def build(out: Path) -> tuple[Path, Path]:
             check=True,
             capture_output=True,
         )
-        docx = tmp / f"{NAME}.docx"
+        docx = tmp / f"{name}.docx"
         subprocess.run(
             [*lo, "--convert-to", "pdf", "--outdir", str(tmp), str(docx)],
             check=True,
             capture_output=True,
         )
-        pdf = tmp / f"{NAME}.pdf"
+        pdf = tmp / f"{name}.pdf"
         for built in (docx, pdf):
             if not built.is_file():
                 sys.exit(f"LibreOffice did not write {built.name}")
@@ -154,8 +158,15 @@ def build(out: Path) -> tuple[Path, Path]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=REPORT / "build")
+    parser.add_argument(
+        "--evaluation", action="store_true", help="build docs/EVALUATION_REPORT.md instead"
+    )
     args = parser.parse_args()
-    for path in build(args.out):
+    if args.evaluation:
+        built = build(args.out, [EVALUATION], EVALUATION_NAME, "CIM FYP I evaluation report")
+    else:
+        built = build(args.out, [REPORT / name for name in CHAPTERS], NAME, "CIM FYP I report")
+    for path in built:
         print(path)
 
 
