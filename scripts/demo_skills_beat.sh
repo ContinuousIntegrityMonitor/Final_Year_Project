@@ -240,13 +240,15 @@ step_inventory() {
     fail "the dashboard did not start (port $DASH_PORT taken?): rerun with --dashboard-port N inventory"
   fi
   printf '\n%sdashboard: http://127.0.0.1:%s  (Skills panel)%s\n' "$BOLD" "$DASH_PORT" "$OFF"
+  # On stdin, not as an argument: with the MCP beat in the same store the board is over
+  # 128 KiB, the most Linux passes in one argument.
   check "dashboard Skills panel lists all 15 skills" py -c '
 import json, sys
-board = json.loads(sys.argv[1])
+board = json.load(sys.stdin)
 summary = board["skills"]["summary"]
 print("  /api/board skills summary:", summary)
 sys.exit(0 if summary["skills"] == 15 else 1)
-' "${board:-null}" 2>/dev/null
+' <<<"${board:-null}"
 }
 
 step_watch() {
@@ -398,7 +400,8 @@ step_status() {
 import json, subprocess, sys
 s = json.loads(subprocess.run(sys.argv[1:] + ["-m", "cim", "status", "--json"],
                               capture_output=True, text=True).stdout)
-names = sorted(f["artefact"] for f in s["findings"])
+# Skills findings only: the MCP beat may share this store (demo_mcp_beat.py --db).
+names = sorted(f["artefact"] for f in s["findings"] if f["artefact"].startswith("skill "))
 print("  findings:", names, "alerts:", s["behaviour_alerts"], "chain:", s["chain"]["reason"])
 ok = (names == ["skill markdown-toc", "skill word-count"] and s["behaviour_alerts"]["skills"] >= 1
       and s["chain"]["ok"] and s["collectors"]["watch"]["running"])

@@ -2,7 +2,9 @@
 """T-18: MCP half of the December demo (stand-in path). Runbook: docs/demo/T18_mcp_beat.md.
 
 One shared ``store.sqlite`` under ``--work`` for inventory, live-stdio, A1, A2 and status
-(stage decision: one store). VM-MON / HexStrike live beats stay in the runbook §6.
+(stage decision: one store). ``--db`` puts them in another store instead, such as the skills
+beat's, so one dashboard shows both sides on stage. VM-MON / HexStrike live beats stay in the
+runbook §6.
 """
 
 from __future__ import annotations
@@ -73,7 +75,7 @@ def step_reset(work: Path, tools: Path, origin: str) -> bool:
     return _ok("fresh workspace + cim.toml", (work / "cim.toml").is_file())
 
 
-def step_inventory(work: Path) -> bool:
+def step_inventory(work: Path, db: Path) -> bool:
     result = _cim(
         work,
         "inventory",
@@ -82,17 +84,16 @@ def step_inventory(work: Path) -> bool:
         "--side",
         "mcp",
         "--db",
-        "store.sqlite",
+        str(db),
     )
     out = result.stdout + result.stderr
     print(out.strip())
     ok = result.returncode == 0 and "tools=" in out and "chain=ok" in out
-    return _ok("cim inventory (MCP) → store.sqlite", ok, f"exit={result.returncode}")
+    return _ok(f"cim inventory (MCP) → {db.name}", ok, f"exit={result.returncode}")
 
 
-def step_live_stdio(work: Path, *, allow_skip: bool) -> bool:
+def step_live_stdio(db: Path, *, allow_skip: bool) -> bool:
     """Real MCP SDK client → cim proxy → sdk_server (C2 stand-in on the laptop)."""
-    db = work / "store.sqlite"
     script = REPO / "scripts" / "live_t16_stdio.py"
     if not script.is_file():
         return _ok("live-stdio skipped (no script)", allow_skip)
@@ -118,9 +119,8 @@ def step_live_stdio(work: Path, *, allow_skip: bool) -> bool:
     return _ok("live-stdio through cim proxy (C2)", ok, f"exit={result.returncode}")
 
 
-def step_a1(work: Path) -> bool:
+def step_a1(work: Path, db: Path) -> bool:
     attack_dir = work / "a1"
-    db = work / "store.sqlite"
     result = _cim(
         work,
         "mcp-attack",
@@ -141,9 +141,8 @@ def step_a1(work: Path) -> bool:
     )
 
 
-def step_a2(work: Path, warmup: int) -> bool:
+def step_a2(work: Path, db: Path, warmup: int) -> bool:
     attack_dir = work / "a2"
-    db = work / "store.sqlite"
     result = _cim(
         work,
         "mcp-attack",
@@ -163,8 +162,7 @@ def step_a2(work: Path, warmup: int) -> bool:
     return _ok("A2 trigger into shared store + behaviour alert", ok and alert)
 
 
-def step_status(work: Path) -> bool:
-    db = work / "store.sqlite"
+def step_status(work: Path, db: Path) -> bool:
     result = _cim(work, "status", "--db", str(db))
     print(result.stdout.strip())
     chain = _cim(work, "verify-chain", "--db", str(db))
@@ -198,6 +196,13 @@ def main() -> int:
         type=Path,
         default=REPO / "corpora" / "mcp" / "tools_list.json",
     )
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="store to write into (default: <work>/store.sqlite); e.g. the skills beat's store, "
+        "so one dashboard shows both sides",
+    )
     parser.add_argument("--origin", default="demo-host")
     parser.add_argument("--warmup", type=int, default=30)
     parser.add_argument("--no-pause", action="store_true")
@@ -215,6 +220,7 @@ def main() -> int:
             wanted.append(name)
         else:
             parser.error(f"unknown step: {name}")
+    db = (args.db or args.work / "store.sqlite").resolve()
     failed = 0
     for step in wanted:
         print(f"\n== {step} ==")
@@ -230,15 +236,15 @@ def main() -> int:
         if step == "reset":
             ok = step_reset(args.work, args.tools_json, args.origin)
         elif step == "inventory":
-            ok = step_inventory(args.work)
+            ok = step_inventory(args.work, db)
         elif step == "live-stdio":
-            ok = step_live_stdio(args.work, allow_skip=args.allow_skip_live)
+            ok = step_live_stdio(db, allow_skip=args.allow_skip_live)
         elif step == "a1":
-            ok = step_a1(args.work)
+            ok = step_a1(args.work, db)
         elif step == "a2":
-            ok = step_a2(args.work, args.warmup)
+            ok = step_a2(args.work, db, args.warmup)
         else:
-            ok = step_status(args.work)
+            ok = step_status(args.work, db)
         print(f"  time {time.perf_counter() - started:.1f}s")
         if not ok:
             failed += 1

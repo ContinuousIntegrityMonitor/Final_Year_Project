@@ -34,6 +34,10 @@ uv run python scripts/demo_mcp_beat.py reset inventory live-stdio a1 a2 status
 
 Expect every step `OK` and a final `PASS: N/N steps`. Use `--allow-skip-live` only on hosts where the MCP SDK path cannot run (not for the staged demo).
 
+## 3b. One board with the skills beat
+
+`--db <store>` writes every step into another store instead of `<work>/store.sqlite`, such as the skills beat's, so one dashboard shows both sides. Running order and commands: [`T18_skills_beat.md`](T18_skills_beat.md) §4b. Rehearsed three times on 2026-12-02: all steps OK.
+
 ## 4. How Fasih should review / test this PR
 
 1. `uv sync --all-extras`

@@ -113,6 +113,36 @@ def test_demo_mcp_beat_shared_store(tmp_path: Path) -> None:
     assert (work / "store.sqlite").is_file()
 
 
+def test_demo_mcp_beat_db_writes_into_another_store(tmp_path: Path) -> None:
+    """--db: the MCP beat appends to a store it did not create (the skills beat's), one board."""
+    from cim.common.store.baseline import BaselineStore
+
+    work = tmp_path / "beat"
+    shared = tmp_path / "skills-beat" / "store.sqlite"
+    shared.parent.mkdir()
+    with BaselineStore(shared) as store:
+        aid = store.get_or_create_artefact("skill", "word-count", "demo-host")
+        store.append_record(aid, "artefact", {"skill_id": "word-count"}, "2026-12-02T00:00:00Z")
+    script = REPO / "scripts" / "demo_mcp_beat.py"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_", "COVERAGE_"))}
+    done = subprocess.run(
+        [sys.executable, str(script), "--work", str(work), "--db", str(shared), "--no-pause"]
+        + ["reset", "inventory", "a1", "a2", "status"],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out
+    assert not (work / "store.sqlite").exists()
+    with BaselineStore(shared) as store:
+        types = {row.type for row in store.read_artefacts()}
+        assert store.verify_chain().ok
+    assert {"skill", "mcp_server", "mcp_tool"} <= types
+
+
 def test_demo_mcp_beat_live_stdio(tmp_path: Path) -> None:
     """C2 stand-in: real SDK client through cim proxy into the shared store."""
     work = tmp_path / "beat-live"

@@ -111,3 +111,30 @@ def test_attack_stores_visible_on_dashboard(tmp_path: Path) -> None:
     assert board_a2.alerts or board_a2.patterns, "A2 should leave alert/pattern evidence"
     page = render_page(board_a2)
     assert "Record is safe" in page or "Something new" in page or "alert" in page.lower()
+
+
+def test_a_behaviour_alert_never_claims_a_disconnect(tmp_path: Path) -> None:
+    """FYP I disconnects nothing (ADR-008): the warning names the drift, not a disconnect."""
+    db = tmp_path / "a2.sqlite"
+    assert run_a2(tmp_path / "a2", db=db).passed
+    page = render_page(load_board(db))
+    assert "Strange behaviour detected." in page
+    assert "disconnected" not in page.split('<div id="warnings">', 1)[1].split("</div>", 1)[0]
+    assert "Behaviour alert: " in page  # the Changes row says what it is
+
+
+def test_both_panels_come_first_and_a_long_tool_list_is_folded(tmp_path: Path) -> None:
+    """A shared store with a 150-tool server still shows Skills on first sight (T-18)."""
+    db = _mcp_and_skills_store(tmp_path)
+    many = [
+        {"name": f"tool_{i:03d}", "description": "t", "inputSchema": {"type": "object"}}
+        for i in range(150)
+    ]
+    with BaselineStore(db) as store:
+        sink = StoreSink(store, ProxyConfig(db=db, server_id="big"), now=lambda: TS)
+        sink.apply(ToolsSnapshot(tools=many))
+    page = render_page(load_board(db))
+    assert page.index('id="skills-panel"') < page.index('id="live"')
+    assert page.index('id="mcp-panel"') < page.index('id="live"')
+    assert "151 tools: show the list" in page
+    assert "and 144 more" in page  # the MCP panel lists six names, then a count

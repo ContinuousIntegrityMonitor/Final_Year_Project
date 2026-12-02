@@ -211,6 +211,26 @@ verify-chain: ok (81 records) tip=e44f39455c38…
 
 `scripts/demo_skills_beat.sh stop` stops `cim watch`, the dashboard and the listener. A later `cim status` on the workspace exits 2 (monitor not running), as it should.
 
+## 4b. One board for both halves (rehearsed 2026-12-02)
+
+Both scripts can write into **one store**, so one dashboard (port 8766) shows the MCP panel and the Skills panel side by side, at the top of the page. Run the skills `reset` first (it creates the store), then give the MCP script that store with `--db`:
+
+```bash
+SW=~/.cache/cim-demo/skills-beat
+bash scripts/demo_skills_beat.sh reset                                   # creates $SW/store.sqlite
+uv run python scripts/demo_mcp_beat.py --db $SW/store.sqlite reset inventory   # Hamza, C1
+bash scripts/demo_skills_beat.sh inventory watch warmup                  # Fasih (dashboard on 8766)
+uv run python scripts/demo_mcp_beat.py --db $SW/store.sqlite live-stdio  # Hamza, C2
+bash scripts/demo_skills_beat.sh tamper                                  # Fasih
+uv run python scripts/demo_mcp_beat.py --db $SW/store.sqlite a1          # Hamza, C3
+bash scripts/demo_skills_beat.sh a3                                      # Fasih, C4
+uv run python scripts/demo_mcp_beat.py --db $SW/store.sqlite a2          # Hamza, C4
+bash scripts/demo_skills_beat.sh a4 status                               # Fasih, C5
+uv run python scripts/demo_mcp_beat.py --db $SW/store.sqlite status      # Hamza, C5
+```
+
+Rehearsed in this interleaved order on Fasih's laptop on 2026-12-02, three times: every step OK, about 26 s of machine time. What it needed: the MCP script's `--db`; the skills `status` check counts only skill findings; the skills `inventory` check reads the board on stdin (with 150 MCP tools the board JSON is about 240 KB, over Linux's 128 KiB limit for one argument). The dashboard no longer says "MCP disconnected" on a behaviour alert (nothing is disconnected in FYP I), folds a tool list longer than 12, and lists the MCP and Skills panels first.
+
 ## 5. Rehearsals
 
 All four on 2026-11-27, with the script from this PR, in the default workspace. Two ran on Fasih's laptop (Fedora 44) and two on VM-MON, as the operator `cim`, with CIM at `332c6e9` and `--listener 10.10.10.30:9000 --origin vm-mon`.

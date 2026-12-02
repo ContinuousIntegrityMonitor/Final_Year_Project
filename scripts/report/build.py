@@ -110,6 +110,7 @@ def build(out: Path) -> tuple[Path, Path]:
             f"figures/{svg.name}": svg_to_png(svg, tmp)
             for svg in sorted((REPORT / "figures").glob("*.svg"))
         }
+        images |= {f"figures/{png.name}": png for png in sorted((REPORT / "figures").glob("*.png"))}
         parts = [chapter_html(REPORT / name, images) for name in CHAPTERS]
         parts[0] = re.sub(r"<h1>", '<h1 class="first">', parts[0], count=1)
         html = (
