@@ -1,8 +1,8 @@
 # December 2026 demo — C1–C6
 
-- **Status:** not achieved yet. VM-MON exists since 2026-11-27 (C1 inventory and a HexStrike `tools/list` session done there); C2–C4 are not yet live on it. **Lines not about VM-MON were last refreshed on 2026-11-24 and are partly stale (T-16 scorer, T-13, A1/A2 are on `main` now); a full refresh is due.** C1 and C3 pass with recorded or stand-in input; C2 and C4 pass on stand-in servers only; C5 is partial; C6 is not started.
-- **Checked:** 2026-11-24, on org `main` @ `d25ef41` (after PR #28), Fedora 44. Drafted by F-assistant for both to verify (joint file).
-- **Suite:** `uv run pytest -m "not lab"` → 355 passed, 0 skipped. No test carries the `lab` marker yet, so nothing in CI touches HexStrike or a VM.
+- **Status:** not achieved yet. VM-MON exists since 2026-11-27 (C1 + HexStrike `tools/list` through proxy). **Stand-in C1–C5 MCP+skills on `main`; live HexStrike tool calls / rug-pull / trigger on VM-MON still open.** C6: skills backup video done; MCP recorder shipping 2026-12-01. **Full criterion table below is partly stale (last full pass 2026-11-24); joint refresh still due.**
+- **Checked (partial):** 2026-12-01 org `main` @ `bda2b95` (through #65). Earlier full pass 2026-11-24 @ `d25ef41`.
+- **Suite (then):** `uv run pytest -m "not lab"` → 355 passed. Later: 516+ on Fasih’s #62 review.
 - **Target date:** the **first week of December 2026**, with a presentation and an Open House poster, set by the FoS FYP committee on 2026-11-30. Plan for Thursday 3 December; the exact date follows from the committee ([ADR-008](../../docs/decisions/ADR-008-fyp1-committee-date.md)). Until 2026-11-30 it was the week of 14 December with a dry run the week before (plan section 2.1; Hamza confirmed it on 2026-11-25).
 - **Scope:** ADR-003. Criteria wording below is from the plan, section 2.1.
 

@@ -1,8 +1,8 @@
 # ADR-008: FYP I ends in the first week of December (committee date)
 
 - **Date:** 2026-11-30
-- **Status:** Proposed by Fasih. Needs Hamza's agreement; items 3 and 4 also need the advisor's answer.
-- **Decided by:** the FoS FYP / MS-Thesis Committee set the date. The rest is proposed by Fasih.
+- **Status:** Accepted (Hamza agreed 2026-12-01). Items 3–4 still need the advisor's answer on outline / cloud / which account to invite.
+- **Decided by:** the FoS FYP / MS-Thesis Committee set the date. Scope extras proposed by Fasih; accepted by Hamza.
 - **Changes:** ADR-003 (its date, and two items it put off until FYP II). Its main rule stays: FYP I is a working system, and product polish waits for FYP II.
 
 ## Context
@@ -20,7 +20,7 @@ The email also sets requirements for FYP I:
 5. **"The Missing Semester"** (missing.csail.mit.edu): self-study within two weeks, applied in the project where it fits, and shown at the presentation.
 6. The advisor can formally override the documentation and repository requirements.
 
-## Decision (proposed)
+## Decision (accepted)
 
 1. **Target date:** the first week of December 2026. Plan for the presentation as early as **Thursday 3 December**, and treat Friday 4 December as spare until the committee gives the date. Every C1–C6 criterion and the T-18 rehearsals move to that week.
 2. **Kept from ADR-003:** FYP I is a working system. Product polish, scaling and the FYP II tasks (T-19 onward) stay in FYP II.
