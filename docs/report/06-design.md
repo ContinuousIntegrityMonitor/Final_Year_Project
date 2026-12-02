@@ -59,13 +59,13 @@ The operator works with two interfaces:
 - **The command line** (`cim status`, `cim events`, `cim verify-chain`), which is what the demo runs and what `--json` scripts read.
 - **The dashboard** (`cim dashboard`), a local web page that polls `/api/board` and shows the chain state, the inventory of tools and skills, the recent calls with an evidence drawer, the changes and the alerts. It listens on `127.0.0.1` only, checks the `Host` header on every route (review finding M5) and is read-only by default. Its demo buttons only exist with `--demo`, which also requires a per-run token and checks `Host` and `Origin` (review finding X1).
 
-![The dashboard on one store holding both sides of the demo: the MCP panel and the Skills panel](figures/dashboard-panels.png)
+![The dashboard on one store holding both sides of the demo: the verdict, the totals, the MCP panel and the Skills panel](figures/dashboard-panels.png)
 
-*Figure 6.1. `cim dashboard` on the store of a combined rehearsal (2 December 2026), in which the MCP and skills halves of the demo write into one store. MCP panel: three servers, including HexStrike's tool list (153 tools in all). Skills panel: the 15 skills, each with its state and warm-up counter; `meeting-brief` (the A3 trigger) and the two edited skills are in **warning**, the rest are still **learning** because the demo only warms up two skills.*
+*Figure 6.1. `cim dashboard` on the store of a combined rehearsal (2 December 2026), in which the MCP and skills halves of the demo write into one store. Top bar: the chain state (verified, 315 entries). Verdict: "Record is safe", two schema changes, and the warning for the MCP trigger with what changed in the input; beside it the activity pattern. Totals: 153 tools, 15 skills, 2 MCP changes, 3 alerts. MCP panel: three servers, including HexStrike's tool list (153 tools in all). Skills panel: the 15 skills, each with its state and warm-up counter; `meeting-brief` (the A3 trigger) and the two edited skills are in **warning**, the rest are still **learning** because the demo only warms up two skills.*
 
-![The dashboard's verdict, the changes and the alerts](figures/dashboard-board.png)
+![The dashboard's changes and alerts, tools and calls](figures/dashboard-board.png)
 
-*Figure 6.2. The same page, lower down. Left: the verdict ("Record is safe", 315 records checked) and the warning for the MCP trigger, with what changed in the input. Right: the totals, then the changes (the rug pull on `nmap_scan`, with the added parameter `bcc`) and the behaviour alerts. The 153-tool list is folded behind "show the list".*
+*Figure 6.2. The same page, lower down: the changes (the rug pull on `nmap_scan`, with the added parameter `bcc`) and the behaviour alerts in one table, then the tools (the 153-tool list folded behind "show the list") and the recent calls.*
 
 The design follows the dashboard research notes (`docs/DASHBOARD_RESEARCH_NOTES.md`):
 
