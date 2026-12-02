@@ -65,6 +65,6 @@ Of 860 benign observations (140 runs of each of the four skills, 150 calls of ea
 | C3 | Rug-pull alert with a diff | **Met live** (2 Dec): the backdoored HexStrike client gives `description changed` and `added parameter bcc (string)` |
 | C4 | Trigger alert naming the feature, hash unchanged | **Met live** on both sides: MCP (`value class public_ip`, no integrity change) and skills (A3, `private_ip:9000`, file hashes unchanged) |
 | C5 | `cim status` and chain verification | **Met live** on VM-MON: the demo store lists the inventory, 1 changed artefact and 1 behaviour alert; `verify-chain` ok (189 records) |
-| C6 | Backup video and demo script | Skills half: script committed, video recorded (2 m 52 s). MCP half: script and recorder committed, video to record |
+| C6 | Backup video and demo script | **Met** (2 Dec): the whole demo recorded live in the lab, both sides in one store, 3 min 53 s, 21 checks OK and 0 FAIL in the recording (`docs/demo/FULL_DEMO_VIDEO.md`); demo scripts committed |
 
 **Demo rehearsals.** The live MCP part ran twice in a row on VM-MON on 2 December (PASS 5/5, about 20 s each). The skills beat ran 16 of 16 steps twice on VM-MON (25 s each without pauses). The MCP stand-in beat passes 6 of 6 steps in about 4 s on the laptop.

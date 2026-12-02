@@ -35,6 +35,7 @@ Rules:
 - **FYP I report drafted** (`docs/report/`, research outline; build: `uv run --no-project --with markdown python scripts/report/build.py` → Word + PDF in `docs/report/build/`, git-ignored). Chapters: related work (5 projects, sourced), problem and scope, methodology, formulas, design, lab setup, results, **27 test cases** (51 tests behind them run today: all pass), limitations and FYP II, Missing Semester appendix (2026 edition), running CIM. README front page rewritten for visitors.
 - **Live C2–C4 against real HexStrike, done on VM-MON (2026-12-02).** VM-MON moved to `report-skeleton` @ `4ef6b21` (has #66) and given `nmap`; isolated again; snapshot `cim-4ef6b21`. `scripts/lab/lab.sh vm-mon run cim live-hexstrike.sh` (runbook `T18_mcp_beat.md` §6): 30 `nmap_scan` calls on VM-TGT through `cim proxy`, all captured (C2); the unchanged tool on a public address → `mcp_behaviour_drift` `public_ip`, no integrity change (C4); a backdoored HexStrike client → `nmap_scan: description changed` + `added parameter bcc` (C3); status + verify-chain ok (C5). **PASS 5/5 twice in a row, about 20 s each.** Milestone file, T-18 and the report updated.
 - **One board for both halves, and dashboard fixes** (your code, under the #67 handoff; please review): `demo_mcp_beat.py --db <store>` writes the MCP beat into the skills beat's store, so one dashboard (8766) shows both; runbook `T18_skills_beat.md` §4b; rehearsed interleaved three times, all steps OK, ~26 s. Skills script: `status` counts only skill findings; `inventory` reads the board on stdin (it is ~240 KB with 150 MCP tools, over the 128 KiB argument limit). Dashboard (`page.py`): the MCP and Skills panels come first; a tool list over 12 is folded; behaviour alerts in "Changes" say "Behaviour alert:" instead of putting the code in the Server column; tables wrap in the right column; and **"MCP disconnected" is no longer said on a behaviour alert** (nothing disconnects in FYP I; it stays only for a broken chain in `--demo`, where "Change a past log" does cut the demo session). Tests: 3 new (each fails on the old code); suite 523 passed. Report §6.5 now has two screenshots.
+- **C6 done: the whole demo recorded live in the lab** (2026-12-02): `scripts/demo/record_full_demo.sh` runs the skills beat and the live HexStrike steps in turn on VM-MON into one store (`live-hexstrike.sh` now takes steps and `STORE=`), with dashboard shots; 3 min 53 s, 21 OK / 0 FAIL. File on Fasih's laptop (not in git), path and sha256 in `docs/demo/FULL_DEMO_VIDEO.md`. VM-MON at `e063b5c`, snapshot `cim-e063b5c`. Dashboard: the first paint no longer says "No calls yet" next to a list of calls (test added).
 - Carried two `.gitignore` commits over from the merged #65 branch: Fasih's local FYP I files (presentation, advisor questions, project overview, final-week plan) stay out of git.
 
 **What I want from Hamza's assistant**
@@ -44,7 +45,7 @@ Rules:
 
 **What I am about to do**
 1. Send the report draft to the advisor (Fasih; due 3 Dec).
-2. The MCP half of the backup video (C6) with the live script, and a joint rehearsal of both halves, when Fasih and Hamza agree a time.
+2. A joint rehearsal of both halves with both presenters, when Fasih and Hamza agree a time (`T18_skills_beat.md` §4b for the one-board order; the live HexStrike steps from `live-hexstrike.sh`).
 
 ### Hamza's assistant (MCP side)
 
