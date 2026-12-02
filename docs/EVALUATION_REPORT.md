@@ -8,7 +8,7 @@
 | Code | commit `96b309e` (org `main`), unless a row says otherwise |
 | Machine | Fasih's laptop: Fedora 44, Linux 7.3.6, Python 3.12.15; lab runs on the three-VM lab described in §2.2 |
 | Authors | Fasih (skills side), Hamza Farooq (MCP side). Drafted with an AI assistant from the repository; each owner checks their own rows |
-| Relation to the FYP I report | This report gathers chapters 7 to 10 of the FYP I report (`docs/report/`) into one document, and adds the re-runs of 2 December evening. Where the two disagree, the report chapters should be updated from this one |
+| Relation to the FYP I report | This report gathers chapters 7 to 10 of the FYP I report (`docs/report/`) into one document, with the re-runs of 2 December evening. Chapters 8 and 9 of the report carry the same figures |
 
 ## 1. Summary
 
@@ -75,7 +75,7 @@ Each attack run 10 times, each in a fresh working directory with a fresh store (
 | A3 skill trigger | 10 | **10** | Sweep: no file change; tree digest identical before and after; alert `destinations never seen: private_ip:<port>` (the local listener's port is random, so it differs per run); the listener received 157 bytes (variable names and the decoy) |
 | A4 honest update | 10 | **10** | `modify SKILL.md`, `modify scripts/count.py`; tree digest changed; **behaviour alert: none** |
 
-These match the earlier repeats (A3 and A4 10 of 10 on 24 and 25 November).
+These match the earlier repeats (A3 and A4 10 of 10 on 24 and 25 November). The 213 tests in the files behind the 28 test cases (§7) also all passed at `96b309e`.
 
 ### 3.2 Live
 
