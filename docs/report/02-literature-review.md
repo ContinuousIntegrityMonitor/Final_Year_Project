@@ -1,3 +1,44 @@
-# 02-literature-review
+# 2. Literature review: related projects
 
-*To be written.*
+*Owner: joint (Fasih researched, Hamza reviews). Sources were read on 2 December 2026; each claim cites its source in the References. Agreed form with the advisor: about five related projects in a comparison table, plus the gap CIM fills; tools and their official documentation count as sources alongside papers.*
+
+## 2.1 The threat, as the literature describes it
+
+Hou et al. [R5] survey the security of the Model Context Protocol across the lifecycle of an MCP server (creation, operation, update). They describe four kinds of attacker and sixteen threat scenarios, and confirm risks such as tool poisoning through real-world case studies. The *rug pull*, a server that changes a tool's definition after the user approved it, was named and demonstrated by Invariant Labs [R4], whose MCP-Scan was among the first tools to answer it. The same problem exists for agent skills: SkillSpector's documentation lists hidden instructions, overly broad permissions, and code that does more than the skill's description says as the risks it looks for [R8].
+
+The projects below fall into two groups: **agent-specific scanners**, built for MCP servers or skills, and **host monitors** from classic system security, which CIM's two planes descend from.
+
+## 2.2 Five related projects
+
+**1. MCP-Scan (Invariant Labs) [R4].** A command-line scanner for the MCP servers configured in an agent client, released in April 2025. It inspects tool descriptions for tool poisoning and, through *tool pinning*, hashes every tool description on the first scan and alerts on a later scan if a hash has changed. This is the same idea as CIM's MCP pin (§5.6). The check happens when a scan is run, so a change made and used between two scans, or a tool that was poisoned from its very first `tools/list`, is not caught by the pin alone [R4]. It looks at definitions, not at what a tool does when called.
+
+**2. Cisco MCP Scanner [R6].** An open-source (Apache-2.0) scanner from Cisco AI Defense for MCP servers, their tools, prompts and resources. It combines three engines that can run together or alone: YARA signature rules, an LLM used as a judge, and the Cisco AI Defense API. Later versions add analysis of a server's code for behavioural threats [R6]. It runs as a CLI, a REST API or an SDK. Cisco publishes a sister project for agent skills, Skill Scanner [R7]. Both judge an artefact when they are run on it; they do not watch it in use. The CIM plan already uses this scanner as one input to the FYP II trust score (T-19).
+
+**3. NVIDIA SkillSpector [R8].** An open-source (Apache-2.0) scanner for agent skills used by Claude Code, Codex CLI, Gemini CLI and similar agents. It runs a two-stage pipeline, static analysis then semantic evaluation, and is part of NVIDIA's pipeline that scans, evaluates and signs skills before they are published. NVIDIA states that it is defence in depth, not a sandbox, and that a clean result is not proof that a skill is safe [R8]. It answers "is this skill safe to install?", before the skill ever runs. The CIM plan uses it as the skills-side scanner in FYP II (T-20).
+
+**4. AIDE, Advanced Intrusion Detection Environment [R9].** A classic host-based file-integrity checker. It builds a database of each file's cryptographic hashes (SHA-256, SHA-512 and others) and attributes (permissions, owner, size, times), then compares the system against it on each check (`aide --check`) and updates the baseline on request. Red Hat's guide warns that the database sits on the same file system, so an attacker who controls the host can edit it, and recommends keeping it on read-only media [R9]. CIM's skills integrity plane follows the same idea for skill folders, adds file-system notifications so a change is seen within seconds instead of at the next scheduled run, and puts every change in a hash-chained record. That chain makes an edit to past records detectable, though not a full rebuild (§5.7).
+
+**5. Falco [R11].** A CNCF runtime-security project that watches Linux system calls through a kernel driver, by default an eBPF probe, and checks every event against rules. A rule describes a behaviour that is not allowed, for example a shell started inside a container. The official rules live in their own repository, and plugins extend Falco to other event sources [R11]. Like CIM's skills collector, it watches system calls as they happen. But its rules are written by hand and describe bad behaviour in general. They do not learn what a particular MCP tool or skill normally does, and an event is attributed to a process or container, not to the tool call or skill run that caused it.
+
+## 2.3 Comparison
+
+| | MCP-Scan [R4] | Cisco MCP Scanner [R6] | SkillSpector [R8] | AIDE [R9] | Falco [R11] | **CIM** |
+|---|---|---|---|---|---|---|
+| Watches MCP tools | Yes | Yes | No | No | No | **Yes** |
+| Watches agent skills | Not covered in [R4] | Separate Skill Scanner [R7] | Yes | As plain files | As processes | **Yes** |
+| When it judges | When a scan is run | When a scan is run | Before install | On each scheduled check | Continuously, at run time | **Continuously, at run time** |
+| Change after approval (rug pull, edited skill) | Yes, between scans (tool pinning) | Not its purpose | Not its purpose | Yes, for files | No | **Yes**, live and recorded with a diff |
+| Same content, different behaviour (trigger) | No | No | No | No | Only if a hand-written rule matches | **Yes**, against a learned profile per tool and skill |
+| How it decides | Rules and hash comparison | YARA, LLM judge, API | Static and semantic analysis | Hash comparison | Hand-written rules | Hash comparison and statistical drift (z-score, never-seen values) |
+| Evidence an attacker cannot quietly edit | No | No | No | No: keep the database read-only | No | **Edits detected** (hash chain); full rebuild needs an off-host tip |
+| Open source | Not checked | Yes (Apache-2.0) | Yes (Apache-2.0) | Yes | Yes | Yes (public repository) |
+
+## 2.4 The gap CIM fills
+
+The agent-specific tools look at an MCP tool or a skill **before or between uses**: they read its definition or code and judge it. That catches content that looks malicious and, for MCP-Scan, a definition that changed between two scans. None of them watches what the tool or skill **does each time it is used**. So a trigger is invisible to all three: a tool or helper whose definition and files stay exactly the same, and which misbehaves only on a chosen input.
+
+The host monitors look at what happens on the machine, but they do not know about agents. AIDE sees a skill as files on a schedule. Falco sees system calls and judges them by general rules. Neither knows which MCP tool call or skill run an event belongs to, and neither learns what normal looks like for that one tool or skill.
+
+CIM joins the two halves. It keeps the agent-level view: every MCP tool and every skill is its own artefact with its own fingerprint and its own profile. And it applies run-time monitoring to that view: every call is captured, every helper run traced, every change and alert written into one hash-chained store. This is what lets it catch both attacks the scanners cannot catch together: a rug pull at the moment it reaches the agent, and a trigger whose content never changes. It also explains every alert by naming the tool or skill and the feature that moved.
+
+The scanners and CIM are complementary, not competitors: FYP II (T-19, T-20, T-23) feeds the Cisco scanner's and SkillSpector's findings into CIM's trust score, so static risk and run-time behaviour are judged together.

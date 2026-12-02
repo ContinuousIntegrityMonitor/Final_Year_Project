@@ -75,7 +75,24 @@ def chapter_html(path: Path, images: dict[str, Path]) -> str:
         text = text.replace(f"]({rel})", f"](data:image/png;base64,{data})")
     html = markdown.markdown(text, extensions=["tables", "fenced_code", "sane_lists"])
     # LibreOffice sizes an image from its pixel width: pin figures to the text width.
-    return html.replace("<img ", '<img width="620" ')
+    html = html.replace("<img ", '<img width="620" ')
+    # Long identifiers in table cells must be able to wrap: allow a break after _ and /.
+    html = re.sub(
+        r"<td>(.*?)</td>",
+        lambda cell: (
+            "<td>"
+            + re.sub(
+                r"<code>(.*?)</code>",
+                lambda c: "<code>" + re.sub(r"([_/])", "\\1\u200b", c.group(1)) + "</code>",
+                cell.group(1),
+            )
+            + "</td>"
+        ),
+        html,
+        flags=re.S,
+    )
+    # Word conversion drops CSS borders; the HTML attributes survive it.
+    return html.replace("<table>", '<table border="1" cellpadding="4" cellspacing="0">')
 
 
 def build(out: Path) -> tuple[Path, Path]:
