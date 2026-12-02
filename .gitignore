@@ -57,3 +57,10 @@ WHAT_TO_LEARN.md
 
 # The operator's own CIM config (cim.example.toml is the tracked template)
 /cim.toml
+
+# FYP I deliverables kept local (presentation, advisor questions, overview)
+/FYP1_Presentation.pptx
+/FYP1_Advisor_Questions.docx
+/FYP1_Advisor_Questions.pdf
+/PROJECT_OVERVIEW.docx
+/PROJECT_OVERVIEW.md
