@@ -11,23 +11,37 @@ ROOT = Path(__file__).resolve().parents[1]
 TOP_FOLDERS = [
     (".github/workflows/", "[JOINT] CI: ci-push.yml, merge-gate.yml"),
     ("src/cim/", "[JOINT] Python package cim (src-layout)"),
-    ("src/cim/common/", "[JOINT border] schema [F], store/chain [H], config [JOINT]"),
+    ("src/cim/common/", "[JOINT border] schema [F], store/chain [H], config, scorer [JOINT]"),
     ("src/cim/mcp/", "[H] MCP-side sole territory"),
     ("src/cim/skills/", "[F] Skills-side sole territory"),
-    ("src/cim/correlation/", "[H leads] correlation engine"),
-    ("src/cim/scanners/", "mcp/ [H], skills/ [F]"),
-    ("src/cim/attestation/", "hostagent/ [H], verifier/ [F]"),
-    ("src/cim/adjudicator/", "[H leads] LLM adjudication"),
     ("src/cim/dashboard/", "[H leads] review UI"),
-    ("scripts/", "[JOINT] bootstrap, check-env, generators"),
-    ("tests/", "mcp/ [H], skills/ [F], common|sys [JOINT]"),
-    ("corpora/", "mcp/ [H], skills/ [F]"),
+    ("src/cim/correlation/", "[H leads] correlation engine (FYP II placeholder)"),
+    ("src/cim/scanners/", "mcp/ [H], skills/ [F] (FYP II placeholders)"),
+    ("src/cim/attestation/", "hostagent/ [H], verifier/ [F] (FYP II placeholders)"),
+    ("src/cim/adjudicator/", "[H leads] LLM adjudication (FYP II placeholder)"),
+    ("tests/", "mcp/ [H], skills/ [F], common/ and sys/ [JOINT]"),
+    ("corpora/", "mcp/ [H] HexStrike pin and tool lists; skills/ [F] seed skills + MANIFEST.json"),
+    ("config/", "[H] HTTP gateway route file"),
+    ("scripts/", "[JOINT] bootstrap, checks, generators, demo and measurement scripts"),
+    ("scripts/demo/", "[JOINT] demo video recorders and renderer"),
+    ("scripts/lab/", "[F] lab VMs: build, provision, isolate, check"),
+    ("scripts/report/", "[JOINT] report build (Word + PDF)"),
+    ("docs/", "[JOINT] design notes, threat model, reviews, asks between members"),
+    ("docs/report/", "[JOINT] FYP I report chapters and figures; build/ is gitignored"),
+    ("docs/decisions/", "[JOINT] architecture decision records (ADR-NNN)"),
+    ("docs/demo/", "[JOINT] demo runbooks and the backup video record"),
+    ("docs/setup/", "[JOINT] lab [F], pipeline [F], Cursor gateway [H] how-tos"),
+    ("docs/results/", "[JOINT] generated result files (regenerate, never hand-edit)"),
+    ("docs/plan/", "[JOINT] the project plan PDF"),
+    ("docs/mockups/", "[JOINT] UI mock-ups"),
+    ("progress/", "[JOINT] single source of truth for status: tasks/, milestones/, weekly/"),
     ("history/", "[JOINT] audit log entries + weekly digests"),
-    ("progress/", "[JOINT] single source of truth for status"),
-    ("docs/", "[JOINT] plan PDF, ADRs, runbooks"),
-    ("logs/", "[JOINT] GITIGNORED runtime output"),
+    ("logs/", "[JOINT] GITIGNORED runtime output, created on first run"),
     ("scratch/", "[JOINT] GITIGNORED experiments"),
 ]
+
+# Folders that are gitignored and need not exist in a fresh clone.
+IGNORED = {"logs/", "scratch/"}
 
 
 def render() -> str:
@@ -51,6 +65,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Regenerate DIRECTORY.md from the ownership map.")
     parser.add_argument("--help-text", action="store_true", help=argparse.SUPPRESS)
     parser.parse_args()
+    listed = [path for path, _ in TOP_FOLDERS if path not in IGNORED]
+    missing = [path for path in listed if not (ROOT / path).is_dir()]
+    if missing:
+        print(f"listed in TOP_FOLDERS but not in the repository: {', '.join(missing)}")
+        return 1
     out = ROOT / "DIRECTORY.md"
     out.write_text(render(), encoding="utf-8")
     print(f"Wrote {out}")
