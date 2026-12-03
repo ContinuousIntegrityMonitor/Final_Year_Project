@@ -16,7 +16,7 @@ Both are approved once, at install time. After that the agent trusts them every 
 
 **Silent change (integrity).** A server operator can change a tool's description or schema after approval, for example to add a hidden instruction or a new argument that carries data out. This is known as a *rug pull* [R4]. A skill can be changed on disk in the same way, by its author or by anything that can write to the folder. In both cases the content the agent relies on is no longer the content that was approved.
 
-**Changed behaviour with unchanged content (behaviour).** A tool or a helper script can keep exactly the same definition and the same file hashes, and still act differently on a chosen input: a *trigger*. An integrity check cannot see this, because nothing it hashes has changed. Only watching what the tool or helper actually does can.
+**Changed behaviour with unchanged content (behaviour).** A tool or a helper script can keep exactly the same definition and the same file hashes, and still act differently on a chosen input: a *trigger*. An integrity check cannot see this, because nothing it hashes has changed. Only watching how the tool or helper is used, and what it does, can. In Phase 1 CIM has two different views of this. For a skill helper it sees what the helper does on the host. For an MCP tool it sees the calls the agent sends and the results that come back, but not what the server does inside its own process (§3.6).
 
 ## 1.3 What CIM does
 

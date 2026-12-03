@@ -15,7 +15,7 @@
 | Question | Result | § |
 |---|---|---|
 | Are the four scripted attacks caught (A1–A3) or let through (A4)? | **Yes, 40 of 40 runs**: each attack re-run 10 times on the laptop on 2 December; A1, A2 and A3 also caught live in the lab | 3 |
-| How many false alarms on benign use? | **0 of 680** benign observations at the chosen threshold z ≥ 4; the first false alarms appear at z ≥ 2 (4 of 120 on one tool) | 4 |
+| How many false alarms on benign use? | **0 of 680** benign observations of four deterministic seed skills and two small test tools at the chosen threshold z ≥ 4; the first false alarms appear at z ≥ 2 (4 of 120 on one tool). On a varied benign session against **real HexStrike** (480 calls, 6 tools, lab, 3 Dec): **3 of 300** scored calls at z ≥ 4, all on result size | 4 |
 | Do small benign changes stay quiet and large ones alert? | **7 of 7** injected changes gave the expected result | 4.2 |
 | What does the proxy cost? | **0.07 ms median, 0.35 ms p95** added per round trip; the gate is 50 ms | 5 |
 | Are the December criteria C1–C6 met? | **All six met**, C1–C5 live against real HexStrike AI in the isolated lab | 6 |
@@ -81,7 +81,7 @@ These match the earlier repeats (A3 and A4 10 of 10 on 24 and 25 November). The 
 
 | Attack | Where | Runs | Result | Evidence |
 |---|---|---|---|---|
-| A2 live client | Laptop: real MCP SDK client and server through `cim proxy` | every CI run | Caught: `value_class` never seen: `private_ip` | `scripts/live_t16_stdio.py`; test `test_demo_mcp_beat_live_stdio` |
+| Trigger, live client | Laptop: real MCP SDK client and server through `cim proxy`; 35 warm-up calls with plain text (class `other`), then one private IP | every CI run | Caught: `value_class` never seen: `private_ip` (the rule only asks whether the class is new) | `scripts/live_t16_stdio.py`; test `test_demo_mcp_beat_live_stdio` |
 | A2 live, lab | VM-MON: real HexStrike `nmap_scan`, unchanged, on a public address after 30 real scans of VM-TGT | 2 (2 Dec, `4ef6b21`) | **Caught both times**, no integrity record | `scripts/lab/vm-mon/live-hexstrike.sh` |
 | A1 live, lab | VM-MON: a backdoored HexStrike MCP client through the same proxy | 2 (2 Dec) | **Caught both times**: description changed, added parameter `bcc` | same |
 | A3 lab | VM-MON → LISTENER | 1 (27 Nov) + 2 in the skills beat + 1 in the demo video | **Caught every time**: `private_ip:9000`; the listener logged the 148-byte payload from 10.10.10.10 | `scripts/lab/check_lab.sh`; `docs/setup/lab.md` |
@@ -125,7 +125,17 @@ Each change is applied to the last benign observation of its series and scored a
 
 7 of 7 as expected.
 
-### 4.3 Integrity false alarms
+### 4.3 A varied benign session on the real server (3 December, lab)
+
+`scripts/lab/vm-mon/benign-hexstrike.sh` (seed 18) on VM-MON: one session of 480 benign calls through `cim proxy` to six tools of real HexStrike at the pin (`nmap_scan` 150 and `nmap_advanced_scan` 70 on the three lab hosts with varied ports, flags and NSE scripts, a few public addresses; `list_files` 70, `generate_payload` 70, `server_health` 60, `get_cache_stats` 60), 0 errors; then scored by `scripts/benign_replay.py` (`docs/results/T18_benign_hexstrike.md`).
+
+| | Scored | z≥2 | z≥3 | **z≥4** | z≥5 | z≥6 |
+|---|---|---|---|---|---|---|
+| All six tools | 300 | 20 | 3 | **3** | 3 | 3 |
+
+All 3 at z ≥ 4 are `result_size` on `nmap_scan` (1) and `nmap_advanced_scan` (2): a scan that found more than usual (3.3–3.6 KB against a median of 1.1–1.3 KB) scores z 10, so no threshold removes them. None came from the never-seen rule: `public_ip` and every argument shape appeared in warm-up, which is why an A2-style trigger on a new public address was then missed (K4, §8).
+
+### 4.4 Integrity false alarms
 
 Reading every skill file, rewriting a file with identical content, and re-reading an unchanged tools list record nothing (TC-S05, TC-M06), and a change is recorded once however many sweeps follow (TC-S03). A4 (§3) is the end-to-end control: an honest update shows as file changes and never as a behaviour alert.
 
@@ -135,6 +145,7 @@ Reading every skill file, rewriting a file with identical content, and re-readin
 |---|---|---|---|
 | Proxy completeness | SYS-03 | 100 of 100 calls logged in order; client output byte-identical to the server run directly | `tests/mcp/test_proxy.py` |
 | Proxy overhead | SYS-04 | Added per round trip: **0.07 ms median, 0.35 ms p95** (direct 0.01 / 0.02 ms; proxied 0.08 / 0.37 ms), 5 × 200 echo calls each way. Gate: ≤ 50 ms at p95 | `scripts/proxy_overhead.py` |
+| Tracing overhead | — | 3 Dec: tracing a helper in its scope under `strace` adds a median of **31 ms** per run over the 15 corpus helpers (20 runs each); a synthetic helper with 2000 traced file opens goes from 40 to 164 ms (about 60 µs per traced call); the whole `cim skills exec` command takes about 300–330 ms, mostly start-up | `scripts/trace_overhead.py`; `docs/results/T18_trace_overhead.md` |
 | Fail open | — | A malformed frame (invalid JSON, invalid UTF-8, a non-object) still reaches the client unchanged, and each leaves a `proxy_malformed_frame` alert | `test_malformed_frames_are_forwarded_and_alerted` |
 | Integrity latency | SYS-02 | A skill file edit is recorded within 5 s with inotify (within 2 s in the demo video), and within one sweep interval without it | `tests/skills/test_skills_watcher.py` |
 | Trace completeness | — | A grandchild process, a file write and a socket are all attributed to the skill; a child that lives about 1 ms and a refused connection are not missed | `tests/skills/test_skills_collector.py` |
@@ -185,6 +196,9 @@ All tests behind them passed in the 527 of §5. **None is signed yet**: the comm
 - **Scripted attacks.** A1–A4 are fixed scripts. Repeating one 10 times measures reliability, not detection rate across attack variants. Each was designed by the team that built the detector.
 - **Small, deterministic benign set.** Four seed skills and two small tools. The skills do the same thing every run, so the standard-deviation floor, not the data, keeps them quiet. Real skills vary more.
 - **Stand-ins.** The A3 "secret" is variable names and a decoy; A1/A2 on the laptop use a stand-in tools list and stand-in calls (the lab runs use real HexStrike).
+- **Parameters chosen, not derived.** Window 100, warm-up 30, floor ratio 10 and z ≥ 4 were set by design; only the threshold was swept.
+- **A learned allow-list, or a written one?** Every attack was caught by the never-seen rule. A hand-written allow-list per tool and skill would have caught these attacks too, if written in advance; learning removes the writing, and the z-score adds volume changes. Comparison with baselines is FYP II (T-33 to T-36).
+- **One realistic benign session.** The real-HexStrike session (§4.3) is one seeded session of 480 calls on one server, written by the team: a first measurement, not a calibrated rate. None exists yet for skills.
 - **One machine.** Overhead and latency were measured on one laptop with an echo server; a real tool's own run time will dwarf the proxy's.
 - **Lab code lag.** The lab results are at `4ef6b21` and `e063b5c`; the laptop results at `96b309e`. The only behaviour change in between is the `sendmsg`/`sendmmsg` tracer fix, which no lab attack uses.
 
@@ -199,6 +213,12 @@ All tests behind them passed in the 527 of §5. **None is signed yet**: the comm
 | Warm-up learns whatever happens first; slow drift moves the mean; mimicry of seen values is invisible | By design / FYP II adversarial evaluation |
 | Destinations are classed by address and port, never by name; data carried in DNS names is not seen; `bind`/`listen` and io_uring are not traced | Open (reproduced 2 Dec); `sendmsg`/`sendmmsg` was also missed and is **fixed** at `96b309e`, with tests |
 | Server-to-client requests (sampling, elicitation) and JSON-RPC batches are forwarded but not recorded or scored | Open, from reading |
+| The MCP plane sees requests and results, not the server process: a server that misbehaves inside its own process on a value of a kind already seen (A2b) is not detected | Open, by design; FYP II traces stdio servers (for HexStrike, `hexstrike_server.py`) |
+| A trigger on a value of a class already seen; exfiltration to a new host on a port already seen; a value that leaves the window and alerts again | Open, by design (FYP I report §10.1) |
+| A tool or skill malicious from its first run, or whose trigger fires during warm-up, is learned as normal | By design; static scanners (T-19, T-20), profile review and declared limits planned |
+| Detection only: a rug-pulled description reaches the agent when the alert fires (fail open) | By design in Phase 1; quarantine is T-29 |
+
+**Known misses, staged** (3 Dec, 5 runs each, all on loopback; `scripts/known_misses.py`, `docs/results/T18_known_misses.md`): a trigger that fired in 2 of the 30 warm-up runs (K1), a skill that sends on every run from the start (K2) and a new host on a port already seen (K3) are each **missed 5 of 5**; the controls (clean warm-up; a new port) are caught 5 of 5. In the lab, after the benign session of §4.3, `nmap_scan` on a public address never used is **missed** (K4), because `public_ip` was learned. FYP I report §8.6.
 
 **What FYP II adds to the evaluation** (tasks T-21, T-22, T-33 to T-36): benign, mutation and trigger corpora; calibration of the threshold on realistic benign use; an adversarial pass (evasion, slow drift, mimicry); and comparison against two baseline detectors at a matched false-positive rate.
 
