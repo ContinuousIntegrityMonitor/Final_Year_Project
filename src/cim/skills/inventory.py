@@ -102,7 +102,12 @@ def fold_known(records: Iterable[StoredRecord]) -> dict[str, KnownSkill]:
     for record in records:
         if record.kind not in ("artefact", "integrity"):
             continue
-        payload = json.loads(record.payload)
+        try:
+            payload = json.loads(record.payload)
+        except json.JSONDecodeError:
+            # Someone edited the row by hand: verify-chain reports exactly where. Skipping it
+            # keeps the watcher sweeping and status answering instead of crashing on it.
+            continue
         if not isinstance(payload, dict) or not isinstance(payload.get("skill_id"), str):
             continue  # an MCP record
         try:

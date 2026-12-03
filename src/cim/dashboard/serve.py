@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, urlsplit
 
-from cim.dashboard.board import as_dict, load_board
+from cim.dashboard.board import as_dict, read_board
 from cim.dashboard.call_demo import (
     clear_demo,
     read_connected,
@@ -53,14 +53,14 @@ def make_server(
             connected = read_connected(store)
             if path in {"/", "/index.html"}:
                 body = render_page(
-                    load_board(store),
+                    read_board(store),
                     connected=connected,
                     demo=demo,
                     demo_token=token if demo else "",
                 ).encode("utf-8")
                 content_type = "text/html; charset=utf-8"
             elif path == "/api/board":
-                payload = as_dict(load_board(store))
+                payload = as_dict(read_board(store))
                 payload["warmup"] = WARMUP
                 payload["connected"] = connected
                 payload["demo"] = demo
