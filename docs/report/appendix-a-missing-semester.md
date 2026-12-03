@@ -1,8 +1,10 @@
 # Appendix A. The Missing Semester in CIM
 
-*Owner: Fasih drafts; Hamza adds his side. Required by the FoS committee (ADR-008): self-study of MIT's "The Missing Semester of Your CS Education", applied in the project, and shown at the presentation. Form agreed with the advisor: this appendix, one slide, and 3–4 things shown live.*
+*Owner: Muhammad Fasih Ud Din drafts; Muhammad Hamza Farooq adds his side.*
 
-The mapping follows the **2026 edition** of the course [R10], nine lectures given 12–23 January 2026. The lecture titles were taken from the course's public repository (`_2026/` in `missing-semester/missing-semester`). Every row names files in our repository that a reader can open.
+Required by the FoS committee (ADR-008): self-study of MIT's "The Missing Semester of Your CS Education", applied in the project, and shown at the presentation. Form agreed with the advisor: this appendix, one slide, and 3–4 things shown live.
+
+The mapping follows the **2026 edition** of the course [10], nine lectures given 12–23 January 2026. The lecture titles were taken from the course's public repository (`_2026/` in `missing-semester/missing-semester`). Every row names files in our repository that a reader can open.
 
 ## A.1 Lecture by lecture
 
@@ -16,7 +18,9 @@ The mapping follows the **2026 edition** of the course [R10], nine lectures give
 | 6 | Packaging and Shipping Code | **Dependencies and environments:** one `pyproject.toml` and a locked environment (`uv.lock`). **Reproducibility:** the lab VMs are built from scripts and cloud-init; HexStrike is pinned to a commit; the VM-TGT images are pinned by digest. **VMs and containers:** three KVM VMs, Docker Compose on VM-TGT. **Services:** `cim watch` as a systemd user unit (`cim init --systemd`), the lab listener as a systemd service with `DynamicUser`. **Configuration:** one `cim.toml`, secrets never in the file | `pyproject.toml`, `uv.lock`, `scripts/lab/`, `corpora/mcp/hexstrike.pin`, `scripts/lab/vm-tgt/`, `cim.example.toml` |
 | 7 | Agentic Coding | CIM exists because of this lecture's warning: an agent that calls tools runs code it did not write. CIM watches exactly those tools (MCP servers) and skills. We also use coding agents to build CIM, inside the rules above, and review every change they draft | Chapters 1 and 3 of this report; `docs/THREAT_MODEL.md` |
 | 8 | Beyond the Code | **Reviewing:** every change to a shared file is reviewed by the other member, with written findings and a PASS/FAIL (e.g. `docs/HAMZA_REVIEW.md`, the PR #62 and #66 reviews). **Communication:** decision records (`docs/decisions/`), a status snapshot (`PROJECT_STATUS.md`), a log of finished actions (`ACTION.md`). **AI etiquette:** AI assistance is disclosed (this report's front matter) and never credited as a co-author | `docs/decisions/`, `DECISIONS.md`, `ACTION.md`, `docs/HAMZA_REVIEW.md` |
-| 9 | Code Quality | **Formatting and linting:** `ruff`. **Testing:** `pytest` with markers (unit, `sys`, `lab`): 527 tests passed on 3 December 2026 at `dca1eb7`. **Coverage:** measured on every CI run, with a floor (60 %; 89.73 % in that run). **Pre-commit hooks:** ruff, ruff-format and gitleaks (secret scanning) on every commit. **Continuous integration:** `ci-push` on every push, `merge-gate` on every pull request | `.pre-commit-config.yaml`, `.github/workflows/ci-push.yml`, `.github/workflows/merge-gate.yml`, `.coveragerc`, `tests/` |
+| 9 | Code Quality | **Formatting and linting:** `ruff`. **Testing:** `pytest` with markers (unit, `sys`, `lab`): 540 tests passed on 4 December 2026 at `ad1de90`. **Coverage:** measured on every CI run, with a floor (60 %; 90.05 % in that run). **Pre-commit hooks:** ruff, ruff-format and gitleaks (secret scanning) on every commit. **Continuous integration:** `ci-push` on every push, `merge-gate` on every pull request | `.pre-commit-config.yaml`, `.github/workflows/ci-push.yml`, `.github/workflows/merge-gate.yml`, `.coveragerc`, `tests/` |
+Widths: 4 18 46 32
+Table: The Missing Semester (2026) applied in CIM
 
 ## A.2 What we show live (3–4 items, about 2 minutes)
 
@@ -26,7 +30,9 @@ The mapping follows the **2026 edition** of the course [R10], nine lectures give
 | 2 | Command-line Environment | `cim status; echo "exit=$?"` and `cim events --json \| jq -r '.kind' \| sort \| uniq -c` | Return codes that mean something; JSON on stdout piped into `jq` |
 | 3 | Packaging and Shipping Code | `systemctl --user status cim-watch` on VM-MON | The monitor running as a supervised service |
 | 4 | Code Quality / Version Control | The latest pull request on GitHub with its green `merge-gate` check | Review, CI, tests and coverage on every change |
+Widths: 7 19 46 28
+Table: What is shown live at the presentation
 
 ## A.3 One slide
 
-> **The Missing Semester (MIT, 2026) in CIM.** Shell: the whole lab is scripts. Command line: exit codes 0/1/2, signals, SSH tunnels. Debugging: `strace` *is* our skills collector. Git: stacked PRs, review, two remotes. Shipping: `uv.lock`, pinned VMs and images, systemd services. Code quality: ruff, mypy, 527 tests, coverage, pre-commit, CI on every push. Agentic coding: the reason CIM exists.
+> **The Missing Semester (MIT, 2026) in CIM.** Shell: the whole lab is scripts. Command line: exit codes 0/1/2, signals, SSH tunnels. Debugging: `strace` *is* our skills collector. Git: stacked PRs, review, two remotes. Shipping: `uv.lock`, pinned VMs and images, systemd services. Code quality: ruff, mypy, 540 tests, coverage, pre-commit, CI on every push. Agentic coding: the reason CIM exists.

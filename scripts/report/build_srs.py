@@ -27,6 +27,9 @@ Source syntax (one block per blank-line-separated paragraph):
 * ``@defects`` ... ``@end``: rows for the template's defect table (Appendix F).
 * ``@refs`` ... ``@end``: IEEE references, 8 pt Times New Roman as the template asks.
 * ``- item`` bullets; ``1. item`` numbered lines; ``@pagebreak``.
+* Fenced code blocks and ``> quote`` lines (used by the FYP I report's chapters,
+  ``scripts/report/build_thesis.py``, which shares this parser); a backslash before a
+  pipe keeps it inside a table cell.
 * Inline: ``**bold**``, ``*italic*``, ```code```.
 """
 
@@ -61,7 +64,7 @@ FRONT = {
         "Monitoring the tools and skills of AI agents for silent change and behavioural drift"
     ),
     "advisor": "Dr. Adnan Noor Mian (Advisor) · Mr. Sheryar (Co-advisor)",
-    "group": "Group ID: [to be filled in by the team]",
+    "group": "Group ID: 58",
     "students": [("BSCS23057", "Muhammad Hamza Farooq"), ("BSCS23160", "Muhammad Fasih Ud Din")],
     "team": "Team CIM",
     "members": [
@@ -158,11 +161,11 @@ def add_inline(
         if not tok:
             continue
         if tok.startswith("**") and tok.endswith("**"):
-            add_run(p, tok[2:-2], size=size, bold=True, italic=italic)
+            add_inline(p, tok[2:-2], size=size, bold=True, italic=italic)
         elif tok.startswith("`") and tok.endswith("`"):
             add_run(p, tok[1:-1], size=size, bold=bold, italic=italic, mono=True)
         elif tok.startswith("*") and tok.endswith("*") and len(tok) > 2:
-            add_run(p, tok[1:-1], size=size, bold=bold, italic=True)
+            add_inline(p, tok[1:-1], size=size, bold=bold, italic=True)
         else:
             add_run(p, tok, size=size, bold=bold, italic=italic)
 
@@ -685,6 +688,24 @@ def parse(text: str) -> list[tuple[str, object]]:
             out.append(("pagebreak", None))
             i += 1
             continue
+        if s.startswith("```"):
+            flush()
+            code = []
+            i += 1
+            while not lines[i].strip().startswith("```"):
+                code.append(lines[i].rstrip())
+                i += 1
+            i += 1
+            out.append(("code", code))
+            continue
+        if s.startswith(">"):
+            flush()
+            quote = []
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                quote.append(lines[i].strip()[1:].strip())
+                i += 1
+            out.append(("quote", " ".join(q for q in quote if q)))
+            continue
         if s.startswith("@figure "):
             flush()
             name, cap = (x.strip() for x in s[len("@figure ") :].split("|", 1))
@@ -726,7 +747,10 @@ def parse(text: str) -> list[tuple[str, object]]:
             flush()
             rows = []
             while i < len(lines) and lines[i].strip().startswith("|"):
-                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                cells = [
+                    c.strip().replace("\\|", "|")
+                    for c in re.split(r"(?<!\\)\|", lines[i].strip().strip("|"))
+                ]
                 if not all(re.fullmatch(r":?-{2,}:?", c) for c in cells):
                     rows.append(cells)
                 i += 1

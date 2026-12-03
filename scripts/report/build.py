@@ -1,8 +1,10 @@
-"""Build the FYP I report from docs/report/*.md into one Word file and one PDF.
+"""Build the single evaluation report, docs/EVALUATION_REPORT.md, into one Word file and one PDF.
 
-usage: uv run --no-project --with markdown python scripts/report/build.py [--out DIR] [--evaluation]
+usage: uv run --no-project --with markdown python scripts/report/build.py --evaluation [--out DIR]
 
-With --evaluation it builds the single evaluation report, docs/EVALUATION_REPORT.md, instead.
+The FYP I report itself (docs/report/*.md) is no longer built here: since 4 December 2026 it is
+filled into the university's report template by scripts/report/build_thesis.py, and its chapters
+use that builder's syntax (@figure, table captions), which this plain HTML route does not render.
 
 Needs LibreOffice (`soffice`) for the Word and PDF conversion and ImageMagick (`magick`)
 to turn the SVG figures into PNG. The chapters are the source of truth: the built files
@@ -24,27 +26,8 @@ import markdown
 
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = ROOT / "docs" / "report"
-NAME = "CIM_FYP1_Report"
 EVALUATION = ROOT / "docs" / "EVALUATION_REPORT.md"
 EVALUATION_NAME = "CIM_FYP1_Evaluation"
-
-# Reading order. Each file starts with one level-1 heading.
-CHAPTERS = [
-    "00-front.md",
-    "01-introduction.md",
-    "02-literature-review.md",
-    "03-problem-and-scope.md",
-    "04-methodology.md",
-    "05-formulation.md",
-    "06-design.md",
-    "07-experimental-setup.md",
-    "08-results.md",
-    "09-test-cases.md",
-    "10-limitations-fyp2.md",
-    "appendix-a-missing-semester.md",
-    "appendix-b-running.md",
-    "references.md",
-]
 
 CSS = """
 @page { size: A4; margin: 2cm; }
@@ -162,10 +145,12 @@ def main() -> None:
         "--evaluation", action="store_true", help="build docs/EVALUATION_REPORT.md instead"
     )
     args = parser.parse_args()
-    if args.evaluation:
-        built = build(args.out, [EVALUATION], EVALUATION_NAME, "CIM FYP I evaluation report")
-    else:
-        built = build(args.out, [REPORT / name for name in CHAPTERS], NAME, "CIM FYP I report")
+    if not args.evaluation:
+        sys.exit(
+            "the FYP I report is built into the university's template by "
+            "scripts/report/build_thesis.py; this script builds --evaluation only"
+        )
+    built = build(args.out, [EVALUATION], EVALUATION_NAME, "CIM FYP I evaluation report")
     for path in built:
         print(path)
 
