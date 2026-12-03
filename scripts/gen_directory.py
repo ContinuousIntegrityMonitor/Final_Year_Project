@@ -27,7 +27,7 @@ TOP_FOLDERS = [
     ("scripts/lab/", "[F] lab VMs: build, provision, isolate, check"),
     ("scripts/report/", "[JOINT] report build (Word + PDF)"),
     ("docs/", "[JOINT] design notes, threat model, reviews, asks between members"),
-    ("docs/report/", "[JOINT] FYP I report chapters and figures; build/ is gitignored"),
+    ("docs/report/", "[JOINT] FYP I report: chapters, SRS version (srs/), figures"),
     ("docs/decisions/", "[JOINT] architecture decision records (ADR-NNN)"),
     ("docs/demo/", "[JOINT] demo runbooks and the backup video record"),
     ("docs/setup/", "[JOINT] lab [F], pipeline [F], Cursor gateway [H] how-tos"),
