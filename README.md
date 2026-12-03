@@ -42,8 +42,8 @@ The main commands: `cim init`, `cim inventory`, `cim watch`, `cim proxy`, `cim s
 
 | Role | GitHub |
 |------|--------|
-| Hamza Farooq (MCP) | [@HamzaFarooq3333](https://github.com/HamzaFarooq3333) |
-| Fasih (Skills) | [@fasih-moin](https://github.com/fasih-moin) |
+| Muhammad Hamza Farooq (MCP) | [@HamzaFarooq3333](https://github.com/HamzaFarooq3333) |
+| Muhammad Fasih Ud Din (Skills) | [@fasih-moin](https://github.com/fasih-moin) |
 
 Org / committee home: [ContinuousIntegrityMonitor/Final_Year_Project](https://github.com/ContinuousIntegrityMonitor/Final_Year_Project)  
 Day-to-day + PR history: [HamzaFarooq3333/Final_Year_Project](https://github.com/HamzaFarooq3333/Final_Year_Project)

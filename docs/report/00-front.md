@@ -6,7 +6,7 @@ FYP I report (research outline) · Draft for the advisor, 3 December 2026
 
 | | |
 |---|---|
-| Members | Hamza Farooq (BSCS23057), MCP side · Fasih (BSCS23160), skills side |
+| Members | Muhammad Hamza Farooq (BSCS23057), MCP side · Muhammad Fasih Ud Din (BSCS23160), skills side |
 | Advisor | Dr. Adnan Noor Mian |
 | Co-advisor | Mr. Sheryar |
 | Department | Department of Computer Science, Information Technology University, Lahore |

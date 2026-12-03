@@ -14,7 +14,7 @@ CIM (Continuous Integrity Monitor) is a security monitor that runs on the same c
 
 CIM watches two planes, all the time. On the **integrity plane** it fingerprints every MCP tool definition and every skill file and records every later change with a readable difference. On the **behaviour plane** it captures every MCP tool call through a transparent proxy and traces every run of a skill's helper in its own Linux cgroup, learns what normal use looks like for each tool and each skill, and raises an alert that names the feature that moved when a call or a run falls outside it. Every observation, change and alert is written to one append-only **evidence store** in which each record carries the SHA-256 hash of the record before it, so an edit to the history is detected.
 
-The project runs in two phases. Phase 1 (FYP I, October to December 2026, this document) builds the part that *sees*. Phase 2 (FYP II, January to April 2027) makes CIM *reason and act*: correlation of the two planes, trust scores, response (quarantine, rollback, re-baselining), remote attestation of the monitor and a full adversarial evaluation. The project is split by side: Hamza Farooq owns the MCP side and Fasih owns the skills side; the shared parts are joint and every change to them is reviewed by both.
+The project runs in two phases. Phase 1 (FYP I, October to December 2026, this document) builds the part that *sees*. Phase 2 (FYP II, January to April 2027) makes CIM *reason and act*: correlation of the two planes, trust scores, response (quarantine, rollback, re-baselining), remote attestation of the monitor and a full adversarial evaluation. The project is split by side: Muhammad Hamza Farooq owns the MCP side and Muhammad Fasih Ud Din owns the skills side; the shared parts are joint and every change to them is reviewed by both.
 
 ## Scope
 
@@ -49,11 +49,11 @@ CIM is a university project, so its "business" goals are the goals of the people
 
 ## Document Conventions
 
-This document follows the FoS SRS template. Body text is Times New Roman 12 pt with 1.5 line spacing; headings use the template's styles; references follow the IEEE style in 8 pt Times New Roman, as the template asks. `Courier New` marks commands, file names, record kinds and other text typed or printed by a computer, for example `cim verify-chain`. **Bold** marks a defined term where it is introduced. Wide figures are placed on landscape pages so that their text stays readable.
+This document follows the FoS SRS template. Body text is Times New Roman 12 pt with 1.5 line spacing; headings use the template's styles; references follow the IEEE style in 8 pt Times New Roman, as the template asks. `Courier New` marks commands, file names, record kinds and other text typed or printed by a computer, for example `cim verify-chain`. **Bold** marks a defined term where it is introduced. Every figure is drawn for a portrait page at the full width of the text, with the same box styles and with text close to the size of the body text, so the figures look alike throughout.
 
 Identifiers: **UC-n** use cases (Section 3); **NFR-P**, **NFR-S**, **NFR-SE**, **NFR-Q** non-functional requirements (Section 4); **A1–A5** the attacks CIM must catch and **AD1–AD4** the adversaries (Section 4.3); **K1–K4** staged known misses (Appendix E.7); **C1–C6** the December criteria; **TC-S**, **TC-M**, **TC-J** test cases (Appendix E.8); **T-nn** tasks of the project plan; **ADR-nnn** decision records in the repository (`docs/decisions/`). "Shall" states a requirement. Every measured number names the file in the repository it comes from [18]; dates are 2026 unless stated.
 
-**How this document was written.** Each part was drafted from the repository's design notes, decision records, task files and result files with an AI assistant. The member who owns each part reviews and finalises it by hand (owners: Fasih for the skills side, Hamza for the MCP side, both for the rest). The same rule applies to the code: AI assistants draft changes, and a member reviews and commits each one under their own name. The project's rules do not allow an AI tool as a commit author or co-author, and a CI check enforces this; the reason is accountability, not concealment, which is why it is said here.
+**How this document was written.** Each part was drafted from the repository's design notes, decision records, task files and result files with an AI assistant. The member who owns each part reviews and finalises it by hand (owners: Muhammad Fasih Ud Din for the skills side, Muhammad Hamza Farooq for the MCP side, both for the rest). The same rule applies to the code: AI assistants draft changes, and a member reviews and commits each one under their own name. The project's rules do not allow an AI tool as a commit author or co-author, and a CI check enforces this; the reason is accountability, not concealment, which is why it is said here.
 
 ## References
 
@@ -97,7 +97,7 @@ Identifiers: **UC-n** use cases (Section 3); **NFR-P**, **NFR-S**, **NFR-SE**, *
 - **F9 Operator views** (UC-8, UC-10, C5). `cim status`, `cim events` and a local, read-only dashboard.
 - **F10 Scripted attacks and demo** (UC-11, C6). One command per attack (A1 to A4) prints PASS or FAIL; demo scripts and a recorded backup video.
 
-@figure architecture | CIM's architecture in Phase 1: everything on the monitored host. Blue: MCP side; green: skills side; yellow: shared; dashed: the monitored third-party content | landscape
+@figure architecture | CIM's architecture in Phase 1: everything on the monitored host. Blue: MCP side; green: skills side; yellow: shared; dashed: the monitored third-party content
 
 ## User Classes and Characteristics
 
@@ -119,7 +119,7 @@ Table: User classes
 
 **The lab.** All evaluation runs in an isolated lab of three KVM virtual machines on one laptop (Fedora 44, libvirt), joined by one private, host-only network, `cim-lab` (10.10.10.0/24), with no route to the internet ({fig:lab}, {tab:vms}). VM-MON is the computer being protected: the agent's tools and skills and CIM itself run there; the demo script plays the agent. VM-TGT holds deliberately vulnerable targets that HexStrike scans during normal work. The LISTENER plays the attacker's server: it accepts connections and logs every byte it is sent, so the lab can prove what a misbehaving skill actually sent out.
 
-@figure lab | The three-VM lab. Arrow 1 is normal work (HexStrike's scans of VM-TGT, through `cim proxy`); arrow 2 is the simulated attack A3 (a triggered skill sends data to the listener) | landscape
+@figure lab | The three-VM lab. Arrow 1 is normal work (HexStrike's scans of VM-TGT, through `cim proxy`); arrow 2 is the simulated attack A3 (a triggered skill sends data to the listener)
 
 | VM | Address | Size | Role |
 |---|---|---|---|
@@ -153,7 +153,7 @@ Table: The lab's virtual machines {#vms}
 
 All functional requirements are expressed as use cases, in the template's table. {fig:usecases} shows the actors and the twelve use cases. UC-5 and UC-7 are done by CIM itself as part of UC-3, UC-4 and UC-6. Each use case names the test cases that check it (Appendix E.8).
 
-@figure usecases | Use-case diagram: three actors and twelve use cases; dashed arrows mark steps CIM performs itself as part of another use case | landscape
+@figure usecases | Use-case diagram: three actors and twelve use cases; dashed arrows mark steps CIM performs itself as part of another use case
 
 ## Initialise CIM on a host
 
@@ -216,7 +216,7 @@ alternate:
 
 {fig:integrity} shows both halves of the integrity plane: the skills side (this use case) and the MCP side (UC-5). In both, only a hash decides what changed; a notification only decides when to look, so the notification path and the sweep can never disagree.
 
-@figure integrity | The integrity plane. Top: a skill's files are hashed, baselined and watched; a change becomes one record. Bottom: an MCP server's tool list is pinned and every later list is compared field by field | landscape
+@figure integrity | The integrity plane. Top: a skill's files are hashed, baselined and watched; a change becomes one record. Bottom: an MCP server's tool list is pinned and every later list is compared field by field
 
 ## Capture MCP tool calls through the proxy
 
@@ -239,7 +239,7 @@ alternate:
 | 1b | The server is reached over HTTP. | `cim http-gateway` forwards each route and records the same; `Authorization` and `Cookie` are passed on, never stored; `Origin: null` and non-JSON bodies are refused. |
 @end
 
-@figure proxy | How an MCP call is captured: the proxy sits between the agent and the server, copies every byte unchanged, and turns each `tools/call` into one observation for the scorer and the store | landscape
+@figure proxy | How an MCP call is captured: the proxy sits between the agent and the server, copies every byte unchanged, and turns each `tools/call` into one observation for the scorer and the store
 
 ## Detect an MCP rug pull
 
@@ -291,7 +291,7 @@ A **cgroup** (control group) is a Linux kernel feature that keeps a set of proce
 2. **Anything the helper starts stays in the same box.** If the helper starts `bash`, and `bash` starts `curl`, both are born inside the same cgroup, however many times they fork. `strace -f` follows every one of them [20]. CIM reads the cgroup's membership recursively, so a process in a sub-group is still counted.
 3. **Every file write and network connection is traced back to that exact skill.** All the programs, file writes and connection attempts seen in the box become one behaviour record for that skill and that run, separate from every other program on the computer: the browser, the editor and the agent itself are outside the box and are never counted for the skill. When the run ends, anything still running in the box is found and stopped.
 
-@figure cgroup | A cgroup box for every skill run: the helper and everything it starts (here `bash` and `curl`) are in one box; `strace -f` records what the box does; the result is one record under the skill. Programs outside the box are not counted | landscape
+@figure cgroup | A cgroup box for every skill run: the helper and everything it starts (here `bash` and `curl`) are in one box; `strace -f` records what the box does; the result is one record under the skill. Programs outside the box are not counted
 
 Limit, stated in ADR-007: in Phase 1 the helper runs as the same Linux user as CIM, so a helper written to evade CIM could move one of its processes out of the box, detect that it is traced, or edit its trace. Phase 1 makes no claim against such a helper; running CIM as its own user is FYP II.
 
@@ -353,7 +353,7 @@ alternate:
 
 {fig:chain} shows the idea: each record stores the hash of the one before, so changing any past record changes every later hash. The chain has no key: it proves consistency, not authenticity, which is why the tip must also be kept somewhere CIM does not write (Appendix C.3).
 
-@figure chain | The hash chain: each record carries the previous record's hash, so an edit to record 2 makes record 3 fail to match | landscape
+@figure chain | The hash chain: each record carries the previous record's hash, so an edit to record 2 makes record 3 fail to match
 
 ## Watch the dashboard
 
@@ -643,7 +643,7 @@ Table: The pipeline
 
 @aheading C.2 Code layout and event contract
 
-CIM is one Python package (`src/cim/`, about 12 750 lines) with one command, `cim`. `src/cim/common/` (joint) holds the event contract, canonical JSON, the hash chain, the store, the scorer, the configuration loader, the supervisor and the status report; `src/cim/mcp/` (Hamza) the inventory, proxy, gateway, schema drift, tool profiles and MCP attacks; `src/cim/skills/` (Fasih) the runner, inventory, watcher, cgroup scope, collector, `exec`, skill profiles and skill attacks; `src/cim/dashboard/` (Hamza leads) the page. Both sides write through one versioned contract (1.1.0, `docs/CONTRACT_V1_1.md`); behaviour alerts on both sides share one payload shape: the run they judged, the composite score, and one to three drifted features.
+CIM is one Python package (`src/cim/`, about 12 750 lines) with one command, `cim`. `src/cim/common/` (joint) holds the event contract, canonical JSON, the hash chain, the store, the scorer, the configuration loader, the supervisor and the status report; `src/cim/mcp/` (Muhammad Hamza Farooq) the inventory, proxy, gateway, schema drift, tool profiles and MCP attacks; `src/cim/skills/` (Muhammad Fasih Ud Din) the runner, inventory, watcher, cgroup scope, collector, `exec`, skill profiles and skill attacks; `src/cim/dashboard/` (Muhammad Hamza Farooq leads) the page. Both sides write through one versioned contract (1.1.0, `docs/CONTRACT_V1_1.md`); behaviour alerts on both sides share one payload shape: the run they judged, the composite score, and one to three drifted features.
 
 @aheading C.3 Mathematical formulation
 
@@ -663,13 +663,13 @@ CIM is one Python package (`src/cim/`, about 12 750 lines) with one command, `ci
 
 @aheading C.4 The user interface: dashboard
 
-The operator works with two interfaces: the command line ({tab:cli}), which is the graded surface for C5, and the dashboard, a local page served only on 127.0.0.1 that polls `/api/board`. The figures below come from a rehearsal on the laptop on 4 December 2026 in which both demo halves (`scripts/demo_skills_beat.sh` and `scripts/demo_mcp_beat.py --db`) wrote into one store of 315 records; they are shown in the page's light mode, cropped so their text is readable.
+The operator works with two interfaces: the command line ({tab:cli}), which is the graded surface for C5, and the dashboard, a local page served only on 127.0.0.1 that polls `/api/board`. The figures below come from a rehearsal on the laptop on 4 December 2026 in which both demo halves (`scripts/demo_skills_beat.sh` and `scripts/demo_mcp_beat.py --db`) wrote into one store of 315 records; they are shown in the page's light mode, taken at a narrow window width so that their text prints at about the size of the body text.
 
-@figure dashboard-top | Top of the dashboard: the chain check ("Chain verified · 315 entries"), the verdict ("Record is safe. Something new showed up. 2 changes.") with the behaviour warning in plain words, and the totals | landscape
+@figure dashboard-top | Top of the dashboard: the chain check ("Chain verified · 315 entries"), the verdict ("Record is safe. Something new showed up. 2 changes.") with the behaviour warning in plain words, and the totals
 
-@figure dashboard-skills | The Skills panel: every skill in one of five states. `meeting-brief` is in warning with its files unchanged (the A3 alert); `markdown-toc` for an edited file; `word-count` for the honest A4 update. The bar is the warm-up counter (31 of 30) | landscape
+@figure dashboard-skills | The Skills panel: every skill in one of five states. `meeting-brief` is in warning with its files unchanged (the A3 alert); `markdown-toc` for an edited file; `word-count` for the honest A4 update. The bar is the warm-up counter (31 of 30); eight more skills, all learning, are above the part shown
 
-@figure dashboard-changes | Changes and alerts: the A1 rug pull as two field changes on `nmap_scan`, then two MCP behaviour alerts; below, each skill file change by skill and path | landscape
+@figure dashboard-changes | Changes and alerts: the A1 rug pull as two field changes on `nmap_scan`, then two MCP behaviour alerts; below, each skill file change by skill and path
 
 Design rules (from `docs/DASHBOARD_RESEARCH_NOTES.md`): local, not hosted, because the evidence is sensitive; the same five states everywhere (empty, learning, healthy, warning, disconnected); every alert leads to its evidence; nothing on the page is written by the page. Known gap: a skill behaviour alert shows as the warning state and in the totals, but its text is shown by `cim status` and `/api/board`, not yet in the page's alerts table. The full operator application is FYP II (ADR-008).
 
@@ -689,7 +689,7 @@ The lab of {fig:lab} and {tab:vms} is built by scripts (`scripts/lab/lab.sh <vm>
 
 Every attack experiment follows the same five steps ({fig:experiment}), so the only difference between the normal runs and the attack is the one change in step 4.
 
-@figure experiment | The five steps of every attack experiment | landscape
+@figure experiment | The five steps of every attack experiment
 
 1. **Fresh copy.** The skills or the tool list are copied into an empty working folder with a new, empty store, so no earlier run can help or hurt.
 2. **Baseline.** `cim inventory` hashes every skill file and pins every tool's schema: the approved state.

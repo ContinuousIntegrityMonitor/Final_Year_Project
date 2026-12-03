@@ -19,8 +19,9 @@ Source syntax (one block per blank-line-separated paragraph):
   ``### Title``: Heading 3; ``#### Title``: an unnumbered sub-heading.
 * ``@appendix Appendix B: Title``: an appendix title (the template's TOCEntry style,
   new page); ``@aheading Title``: an unnumbered appendix section heading.
-* ``@figure name | caption | landscape`` (or ``portrait``): a figure from figures/srs/
-  ``name``.png, numbered; ``{fig:name}`` anywhere in the text becomes "Figure N".
+* ``@figure name | caption``: a figure from figures/srs/``name``.png, numbered, on a portrait
+  page at the full text width (every figure the same width, as the figures are drawn for it:
+  ``scripts/report/srs_figures.py``); ``{fig:name}`` anywhere in the text becomes "Figure N".
 * A pipe table, then optionally ``Table: caption {#label}``; ``{tab:label}`` becomes "Table N".
 * ``@usecase`` ... ``@end``: one use case in the template's own use-case table.
 * ``@defects`` ... ``@end``: rows for the template's defect table (Appendix F).
@@ -41,7 +42,6 @@ import tempfile
 from pathlib import Path
 
 import docx
-from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import OxmlElement
@@ -62,16 +62,16 @@ FRONT = {
     ),
     "advisor": "Dr. Adnan Noor Mian (Advisor) · Mr. Sheryar (Co-advisor)",
     "group": "Group ID: [to be filled in by the team]",
-    "students": [("BSCS23057", "Hamza Farooq"), ("BSCS23160", "Fasih")],
+    "students": [("BSCS23057", "Muhammad Hamza Farooq"), ("BSCS23160", "Muhammad Fasih Ud Din")],
     "team": "Team CIM",
     "members": [
         (
-            "Hamza Farooq",
+            "Muhammad Hamza Farooq",
             "MCP side: MCP inventory, stdio proxy, HTTP gateway, schema drift, "
             "MCP behaviour profile, dashboard",
         ),
         (
-            "Fasih",
+            "Muhammad Fasih Ud Din",
             "Skills side: event contract, skill runner and corpus, skills inventory and "
             "watcher, host collector, skills behaviour profile, lab",
         ),
@@ -84,13 +84,13 @@ FRONT = {
     "version": "1.0",
     "revisions": [
         (
-            "Hamza Farooq, Fasih",
+            "M. Hamza Farooq, M. Fasih Ud Din",
             "3 Dec 2026",
             "First draft sent to the advisor (research-outline form)",
             "0.9",
         ),
         (
-            "Hamza Farooq, Fasih",
+            "M. Hamza Farooq, M. Fasih Ud Din",
             "4 Dec 2026",
             "Rewritten in the SRS template; the advisor's first comments: "
             "experimental-setup diagram, cgroup explanation, attack walkthroughs, "
@@ -251,6 +251,20 @@ def shade(cell, fill: str) -> None:
     tcPr.append(sh)
 
 
+HEAD_FILL = "D9E2EC"
+
+
+def header_row(row, *, size: float = 10) -> None:
+    """Give a template table's header row the same look as every other table's header."""
+    seen = set()
+    for cell in row.cells:
+        if id(cell._tc) in seen:
+            continue
+        seen.add(id(cell._tc))
+        shade(cell, HEAD_FILL)
+        set_cell_text(cell, cell.text.strip(), bold=True, size=size)
+
+
 def repeat_header(row) -> None:
     trPr = row._tr.get_or_add_trPr()
     h = OxmlElement("w:tblHeader")
@@ -277,7 +291,6 @@ class Builder:
         self.tab_no: dict[str, int] = {}
         self.n_fig = 0
         self.n_tab = 0
-        self.landscape = False
         body = list(self.d.element.body.iterchildren())
         # template tables to copy: the use-case table and the defect table (and its caption)
         self.uc_tpl = copy.deepcopy(
@@ -345,12 +358,14 @@ class Builder:
             row = team.rows[1 + k]
             set_cell_text(row.cells[0], name, size=11)
             set_cell_text(row.cells[1], resp, size=11)
+        header_row(team.rows[0], size=11)
         for extra in team.rows[1 + len(f["members"]) :]:
             extra._tr.getparent().remove(extra._tr)
         rev = d.tables[1]
         for k, row_data in enumerate(f["revisions"]):
             for c, val in enumerate(row_data):
                 set_cell_text(rev.rows[1 + k].cells[c], val, size=10)
+        header_row(rev.rows[0])
         for extra in rev.rows[1 + len(f["revisions"]) :]:
             extra._tr.getparent().remove(extra._tr)
         # headers and footers
@@ -373,18 +388,6 @@ class Builder:
                 add_run(sub, f["subtitle"], size=14, italic=True)
                 sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 break
-
-    # ---- sections
-    def _new_section(self, landscape: bool) -> None:
-        sec = self.d.add_section(WD_SECTION.NEW_PAGE)
-        pg = sec._sectPr.find(qn("w:pgNumType"))
-        if pg is not None:
-            sec._sectPr.remove(pg)
-        w, h = sec.page_width, sec.page_height
-        if landscape and w < h or not landscape and w > h:
-            sec.page_width, sec.page_height = h, w
-        sec.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
-        self.landscape = landscape
 
     # ---- blocks
     def para(self, text: str, style: str = "SRS Body", *, size: float | None = None):
@@ -410,15 +413,12 @@ class Builder:
         p = self.d.add_paragraph(style="SRS Caption")
         add_inline(p, self.refs(text))
 
-    def figure(self, name: str, caption: str, mode: str) -> None:
-        landscape = mode == "landscape"
-        if landscape != self.landscape:
-            self._new_section(landscape)
+    def figure(self, name: str, caption: str) -> None:
         path = FIGS / f"{name}.png"
         p = self.d.add_paragraph(style="SRS Body")
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.keep_with_next = True
-        width = (self._text_width() - 0.05) if landscape else self.width
+        width = self.width
         head = path.read_bytes()[16:24]
         ratio = int.from_bytes(head[4:8], "big") / int.from_bytes(head[0:4], "big")
         sec = self.d.sections[-1]
@@ -428,10 +428,6 @@ class Builder:
         p.add_run().add_picture(str(path), width=Inches(width))
         self.caption(f"Figure {self.fig_no[name]}: {caption}")
 
-    def end_landscape(self) -> None:
-        if self.landscape:
-            self._new_section(False)
-
     def table(
         self,
         rows: list[list[str]],
@@ -439,8 +435,6 @@ class Builder:
         label: str | None,
         widths: list[float] | None,
     ) -> None:
-        if self.landscape:
-            self._new_section(False)
         ncol = len(rows[0])
         t = self.d.add_table(rows=len(rows), cols=ncol)
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -459,7 +453,7 @@ class Builder:
                 cell.paragraphs[0].style = self.d.styles["SRS Table"]
                 set_cell_text(cell, self.refs(val), bold=(i == 0), size=10)
                 if i == 0:
-                    shade(cell, "D9E2EC")
+                    shade(cell, HEAD_FILL)
             if i == 0:
                 repeat_header(row)
         tw = [int(self.width * w * 1440) for w in widths]
@@ -482,8 +476,6 @@ class Builder:
             self.d.add_paragraph(style="SRS Table")
 
     def usecase(self, uc: dict) -> None:
-        if self.landscape:
-            self._new_section(False)
         tbl = copy.deepcopy(self.uc_tpl)
         body = self.d.element.body
         body.insert(len(body) - 1, tbl)
@@ -509,6 +501,10 @@ class Builder:
         alt_hdr = next(
             i for i, r in enumerate(rows) if r.cells[0].text.strip() == "Alternate Course of Action"
         )
+        for row in rows[:5]:
+            shade(row.cells[0], HEAD_FILL)
+        for i in (typ_hdr, typ_hdr + 1, alt_hdr, alt_hdr + 1):
+            header_row(rows[i])
         typ_rows = [rows[i]._tr for i in range(typ_hdr + 2, typ_hdr + 6)]
         alt_rows = [rows[i]._tr for i in range(alt_hdr + 2, alt_hdr + 6)]
         sample = copy.deepcopy(typ_rows[0])
@@ -554,6 +550,8 @@ class Builder:
 
         t = Table(tbl, self.d._body)
         rows = t.rows
+        header_row(rows[0])
+        header_row(rows[1])
         sample = copy.deepcopy(rows[2]._tr)
         anchor = rows[1]._tr
         for r in rows[2:]:
@@ -598,12 +596,10 @@ class Builder:
         for kind, data in blocks:
             if kind == "h":
                 level, title = data  # type: ignore[misc]
-                self.end_landscape()
                 style = {1: "Heading 1", 2: "Heading 2", 3: "Heading 3", 4: "SRS Sub"}[level]
                 p = self.d.add_paragraph(style=style)
                 add_inline(p, title)
             elif kind == "appendix":
-                self.end_landscape()
                 p = self.d.add_paragraph(style="TOCEntry")
                 p.paragraph_format.page_break_before = True
                 lvl = OxmlElement("w:outlineLvl")
@@ -611,21 +607,16 @@ class Builder:
                 p._p.get_or_add_pPr().append(lvl)
                 add_run(p, data)  # type: ignore[arg-type]
             elif kind == "aheading":
-                self.end_landscape()
                 p = self.d.add_paragraph(style="Appendix Heading")
                 add_inline(p, data)  # type: ignore[arg-type]
             elif kind == "p":
-                if self.landscape:
-                    self._new_section(False)
                 self.para(data)  # type: ignore[arg-type]
             elif kind == "bullets":
-                if self.landscape:
-                    self._new_section(False)
                 for num, item in data:  # type: ignore[misc]
                     self.bullet(item, num)
             elif kind == "figure":
-                name, cap, mode = data  # type: ignore[misc]
-                self.figure(name, cap, mode)
+                name, cap = data  # type: ignore[misc]
+                self.figure(name, cap)
             elif kind == "table":
                 rows, cap, label, widths = data  # type: ignore[misc]
                 self.table(rows, cap, label, widths)
@@ -640,7 +631,6 @@ class Builder:
             elif kind == "signature":
                 p = self.d.add_paragraph(style="SRS Body")
                 add_run(p, data)  # type: ignore[arg-type]
-        self.end_landscape()
 
 
 # --------------------------------------------------------------------------- parser
@@ -697,8 +687,8 @@ def parse(text: str) -> list[tuple[str, object]]:
             continue
         if s.startswith("@figure "):
             flush()
-            name, cap, mode = (x.strip() for x in s[len("@figure ") :].split("|"))
-            out.append(("figure", (name, cap, mode)))
+            name, cap = (x.strip() for x in s[len("@figure ") :].split("|", 1))
+            out.append(("figure", (name, cap)))
             i += 1
             continue
         if s in ("@usecase", "@defects", "@refs"):
