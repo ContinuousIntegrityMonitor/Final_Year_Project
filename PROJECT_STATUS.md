@@ -3,7 +3,7 @@
 - **Updated:** 2026-12-03 (everything re-run for the presentation; report, evaluation report and slides checked against each other)
 - **Phase:** FYP I / Phase 1 (SEE) — ends in the **first week of Dec 2026** with a presentation and an Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
 - **Milestone:** December 2026 demo (C1–C6), the FYP I targets the advisor confirmed. **All six met.** C1–C5 live on VM-MON against real HexStrike (2026-12-02, and again 2026-12-03: PASS 5/5 twice); C6: the whole demo recorded live (2026-12-02)
-- **Org `main` tip:** `dca1eb7` (through **#79**). Open on org: **#77** (Hamza asks for an evaluation-only auto-disconnect and facade now, although ADR-008 puts both in FYP II: Fasih decides)
+- **Org `main` tip:** `ca99d1c` (through **#82**, the defence hardening: 540 passed, coverage 89.76%). **VM-MON at `ca99d1c`** (snapshot `cim-ca99d1c`; 3 Dec, night: `check_lab.sh` PASS, live HexStrike PASS 5/5 twice, skills beat 8/8). Open on org: **#77** (Hamza asks for an evaluation-only auto-disconnect and facade now, although ADR-008 puts both in FYP II: Fasih decides)
 - **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
