@@ -60,6 +60,6 @@ Window 100 observations; warm-up 30; numeric threshold z ≥ 4 for every feature
 | Environment | `uv` with a lock file (`uv.lock`) |
 | Quality gates | `ruff` (lint and format), `mypy` (types), `pytest` with markers (unit, `sys`, `lab`), coverage, `gitleaks` in pre-commit |
 | CI | GitHub Actions: `ci-push` on every push, `merge-gate` on every pull request to `main` |
-| Tracing | `strace` 7.3, cgroup v2 through systemd user scopes |
+| Tracing | `strace` (7.3 on the laptop, 6.8 on VM-MON), cgroup v2 through systemd user scopes |
 | Store | SQLite (WAL mode) |
 | Lab | KVM / libvirt, cloud-init, Docker on VM-TGT |

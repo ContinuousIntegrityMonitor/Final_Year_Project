@@ -4,7 +4,7 @@
 
 ## 6.1 Code layout
 
-CIM is one Python package (`src/cim/`, Python 3.12, about 12 300 lines) with one command, `cim`. Each side owns its folder; the shared parts sit at the border and every change to them is reviewed by both members.
+CIM is one Python package (`src/cim/`, Python 3.12, about 12 600 lines) with one command, `cim`. Each side owns its folder; the shared parts sit at the border and every change to them is reviewed by both members.
 
 | Folder | Owner | Contents |
 |---|---|---|
@@ -12,7 +12,7 @@ CIM is one Python package (`src/cim/`, Python 3.12, about 12 300 lines) with one
 | `src/cim/mcp/` | Hamza | Inventory, stdio proxy, HTTP gateway, schema drift, tool profiles, MCP attacks |
 | `src/cim/skills/` | Fasih | Skill runner, inventory, watcher, cgroup scope, host collector, `exec`, skill profiles, skill attacks |
 | `src/cim/dashboard/` | Hamza leads | The status page |
-| `tests/` | by side | 527 tests (2 December 2026, `96b309e`): unit tests per module, system tests (`sys`) across both sides, lab tests (`lab`) on the VMs |
+| `tests/` | by side | 527 tests (3 December 2026, `dca1eb7`): unit tests per module, system tests (`sys`) across both sides, lab tests (`lab`) on the VMs |
 
 ## 6.2 Skills side (Fasih)
 

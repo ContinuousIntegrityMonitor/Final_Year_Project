@@ -9,7 +9,7 @@ Single index of architecture and process decisions. Detailed write-ups live unde
 | ADR-003 | FYP I Dec scope (functional SEE path; product polish = FYP II) | Accepted | 2026-11-07 |
 | ADR-004 | MCP proxy fails open in v1 (forward everything; alert on unparseable frames) | Accepted | 2026-11-08 |
 | ADR-005 | Stdio proxy and HTTP MCP gateway (both transports) | Accepted | 2026-11-12 |
-| ADR-006 | What the record hash covers: `ts`, `artefact_id` and the artefact row, with a version tag (S2) | Accepted (implement later) | 2026-11-24 |
+| ADR-006 | What the record hash covers: `ts`, `artefact_id` and the artefact row, with a version tag (S2) | Accepted; implemented (hash v2, Hamza, 2026-11-24) | 2026-11-24 |
 | ADR-007 | Skills helper / monitor boundary (T-11): one user and a precise claim for FYP I; monitor and store as their own user for FYP II | Accepted (skills side; T-13 decision 8 pending) | 2026-11-24 |
 | ADR-008 | FYP I ends in the first week of Dec (committee date); report, Missing Semester and repo collaborators move into FYP I; cloud waits for the advisor | Accepted (Hamza 2026-12-01; advisor 2026-12-02: research outline, cloud and the product items in FYP II) | 2026-11-30 |
 | ADR-009 | One layout for `docs/` (design, reviews, coordination, report…) and `scripts/` (dev, demo, eval, lab), lowercase names; carried out after the FYP I presentation | Proposed (Fasih; needs Hamza) | 2026-12-02 |
