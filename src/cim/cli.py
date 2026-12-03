@@ -20,10 +20,12 @@ from __future__ import annotations
 import json
 import os
 import signal
+import sqlite3
 import sys
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -37,7 +39,7 @@ from cim.common import watchdog
 from cim.common.config import CimConfig, ConfigError, load_config, starter_toml
 from cim.common.runtime import read_watch_state
 from cim.common.store import BaselineStore
-from cim.dashboard.board import load_board
+from cim.dashboard.board import read_board, store_fault
 from cim.dashboard.page import render_page
 from cim.dashboard.serve import make_server
 from cim.mcp import cli as mcp_cli
@@ -103,6 +105,34 @@ def _existing_store(db: Path, command: str) -> Path:
         typer.echo(f"{command}: no store at {db}; run cim inventory first", err=True)
         raise typer.Exit(code=2)
     return db
+
+
+# A store file that is not a database, or has damaged pages, raises sqlite3.DatabaseError; a
+# record whose payload no longer parses raises ValueError (JSON, or a schema it no longer
+# fits). Both are what tampering with the store looks like to a reader.
+_UNREADABLE = (sqlite3.DatabaseError, ValueError)
+
+
+@contextmanager
+def _readable_store(
+    command: str,
+    path: Path,
+    faults: tuple[type[Exception], ...] = _UNREADABLE,
+) -> Iterator[None]:
+    """One line and exit 1 for a store that cannot be read, never a traceback.
+
+    Commands that also read input of their own (inventory, sweep) pass only
+    sqlite3.DatabaseError, so a bad input file is not reported as a bad store.
+    """
+    try:
+        yield
+    except faults as exc:
+        typer.echo(
+            f"{command}: store unreadable at {path}: {store_fault(exc)}. "
+            "Its history cannot be checked: treat it as changed.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from exc
 
 
 def _skill_roots(flags: Sequence[Path] | None, config: CimConfig) -> tuple[Path, ...]:
@@ -219,7 +249,8 @@ def status(
     --require-watch), or when there is no store.
     """
     path = _existing_store(db or _settings(config_path).store_path, "status")
-    found = monitor_status.load_status(path)
+    with _readable_store("status", path):
+        found = monitor_status.load_status(path)
     if as_json:
         typer.echo(json.dumps(monitor_status.as_dict(found), indent=2))
     else:
@@ -312,7 +343,7 @@ def events(
         for event in found:
             typer.echo(json.dumps(event.as_dict()) if as_json else event.render())
 
-    with BaselineStore(path) as store:
+    with _readable_store("events", path), BaselineStore(path) as store:
         artefacts = {item.id: item for item in store.read_artefacts()}
         every = monitor_status.events(store.read_records(), artefacts)
         show(monitor_status.select(every, since=since, kinds=kinds, side=str(side), last=last))
@@ -359,7 +390,8 @@ def dashboard(
 ) -> None:
     """Open a page for one store: chain, tools, changes, calls. Read-only unless --demo."""
     if once:
-        typer.echo(render_page(load_board(db)))
+        # An unreadable store still gives a page: it says so, in the broken-chain colours.
+        typer.echo(render_page(read_board(db)))
         return
     server = make_server(
         db,
@@ -422,7 +454,10 @@ def inventory(
     ts = _now()
     path = db or config.store_path
     path.parent.mkdir(parents=True, exist_ok=True)  # the first inventory creates the store
-    with BaselineStore(path) as store:
+    with (
+        _readable_store("inventory", path, (sqlite3.DatabaseError,)),
+        BaselineStore(path) as store,
+    ):
         if roots:
             line, chain = skills_cli.inventory_lines(store, roots, origin or config.store.origin)
             typer.echo(line)
@@ -478,7 +513,11 @@ def sweep(
         _nothing_to_do("sweep", side)
     code = 0
     ts = _now()
-    with BaselineStore(_existing_store(db or config.store_path, "sweep")) as store:
+    path = _existing_store(db or config.store_path, "sweep")
+    with (
+        _readable_store("sweep", path, (sqlite3.DatabaseError,)),
+        BaselineStore(path) as store,
+    ):
         if roots:
             for line in skills_cli.sweep_store(store, roots, origin or config.store.origin):
                 typer.echo(line)
@@ -508,13 +547,14 @@ def envelope(
     config = _settings(config_path)
     path = _existing_store(db or config.store_path, "envelope")
     lines: list[str] = []
-    if side is not Side.skills:
-        servers = [server_id] if server_id is not None else mcp_cli.observed_servers(path)
-        for name in servers:
-            lines += mcp_cli.envelope_lines(path, name, tool)
-    if side is not Side.mcp:
-        with BaselineStore(path) as store:
-            lines += skills_cli.envelope_lines(store, skill)
+    with _readable_store("envelope", path):
+        if side is not Side.skills:
+            servers = [server_id] if server_id is not None else mcp_cli.observed_servers(path)
+            for name in servers:
+                lines += mcp_cli.envelope_lines(path, name, tool)
+        if side is not Side.mcp:
+            with BaselineStore(path) as store:
+                lines += skills_cli.envelope_lines(store, skill)
     if not lines:
         wanted = server_id or skill
         typer.echo(f"envelope: no observations{f' for {wanted}' if wanted else ''}")
@@ -543,10 +583,11 @@ def verify_chain(
     --expect-tip / --min-count to catch that as well.
     """
     path = _existing_store(db or _settings(config_path).store_path, "verify-chain")
-    with BaselineStore(path) as store:
+    with _readable_store("verify-chain", path), BaselineStore(path) as store:
         result = store.verify_chain()
     if not result.ok:
-        typer.echo(f"verify-chain: broken at record {result.broken_at}: {result.reason}")
+        where = "" if result.broken_at is None else f" at record {result.broken_at}"
+        typer.echo(f"verify-chain: broken{where}: {result.reason}")
         raise typer.Exit(code=1)
     if min_count is not None and result.count < min_count:
         typer.echo(f"verify-chain: records are missing: {result.count} found, {min_count} expected")
