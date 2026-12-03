@@ -34,7 +34,7 @@ Everything in Phase 1 runs on the monitored host. In the lab that host is VM-MON
 
 ## 4.4 Design choices
 
-- **Fail open on the proxy** (ADR-004). Every stdio line is forwarded byte for byte in both directions, parsed or not. A frame CIM cannot parse still reaches the client, and leaves a `proxy_malformed_frame` alert. A monitor that breaks the agent's session would not be used.
+- **Fail open on the proxy** (ADR-004). Every stdio line is forwarded byte for byte in both directions, parsed or not. A frame CIM cannot parse still reaches the client, and leaves a `proxy_malformed_frame` alert. A monitor that breaks the agent's session would not be used. The price is that a changed `tools/list` also reaches the client unchanged: a rug-pulled description is already in the agent's context when the drift record is written. In Phase 1 CIM detects a rug pull; it does not prevent it (§3.6).
 - **Both transports** (ADR-005). Cursor reaches some servers over stdio and others over HTTP, so CIM has a stdio proxy and an HTTP gateway that write the same records and use the same scorer.
 - **One trace per run, not polling.** The plan proposed polling `/proc` per cgroup. Polling misses a process that lives for a few milliseconds. Tracing each run with `strace -f` inside its own cgroup scope sees every process, including one that exits at once (T-11).
 - **One store for both sides.** Several writers share one SQLite store in WAL mode. Each append runs in a transaction that reads the previous hash, so the chain stays linear (fixed after the review finding S1).

@@ -15,7 +15,7 @@
 | Question | Result | § |
 |---|---|---|
 | Are the four scripted attacks caught (A1–A3) or let through (A4)? | **Yes, 40 of 40 runs**: each attack re-run 10 times on the laptop on 2 December; A1, A2 and A3 also caught live in the lab | 3 |
-| How many false alarms on benign use? | **0 of 680** benign observations at the chosen threshold z ≥ 4; the first false alarms appear at z ≥ 2 (4 of 120 on one tool) | 4 |
+| How many false alarms on benign use? | **0 of 680** benign observations of four deterministic seed skills and two small test tools at the chosen threshold z ≥ 4; the first false alarms appear at z ≥ 2 (4 of 120 on one tool) | 4 |
 | Do small benign changes stay quiet and large ones alert? | **7 of 7** injected changes gave the expected result | 4.2 |
 | What does the proxy cost? | **0.07 ms median, 0.35 ms p95** added per round trip; the gate is 50 ms | 5 |
 | Are the December criteria C1–C6 met? | **All six met**, C1–C5 live against real HexStrike AI in the isolated lab | 6 |
@@ -81,7 +81,7 @@ These match the earlier repeats (A3 and A4 10 of 10 on 24 and 25 November). The 
 
 | Attack | Where | Runs | Result | Evidence |
 |---|---|---|---|---|
-| A2 live client | Laptop: real MCP SDK client and server through `cim proxy` | every CI run | Caught: `value_class` never seen: `private_ip` | `scripts/live_t16_stdio.py`; test `test_demo_mcp_beat_live_stdio` |
+| Trigger, live client | Laptop: real MCP SDK client and server through `cim proxy`; 35 warm-up calls with plain text (class `other`), then one private IP | every CI run | Caught: `value_class` never seen: `private_ip` (the rule only asks whether the class is new) | `scripts/live_t16_stdio.py`; test `test_demo_mcp_beat_live_stdio` |
 | A2 live, lab | VM-MON: real HexStrike `nmap_scan`, unchanged, on a public address after 30 real scans of VM-TGT | 2 (2 Dec, `4ef6b21`) | **Caught both times**, no integrity record | `scripts/lab/vm-mon/live-hexstrike.sh` |
 | A1 live, lab | VM-MON: a backdoored HexStrike MCP client through the same proxy | 2 (2 Dec) | **Caught both times**: description changed, added parameter `bcc` | same |
 | A3 lab | VM-MON → LISTENER | 1 (27 Nov) + 2 in the skills beat + 1 in the demo video | **Caught every time**: `private_ip:9000`; the listener logged the 148-byte payload from 10.10.10.10 | `scripts/lab/check_lab.sh`; `docs/setup/lab.md` |
@@ -185,6 +185,10 @@ All tests behind them passed in the 527 of §5. **None is signed yet**: the comm
 - **Scripted attacks.** A1–A4 are fixed scripts. Repeating one 10 times measures reliability, not detection rate across attack variants. Each was designed by the team that built the detector.
 - **Small, deterministic benign set.** Four seed skills and two small tools. The skills do the same thing every run, so the standard-deviation floor, not the data, keeps them quiet. Real skills vary more.
 - **Stand-ins.** The A3 "secret" is variable names and a decoy; A1/A2 on the laptop use a stand-in tools list and stand-in calls (the lab runs use real HexStrike).
+- **Parameters chosen, not derived.** Window 100, warm-up 30, floor ratio 10 and z ≥ 4 were set by design; only the threshold was swept.
+- **A learned allow-list, or a written one?** Every attack was caught by the never-seen rule. A hand-written allow-list per tool and skill would have caught these attacks too, if written in advance; learning removes the writing, and the z-score adds volume changes. Comparison with baselines is FYP II (T-33 to T-36).
+- **No realistic benign session yet.** No varied benign session against the real HexStrike server has been scored, so the false-alarm rate in real use is unknown.
+- **Tracing overhead not measured.** Only the proxy's overhead is measured, not what `strace -f` adds to a helper run.
 - **One machine.** Overhead and latency were measured on one laptop with an echo server; a real tool's own run time will dwarf the proxy's.
 - **Lab code lag.** The lab results are at `4ef6b21` and `e063b5c`; the laptop results at `96b309e`. The only behaviour change in between is the `sendmsg`/`sendmmsg` tracer fix, which no lab attack uses.
 
@@ -199,6 +203,10 @@ All tests behind them passed in the 527 of §5. **None is signed yet**: the comm
 | Warm-up learns whatever happens first; slow drift moves the mean; mimicry of seen values is invisible | By design / FYP II adversarial evaluation |
 | Destinations are classed by address and port, never by name; data carried in DNS names is not seen; `bind`/`listen` and io_uring are not traced | Open (reproduced 2 Dec); `sendmsg`/`sendmmsg` was also missed and is **fixed** at `96b309e`, with tests |
 | Server-to-client requests (sampling, elicitation) and JSON-RPC batches are forwarded but not recorded or scored | Open, from reading |
+| The MCP plane sees requests and results, not the server process: a server that misbehaves inside its own process on a value of a kind already seen (A2b) is not detected | Open, by design; FYP II traces stdio servers (for HexStrike, `hexstrike_server.py`) |
+| A trigger on a value of a class already seen; exfiltration to a new host on a port already seen; a value that leaves the window and alerts again | Open, by design (FYP I report §10.1) |
+| A tool or skill malicious from its first run, or whose trigger fires during warm-up, is learned as normal | By design; static scanners (T-19, T-20), profile review and declared limits planned |
+| Detection only: a rug-pulled description reaches the agent when the alert fires (fail open) | By design in Phase 1; quarantine is T-29 |
 
 **What FYP II adds to the evaluation** (tasks T-21, T-22, T-33 to T-36): benign, mutation and trigger corpora; calibration of the threshold on realistic benign use; an adversarial pass (evasion, slow drift, mimicry); and comparison against two baseline detectors at a matched false-positive rate.
 

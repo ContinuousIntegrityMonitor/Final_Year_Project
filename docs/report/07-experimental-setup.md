@@ -44,6 +44,8 @@ Two more folders under `corpora/skills/_attacks/` hold the changed versions used
 
 A3 sends variable names, never values, and the decoy is a marked dummy token, so nothing real can leak even by mistake.
 
+**What A2 stands for.** Scanning public addresses is HexStrike's normal job. A2 fires because every one of the 30 warm-up calls, exactly the warm-up length *m*, held a private address, so `public_ip` is new to the profile. A2 therefore stands for **a tool used outside the scope it has been used in so far**, for example a scanner kept to the lab subnet that suddenly targets an outside address. That is a realistic case, but it is not the general trigger. In ordinary use a public address would probably appear among the first 30 calls and become normal, and a trigger hidden behind one particular value of a class already seen (one public address among many) is not caught in Phase 1 (§10.1). A per-tool scope declared in advance, which does not depend on what the warm-up saw, is planned (§10.1).
+
 **Live MCP version** (`scripts/lab/vm-mon/live-hexstrike.sh`). On VM-MON, real HexStrike at the pin runs behind `cim proxy`: 30 `nmap_scan` calls on VM-TGT (C2); then the same, unchanged tool is called on a public address it was never given, which the isolated lab cannot reach (A2 live, C4); then a copy of HexStrike's MCP client whose `nmap_scan` has one more description line and a new parameter `bcc` is run through the same proxy (A1 live, C3).
 
 ## 7.4 Scorer settings

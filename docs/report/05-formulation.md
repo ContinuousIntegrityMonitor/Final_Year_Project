@@ -41,7 +41,7 @@ Let *U*_*f* be the union of the values of *f* over every observation in the wind
 
 and every new value is named in the alert. A never-seen value always reaches the threshold, whatever τ_*f* is.
 
-Rule (5.1) is not a statistic: it is an allow-list learned from the window, in the line of Forrest et al. [R13]. It is also the rule that caught every attack in §8.1. The z-score below only covers the counters (processes, programs, writes, destinations, result size).
+Rule (5.1) is not a statistic: it is an allow-list learned from the window, in the line of Forrest et al. [R13]. In Phase 1 it is the main detector: it caught every attack in §8.1. The z-score below covers changes in volume, on the counters (processes, programs, writes, destinations, result size). How fine-grained the categorical values are therefore decides what CIM can see. A destination is `class:port`, so once a skill has contacted any public address on port 443, a new public host on port 443 is not new (§10.1).
 
 ## 5.4 Numeric features: an integer z-score, upward only
 
