@@ -1,5 +1,7 @@
 # T-18: skills part of the December demo (runbook)
 
+> **For the presentation, use [T18_stage_running_order.md](T18_stage_running_order.md)**: both halves live on the lab, one store, one dashboard, one command per step (dry-run 3 Dec 2026 at `ca99d1c`). What examiners may ask to try live: [T18_live_requests.md](T18_live_requests.md). This runbook stays the reference for the skills steps and their failures (§8).
+
 - **Covers:** the skills part only. The plan (T-18) has Hamza drive the 10-minute demo and Fasih run the skills beat. Hamza's MCP beats appear here only as **HAND-OVER** points; what happens in them is his to write.
 - **Script:** [`scripts/demo_skills_beat.sh`](../../scripts/demo_skills_beat.sh). It runs each step on cue, checks the result and prints `OK` or `FAIL`.
 - **Plan references:** T-18 (section 6), the December checklist (section 12) and C1 to C6 (section 2.1) in `docs/plan/Final_Year_Project_Latest.pdf`.
