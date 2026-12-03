@@ -24,7 +24,7 @@ The projects below fall into two groups: **agent-specific tools**, scanners and 
 
 ## 2.3 The research CIM's planes build on
 
-The five projects are tools. Each of CIM's three mechanisms also has a research line behind it, and each line names a weakness CIM inherits.
+The six projects above are tools. Each of CIM's three mechanisms also has a research line behind it, and each line names a weakness CIM inherits.
 
 - **File integrity.** Tripwire [R12] introduced the model AIDE follows: a database of signatures for the files that should not change, checked later against the disk. Its authors already stressed that the database and the checker must be protected from the attacker they watch for, the same point §5.7 makes about CIM's store.
 - **Learned behaviour profiles.** Forrest et al. [R13] showed that a process's normal behaviour can be learned from its system calls, and that departures from it reveal intrusions; their profile is a set of short call sequences seen in training, and anything outside the set is anomalous. CIM's never-seen rule (§5.3) is the same idea, applied per tool and per skill to coarser features (programs, write roots, destinations, argument classes).
