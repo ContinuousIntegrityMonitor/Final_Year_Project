@@ -18,8 +18,9 @@ Usage::
 ``--short`` builds the short version from ``docs/report/short/`` into
 ``CIM_FYP1_Report_Short.{docx,pdf}``; the full version is unchanged by it. The short version
 drops the template's cover page, the degree statement, group ID and committee line of the title
-page, the declaration, the acknowledgement and the dedication; its list of figures follows the
-list of tables on the same page, and its abbreviations are not bold.
+page, the declaration, the certification page, the acknowledgement and the dedication; its lists
+of tables, figures and abbreviations follow one another without page breaks, and its
+abbreviations are not bold.
 
 Needs LibreOffice (``soffice``) and its Python bridge (``python3 -c 'import uno'``).
 
@@ -503,8 +504,8 @@ class Thesis:
             remove(ps[k])
 
     def _short_front_pages(self) -> None:
-        """The short version: no cover page, no declaration, and a title page without the
-        degree statement, the group ID and the committee placeholder."""
+        """The short version: no cover page, no declaration, no certification page, and a title
+        page without the degree statement, the group ID and the committee placeholder."""
         body = self.d.element.body
         children = list(body.iterchildren())
         cover_end = next(
@@ -529,11 +530,14 @@ class Thesis:
             for extra in run[3:]:
                 remove(extra)
             run = []
+        # everything after the title page (declaration, certification) goes, and with it the
+        # title page's own page break: the next Front Heading starts a new page
         ps = self.d.paragraphs
-        start = next(k for k, p in enumerate(ps) if p.text.strip() == "DECLARATION")
-        end = next(k for k, p in enumerate(ps) if p.text.startswith("The undersigned"))
-        for p in ps[start:end]:
+        title_end = next(k for k, p in enumerate(ps) if 'w:type="page"' in p._p.xml)
+        for p in ps[title_end + 1 :]:
             remove(p)
+        if not ps[title_end].text.strip():
+            remove(ps[title_end])
 
     # ---- blocks
     def para(self, text: str, style: str = "Thesis Body"):
@@ -708,7 +712,7 @@ class Thesis:
         self.index_field(f'TOC \\h \\z \\t "{TAB_STYLE},1"')
         self.heading_front("LIST OF FIGURES", new_page=not self.short)
         self.index_field(f'TOC \\h \\z \\t "{FIG_STYLE},1"')
-        self.heading_front("LIST OF ABBREVIATIONS")
+        self.heading_front("LIST OF ABBREVIATIONS", new_page=not self.short)
         for kind, data in sections["abbreviations"]:
             if kind == "table":
                 self.abbreviations(data[0])
