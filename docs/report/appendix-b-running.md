@@ -47,6 +47,7 @@ uv run python scripts/benign_replay.py --db <its store, copied from VM-MON>
 ```bash
 uv run --no-project --with python-docx python scripts/report/build_thesis.py
 # writes docs/report/build/CIM_FYP1_Report.docx and .pdf, in the university's report template
+# add --short for the short version (docs/report/short/ → CIM_FYP1_Report_Short.docx and .pdf)
 uv run --no-project --with python-docx python scripts/report/build_srs.py
 # writes docs/report/build/CIM_FYP1_SRS.docx and .pdf, in the SRS template
 # both need LibreOffice and its Python bridge (python3 -c 'import uno')

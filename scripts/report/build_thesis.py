@@ -13,7 +13,10 @@ writes the .docx and the .pdf into ``docs/report/build/``.
 
 Usage::
 
-    uv run --no-project --with python-docx python scripts/report/build_thesis.py
+    uv run --no-project --with python-docx python scripts/report/build_thesis.py [--short]
+
+``--short`` builds the short version from ``docs/report/short/`` into
+``CIM_FYP1_Report_Short.{docx,pdf}``; the full version is unchanged by it.
 
 Needs LibreOffice (``soffice``) and its Python bridge (``python3 -c 'import uno'``).
 
@@ -72,6 +75,22 @@ CHAPTERS = [
     "references.md",
     "appendix-a-missing-semester.md",
     "appendix-b-running.md",
+]
+
+# The short version (``--short``): its own chapters in docs/report/short/, the same references,
+# template, figures, acknowledgement and dedication; its own abstract and abbreviations.
+SHORT_CHAPTERS = [
+    "short/01-introduction.md",
+    "short/02-related-work.md",
+    "short/03-threat-model.md",
+    "short/04-design.md",
+    "short/05-formulation.md",
+    "short/06-experimental-setup.md",
+    "short/07-results.md",
+    "short/08-test-cases.md",
+    "short/09-conclusion.md",
+    "references.md",
+    "short/appendix-a-missing-semester.md",
 ]
 
 FRONT = {
@@ -315,7 +334,10 @@ def front_sections(path: Path) -> dict[str, list[tuple[str, object]]]:
 
 
 class Thesis:
-    def __init__(self, template: Path, units: list[Unit], front: dict) -> None:
+    def __init__(
+        self, template: Path, units: list[Unit], front: dict, *, keep_tables: bool = False
+    ) -> None:
+        self.keep_tables = keep_tables
         self.d = docx.Document(str(template))
         ensure_styles(self.d)
         self.units = units
@@ -571,6 +593,11 @@ class Thesis:
         lay = OxmlElement("w:tblLayout")
         lay.set(qn("w:type"), "fixed")
         tblPr.append(lay)
+        if self.keep_tables and len(rows) <= 12:  # short table: one page, with its caption
+            for tr in t.rows[:-1]:
+                for cell in tr.cells:
+                    for cp in cell.paragraphs:
+                        cp.paragraph_format.keep_with_next = True
         gap = self.d.add_paragraph(style="Thesis Table")
         gap.paragraph_format.space_after = Pt(8)
 
@@ -730,12 +757,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--no-office", action="store_true", help="write only the raw .docx (no TOC, no PDF)"
     )
+    ap.add_argument(
+        "--short", action="store_true", help="build the short version (docs/report/short/)"
+    )
     a = ap.parse_args(argv)
     a.out.mkdir(parents=True, exist_ok=True)
-    units = [Unit(REPORT / name) for name in CHAPTERS]
-    t = Thesis(a.template, units, FRONT)
-    t.run(front_sections(REPORT / "00-front.md"))
-    raw = a.out / f"{NAME}.raw.docx"
+    name = f"{NAME}_Short" if a.short else NAME
+    units = [Unit(REPORT / c) for c in (SHORT_CHAPTERS if a.short else CHAPTERS)]
+    t = Thesis(a.template, units, FRONT, keep_tables=a.short)
+    sections = front_sections(REPORT / "00-front.md")
+    if a.short:
+        sections.update(front_sections(REPORT / "short" / "00-front.md"))
+    t.run(sections)
+    raw = a.out / f"{name}.raw.docx"
     t.d.save(str(raw))
     if a.no_office:
         print(f"wrote {raw}")
@@ -743,7 +777,7 @@ def main(argv: list[str] | None = None) -> int:
     if shutil.which("soffice") is None:
         print("soffice not found: wrote only the raw .docx", file=sys.stderr)
         return 1
-    docx_out, pdf_out = a.out / f"{NAME}.docx", a.out / f"{NAME}.pdf"
+    docx_out, pdf_out = a.out / f"{name}.docx", a.out / f"{name}.pdf"
     S.finish_with_libreoffice(raw.resolve(), docx_out.resolve(), pdf_out.resolve())
     raw.unlink()
     print(f"wrote {docx_out} and {pdf_out}")
