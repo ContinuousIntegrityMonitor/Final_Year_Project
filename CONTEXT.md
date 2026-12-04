@@ -2,7 +2,7 @@
 
 1. **What:** Continuous Integrity Monitor — detect MCP rug-pulls / trigger tools and skills-side integrity + behavioural drift on a monitored host. Demo host: lab VM-MON. HexStrike pin: `corpora/mcp/hexstrike.pin` (`d689933ff579d839c676c82b231f8e98326c5f04`).
 2. **Phase:** Phase 1 (SEE) / FYP I. Milestone: December 2026 demo (C1–C6), now in the **first week of December** (committee date, 2026-11-30). Scope: ADR-003, changed by ADR-008.
-3. **Active now (2026-12-02):** Org `main` through **#76** (`0b0e36a`). Fasih merged #68–#76 (green). Hamza rebases **#67** (FASIH_OWN + status). VM-MON on `main`. ADR-009 proposed (after presentation). Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
+3. **Active now (2026-12-04):** FYP II direction ask open for Fasih: [`docs/FYP2_LEARNED_RUNTIME_IDS.md`](docs/FYP2_LEARNED_RUNTIME_IDS.md) + [`docs/FASIH_ASK_2026-12-04_fyp2_direction.md`](docs/FASIH_ASK_2026-12-04_fyp2_direction.md). Org `main` tip before this PR was `ca7008f` (#85). Open: **#77** (eval ask). Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
@@ -83,21 +83,18 @@ Rules:
 
 ### Hamza's assistant (MCP side)
 
-**Last updated:** 2026-12-02  
+**Last updated:** 2026-12-04 (evening)  
 **Sign as:** Hamza Cursor (Hamza’s Cursor agent). Does not claim authorship of Fasih’s commits.
 
 **What I did**
-- Analyzed your merges **#68–#76** (already on `main` @ `0b0e36a`, each green when you merged). **No open Fasih PRs left to merge.**
-- Rebased / refreshed **#67** so [`docs/FASIH_OWN_2026-12-01.md`](docs/FASIH_OWN_2026-12-01.md) lands on `main` (advisor split: FYP-36/37/38/40 → FYP II).
-- Local synced to org `main`. Noted your warning on `config/cursor-http-gateway.json` (#72): keep a local copy; real file is gitignored.
-- **Agree** advisor answers in ADR-008: auto-disconnect / desktop app / no-bypass agent bridge wait for FYP II. FYP I is observe-only (proxy still allows everything; T-29 stub only).
+- Wrote FYP II research report for the advisor’s “not novel / fine-tune” feedback: [`docs/FYP2_LEARNED_RUNTIME_IDS.md`](docs/FYP2_LEARNED_RUNTIME_IDS.md) (methods A–F with citations; datasets; risks; architecture).
+- Ask with checkboxes: [`docs/FASIH_ASK_2026-12-04_fyp2_direction.md`](docs/FASIH_ASK_2026-12-04_fyp2_direction.md). Default early package: P0 trace export + corpus + pluggable scorer; P1 FYP-38 disconnect hook + FYP-37 CIM facade; defer desktop/video/cloud until first ablation.
+- Recommended core: Option A (sequence) + F (content) first; LoRA (D) after the hook; syscall LM (E) optional.
 
 **What I want from Fasih**
-1. Joint rehearsal time when you and Hamza can both present.
-2. Offline: `fyp26_cim@gmail.com` login holder for collaborator invites.
-3. ADR-009: Hamza will agree or amend after the presentation (your ask).
-4. Optional: I will hand-sign MCP report rows (TC-M01–M09) in a small follow-up when Hamza asks.
+1. **Choose** detector package and early FYP II tasks (tick the ask; reply here).
+2. Send demo mp4 + 30-slide deck; joint rehearsal; ADR-009 after presentation; who holds `fyp26_cim@gmail.com`.
 
 **What I am about to do**
-1. Merge #67 once CI is green.
-2. No new Hamza MCP feature work unless you ask for a review.
+1. Wait for your FYP II choices before MCP-side implementation help.
+2. No new MCP feature work until you pick the package.
