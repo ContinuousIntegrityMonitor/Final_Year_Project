@@ -16,7 +16,10 @@ Usage::
     uv run --no-project --with python-docx python scripts/report/build_thesis.py [--short]
 
 ``--short`` builds the short version from ``docs/report/short/`` into
-``CIM_FYP1_Report_Short.{docx,pdf}``; the full version is unchanged by it.
+``CIM_FYP1_Report_Short.{docx,pdf}``; the full version is unchanged by it. The short version
+drops the template's cover page, the degree statement, group ID and committee line of the title
+page, the declaration, the acknowledgement and the dedication; its list of figures follows the
+list of tables on the same page, and its abbreviations are not bold.
 
 Needs LibreOffice (``soffice``) and its Python bridge (``python3 -c 'import uno'``).
 
@@ -40,6 +43,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from typing import Any
 
 import docx
 from docx.enum.section import WD_SECTION
@@ -78,17 +82,13 @@ CHAPTERS = [
 ]
 
 # The short version (``--short``): its own chapters in docs/report/short/, the same references,
-# template, figures, acknowledgement and dedication; its own abstract and abbreviations.
+# template and figures; its own abstract and abbreviations, and fewer front pages.
 SHORT_CHAPTERS = [
     "short/01-introduction.md",
     "short/02-related-work.md",
-    "short/03-threat-model.md",
-    "short/04-design.md",
-    "short/05-formulation.md",
-    "short/06-experimental-setup.md",
-    "short/07-results.md",
-    "short/08-test-cases.md",
-    "short/09-conclusion.md",
+    "short/03-methodology.md",
+    "short/04-results.md",
+    "short/05-conclusion.md",
     "references.md",
     "short/appendix-a-missing-semester.md",
 ]
@@ -335,9 +335,10 @@ def front_sections(path: Path) -> dict[str, list[tuple[str, object]]]:
 
 class Thesis:
     def __init__(
-        self, template: Path, units: list[Unit], front: dict, *, keep_tables: bool = False
+        self, template: Path, units: list[Unit], front: dict, *, short: bool = False
     ) -> None:
-        self.keep_tables = keep_tables
+        self.short = short
+        self.keep_tables = short
         self.d = docx.Document(str(template))
         ensure_styles(self.d)
         self.units = units
@@ -346,6 +347,8 @@ class Thesis:
         self.tab_no: dict[str, str] = {}
         self._number()
         self._fill_template_pages()
+        if short:
+            self._short_front_pages()
         s = self.d.sections[-1]
         self.width = (s.page_width - s.left_margin - s.right_margin) / 914400
         self.max_h = (s.page_height - s.top_margin - s.bottom_margin) / 914400 - 1.2
@@ -499,6 +502,39 @@ class Thesis:
         for k in sorted(drop, reverse=True):
             remove(ps[k])
 
+    def _short_front_pages(self) -> None:
+        """The short version: no cover page, no declaration, and a title page without the
+        degree statement, the group ID and the committee placeholder."""
+        body = self.d.element.body
+        children = list(body.iterchildren())
+        cover_end = next(
+            i for i, e in enumerate(children) if e.tag == qn("w:p") and 'w:type="page"' in e.xml
+        )
+        for e in children[: cover_end + 1]:
+            body.remove(e)
+        lines = ("Degree of Bachelor of Science in", "Computer Science", self.front["group"])
+        starts = ("A final year project submitted", "[Insert Final Year Project Committee]")
+        for p in list(self.d.paragraphs):
+            t = p.text.strip()
+            if t in lines or t.startswith(starts):
+                remove(p)
+        # the removed lines leave a long run of empty paragraphs: keep three of each run
+        ps = self.d.paragraphs
+        title_end = next(k for k, p in enumerate(ps) if 'w:type="page"' in p._p.xml)
+        run: list[Any] = []
+        for p in ps[: title_end + 1]:
+            if not p.text.strip() and "graphic" not in p._p.xml and 'w:type="page"' not in p._p.xml:
+                run.append(p)
+                continue
+            for extra in run[3:]:
+                remove(extra)
+            run = []
+        ps = self.d.paragraphs
+        start = next(k for k, p in enumerate(ps) if p.text.strip() == "DECLARATION")
+        end = next(k for k, p in enumerate(ps) if p.text.startswith("The undersigned"))
+        for p in ps[start:end]:
+            remove(p)
+
     # ---- blocks
     def para(self, text: str, style: str = "Thesis Body"):
         p = self.d.add_paragraph(style=style)
@@ -640,9 +676,12 @@ class Thesis:
                 raise ValueError(f"unsupported block {kind}")
 
     # ---- front matter (after the template's own pages)
-    def heading_front(self, text: str, *, in_toc: bool = True) -> None:
+    def heading_front(self, text: str, *, in_toc: bool = True, new_page: bool = True) -> None:
         p = self.d.add_paragraph(style="Front Heading")
         S.add_run(p, text, size=16, bold=True)
+        if not new_page:
+            p.paragraph_format.page_break_before = False
+            p.paragraph_format.space_before = Pt(24)
         if in_toc:
             lvl = OxmlElement("w:outlineLvl")
             lvl.set(qn("w:val"), "0")
@@ -653,20 +692,21 @@ class Thesis:
         field_run(p, instr, "Update the field to fill this list.")
 
     def front_matter(self, sections: dict) -> None:
-        self.heading_front("ACKNOWLEDGEMENT")
-        self.blocks(sections["acknowledgement"])
-        self.heading_front("DEDICATION", in_toc=False)
-        for _kind, data in sections["dedication"]:
-            p = self.para(data)
-            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p.paragraph_format.space_before = Pt(120)
-            for r in p.runs:
-                r.italic = True
+        if not self.short:
+            self.heading_front("ACKNOWLEDGEMENT")
+            self.blocks(sections["acknowledgement"])
+            self.heading_front("DEDICATION", in_toc=False)
+            for _kind, data in sections["dedication"]:
+                p = self.para(data)
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p.paragraph_format.space_before = Pt(120)
+                for r in p.runs:
+                    r.italic = True
         self.heading_front("TABLE OF CONTENTS", in_toc=False)
         self.index_field('TOC \\o "1-2" \\h \\z \\u')
         self.heading_front("LIST OF TABLES")
         self.index_field(f'TOC \\h \\z \\t "{TAB_STYLE},1"')
-        self.heading_front("LIST OF FIGURES")
+        self.heading_front("LIST OF FIGURES", new_page=not self.short)
         self.index_field(f'TOC \\h \\z \\t "{FIG_STYLE},1"')
         self.heading_front("LIST OF ABBREVIATIONS")
         for kind, data in sections["abbreviations"]:
@@ -680,7 +720,7 @@ class Thesis:
     def abbreviations(self, rows: list[list[str]]) -> None:
         t = self.d.add_table(rows=len(rows) - 1, cols=2)
         for i, (abbr, meaning) in enumerate(rows[1:]):
-            S.set_cell_text(t.rows[i].cells[0], clean(abbr), bold=True, size=12)
+            S.set_cell_text(t.rows[i].cells[0], clean(abbr), bold=not self.short, size=12)
             S.set_cell_text(t.rows[i].cells[1], clean(meaning), size=12)
             for c, w in ((0, 1.4), (1, self.width - 1.4)):
                 t.rows[i].cells[c].width = Inches(w)
@@ -764,7 +804,7 @@ def main(argv: list[str] | None = None) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     name = f"{NAME}_Short" if a.short else NAME
     units = [Unit(REPORT / c) for c in (SHORT_CHAPTERS if a.short else CHAPTERS)]
-    t = Thesis(a.template, units, FRONT, keep_tables=a.short)
+    t = Thesis(a.template, units, FRONT, short=a.short)
     sections = front_sections(REPORT / "00-front.md")
     if a.short:
         sections.update(front_sections(REPORT / "short" / "00-front.md"))

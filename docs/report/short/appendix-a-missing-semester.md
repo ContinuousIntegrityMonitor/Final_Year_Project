@@ -18,4 +18,4 @@ The FoS committee requires self-study of MIT's "The Missing Semester of Your CS 
 Widths: 5 27 68
 Table: The Missing Semester (2026) applied in CIM
 
-Shown live at the presentation, in about two minutes: `strace -f` on a corpus helper (the calls CIM records), `cim status` with its exit code and `cim events --json` into `jq`, the supervised `cim-watch` service on VM-MON, and the latest pull request with its green CI checks.
+Shown live at the presentation, in about two minutes: `strace -f` on a corpus helper (the calls CIM records), `cim status` with its exit code and `cim events --json` into `jq`, the supervised `cim-watch` service on the lab's monitored host, and the latest pull request with its green CI checks.
