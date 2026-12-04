@@ -21,6 +21,8 @@ without breaking the agent's session, and without alerting on normal use.
 | AS4 | The monitor itself: proxy, gateway, collectors, configuration | A blinded monitor reports that all is well |
 | AS5 | Credentials that pass through CIM (MCP bearer tokens) | CIM sits in the path, so it could leak what it carries |
 | AS6 | The operator's trust in what the dashboard says | A false "all clear", or a staged alert, defeats the purpose |
+Widths: 10 38 52
+Table: What CIM protects
 
 ## 3.3 Attacker model
 
@@ -30,6 +32,8 @@ without breaking the agent's session, and without alerting on normal use.
 | AD2 | Author of a skill, or whoever can update it | Change any file in the skill; run code as the monitored user when a helper runs | Gain root |
 | AD3 | Code already running as the monitored user (AD2 after its first run) | Read and write that user's files, including the store; signal that user's processes | Gain root |
 | AD4 | A web page in the operator's browser | Send requests to `127.0.0.1` ports | Run code on the host directly |
+Widths: 7 25 38 30
+Table: The attacker model
 
 Trusted in Phase 1: the kernel, the operator, the agent client, the agent's configuration (which routes its tools and skills through CIM) and CIM's own code on disk. Out of scope: a root or kernel-level attacker, a malicious agent client, attacks on CIM's dependencies, and denial of service against the host.
 
@@ -44,6 +48,8 @@ Trusted in Phase 1: the kernel, the operator, the agent client, the agent's conf
 | A3′ | The same, done by editing the helper | AD2 | File content | File baseline and watcher |
 | A4 | **Legitimate update**: a tool or skill changes for honest reasons | none | Content, sometimes behaviour | Recorded as a change; must **not** raise a behaviour alert when behaviour is unchanged |
 | A5 | **Monitor tampering**: the record is edited or a collector is stopped | AD3 | AS3, AS4 | Hash chain for edits; the supervisor for a stopped collector |
+Widths: 6 42 9 17 26
+Table: The attacks CIM must catch {#attacks}
 
 ## 3.5 Scope of FYP I
 
@@ -57,6 +63,8 @@ The FYP I targets are the December criteria of the plan (§2.1), confirmed by th
 | C4 | Trigger detection: a trigger fires a behaviour alert that names the drifted feature while the artefact hash is shown unchanged |
 | C5 | `cim status` shows inventory, events and alerts; chain verification passes |
 | C6 | A backup video recorded; the demo script committed to the repository |
+Widths: 8 92
+Table: The FYP I targets: the December criteria {#criteria}
 
 **Agreed with the advisor for FYP II** (ADR-008): running the monitor as its own operating-system user; automatically disconnecting or quarantining a tool or skill; forcing the agent to send every call through CIM with no way around it; a desktop application in place of the browser dashboard; cloud hosting; and the full adversarial evaluation.
 
@@ -99,3 +107,5 @@ The claims above hold against an attacker who does not target CIM. Against one w
 | A behaviour that is new for a tool or skill is flagged | Yes, if it lies outside the learned profile | Not guaranteed: mimicry of values already seen, or a poisoned warm-up | FYP II adversarial evaluation (T-33); declared limits and profile review (§10.1) |
 | The monitor keeps watching | A stopped or hung collector is restarted, and the restart recorded | Not guaranteed: the same user can stop the supervisor itself | The monitor as its own user (ADR-007 option C) |
 | An edit to the history is detected | Yes (`cim verify-chain`) | Edits only: a chain rebuilt from scratch passes, unless its tip is compared with a copy kept off the host, which Phase 1 does not make automatically | Automatic tip export (§10.1); attestation (T-26, T-27) |
+Widths: 22 24 30 24
+Table: What Phase 1 guarantees, and against whom {#claims}

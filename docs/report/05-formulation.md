@@ -15,6 +15,8 @@
 | τ_*f* | The threshold of feature *f*, in thousandths of a standard deviation (default 4000, that is z ≥ 4) |
 | *C* | The score cap, 10 000 (z = 10) |
 | *r* | The floor ratio for the standard deviation, 10 |
+Widths: 14 86
+Table: Notation
 
 ## 5.2 Features
 
@@ -41,7 +43,7 @@ Let *U*_*f* be the union of the values of *f* over every observation in the wind
 
 and every new value is named in the alert. A never-seen value always reaches the threshold, whatever τ_*f* is.
 
-Rule (5.1) is not a statistic: it is an allow-list learned from the window, in the line of Forrest et al. [R13]. In Phase 1 it is the main detector: it caught every attack in §8.1. The z-score below covers changes in volume, on the counters (processes, programs, writes, destinations, result size). How fine-grained the categorical values are therefore decides what CIM can see. A destination is `class:port`, so once a skill has contacted any public address on port 443, a new public host on port 443 is not new (§10.1).
+Rule (5.1) is not a statistic: it is an allow-list learned from the window, in the line of Forrest et al. [13]. In Phase 1 it is the main detector: it caught every attack in §8.1. The z-score below covers changes in volume, on the counters (processes, programs, writes, destinations, result size). How fine-grained the categorical values are therefore decides what CIM can see. A destination is `class:port`, so once a skill has contacted any public address on port 443, a new public host on port 443 is not new (§10.1).
 
 ## 5.4 Numeric features: an integer z-score, upward only
 
@@ -100,6 +102,8 @@ Record *i* stores
                              kind, ts, payload ] )
 ```
 
-with *h*₀ the genesis value (64 zeros). The record therefore covers its own time, the artefact it belongs to (by id and by type, name and origin) and its payload. Encoding the fields as one JSON array makes the encoding unambiguous.
+with *h*₀ the genesis value (64 zeros). The record therefore covers its own time, the artefact it belongs to (by id and by type, name and origin) and its payload. Encoding the fields as one JSON array makes the encoding unambiguous. {fig:chain} shows the idea.
+
+@figure chain | The hash chain: each record carries the previous record's hash, so an edit to record 2 makes record 3 fail to match
 
 `cim verify-chain` recomputes every *h*ᵢ in order, requires ids 1, 2, 3 … with no gap, and reports the first record whose hash does not match. Editing, re-dating or moving any historical record, or deleting one in the middle, changes every later hash, so the tip *h*_N changes. Deleting the newest records, or rebuilding the whole chain, still gives a valid chain: the chain has no key, so it proves consistency, not authenticity. Comparing the tip and the record count with a copy kept off the host (`--expect-tip`, `--min-count`) catches both. In FYP II, remote attestation takes this over.

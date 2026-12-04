@@ -7,7 +7,7 @@
 | Date | 3 December 2026 (every measurement re-run; earlier runs named where they differ) |
 | Code | commit `dca1eb7` (org `main`) on the laptop; VM-MON at `3fbb4f2`, whose code under `src/` is identical (the commits between changed documents and scripts only); unless a row says otherwise |
 | Machine | Fasih's laptop: Fedora 44, Linux 7.3.6, Python 3.12.15; lab runs on the three-VM lab described in §2.2 |
-| Authors | Fasih (skills side), Hamza Farooq (MCP side). Drafted with an AI assistant from the repository; each owner checks their own rows |
+| Authors | Muhammad Fasih Ud Din (skills side), Muhammad Hamza Farooq (MCP side). Drafted with an AI assistant from the repository; each owner checks their own rows |
 | Relation to the FYP I report | This report gathers chapters 7 to 10 of the FYP I report (`docs/report/`) into one document, with the re-runs of 3 December on the laptop and in the lab. Chapters 8 and 9 of the report carry the same figures |
 
 ## 1. Summary
