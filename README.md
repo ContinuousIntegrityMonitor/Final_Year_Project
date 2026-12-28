@@ -10,7 +10,7 @@ AI agents such as Cursor and Claude are extended by **MCP servers** (tools the a
 
 ![CIM architecture](docs/report/figures/architecture.svg)
 
-**FYP I report:** [`docs/report/`](docs/report/) (research outline; build it to Word and PDF with `scripts/report/build.py`). **Demo runbooks:** [`docs/demo/`](docs/demo/). **Lab:** [`docs/setup/lab.md`](docs/setup/lab.md). Plan: [`docs/plan/Final_Year_Project_Latest.pdf`](docs/plan/Final_Year_Project_Latest.pdf).
+**FYP I report:** [`docs/report/`](docs/report/) (chapters, filled into the university's report template by `scripts/report/build_thesis.py`; a short version from [`docs/report/short/`](docs/report/short/) with `--short`); **SRS:** [`docs/report/srs/`](docs/report/srs/) (`scripts/report/build_srs.py`). Group ID 58. **Demo runbooks:** [`docs/demo/`](docs/demo/). **Lab:** [`docs/setup/lab.md`](docs/setup/lab.md). Plan: [`docs/plan/Final_Year_Project_Latest.pdf`](docs/plan/Final_Year_Project_Latest.pdf).
 
 **Status:** [`PROJECT_STATUS.md`](PROJECT_STATUS.md) · **Decisions:** [`DECISIONS.md`](DECISIONS.md) · **Context:** [`CONTEXT.md`](CONTEXT.md)
 
@@ -42,8 +42,8 @@ The main commands: `cim init`, `cim inventory`, `cim watch`, `cim proxy`, `cim s
 
 | Role | GitHub |
 |------|--------|
-| Hamza Farooq (MCP) | [@HamzaFarooq3333](https://github.com/HamzaFarooq3333) |
-| Fasih (Skills) | [@fasih-moin](https://github.com/fasih-moin) |
+| Muhammad Hamza Farooq (MCP) | [@HamzaFarooq3333](https://github.com/HamzaFarooq3333) |
+| Muhammad Fasih Ud Din (Skills) | [@fasih-moin](https://github.com/fasih-moin) |
 
 Org / committee home: [ContinuousIntegrityMonitor/Final_Year_Project](https://github.com/ContinuousIntegrityMonitor/Final_Year_Project)  
 Day-to-day + PR history: [HamzaFarooq3333/Final_Year_Project](https://github.com/HamzaFarooq3333/Final_Year_Project)

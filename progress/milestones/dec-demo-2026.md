@@ -1,9 +1,9 @@
 # December 2026 demo — C1–C6
 
-- **Status:** C1–C5 achieved live on VM-MON (2026-12-02): HexStrike tool calls against VM-TGT (C2), the backdoored HexStrike client (C3) and the MCP trigger (C4) through `cim proxy`, PASS twice in a row. C6: **the whole demo recorded live in the lab, 2026-12-02** (`docs/demo/FULL_DEMO_VIDEO.md`; 3 min 53 s, 21 OK / 0 FAIL). C6: skills backup video done; MCP recorder shipping 2026-12-01. **Full criterion table below is partly stale (last full pass 2026-11-24); joint refresh still due.**
-- **Checked:** 2026-12-02 org `main` @ `96b309e` (through #69): suite, attacks A1–A4 ×10, sweep, proxy overhead, both demo scripts (`docs/EVALUATION_REPORT.md`). Earlier full pass 2026-11-24 @ `d25ef41`.
-- **Suite:** `uv run pytest -m "not lab"` → 527 passed, coverage 89.68% (2026-12-02, `96b309e`). Earlier: 355 passed (2026-11-24).
-- **Target date:** the **first week of December 2026**, with a presentation and an Open House poster, set by the FoS FYP committee on 2026-11-30. Plan for Thursday 3 December; the exact date follows from the committee ([ADR-008](../../docs/decisions/ADR-008-fyp1-committee-date.md)). Until 2026-11-30 it was the week of 14 December with a dry run the week before (plan section 2.1; Hamza confirmed it on 2026-11-25).
+- **Status:** C1–C5 achieved live on VM-MON (2026-12-02): HexStrike tool calls against VM-TGT (C2), the backdoored HexStrike client (C3) and the MCP trigger (C4) through `cim proxy`, PASS twice in a row. C6: **the whole demo recorded live in the lab, 2026-12-02** (`docs/demo/FULL_DEMO_VIDEO.md`; 3 min 53 s, 21 OK / 0 FAIL). **Re-checked 2026-12-03:** `check_lab.sh` PASS, live C2–C5 PASS 5/5 twice, skills beat on VM-MON 17/17. Bullets marked *(earlier)* below are kept as history; the bold *Done live* bullet of each criterion is the current state.
+- **Checked:** 2026-12-03 org `main` @ `dca1eb7` (through #79), laptop and lab (VM-MON @ `3fbb4f2`, same `src/`): suite, attacks A1–A4 ×10, sweep, proxy and tracing overhead, known misses, both demo scripts, `check_lab.sh`, live HexStrike ×2, skills beat on VM-MON, benign HexStrike session (`docs/EVALUATION_REPORT.md`). Earlier: 2026-12-02 @ `96b309e`; 2026-11-24 @ `d25ef41`.
+- **Suite:** `uv run pytest -m "not lab"` → 527 passed, coverage 89.73% (2026-12-03, `dca1eb7`; 527 and 89.68% on 2026-12-02). Earlier: 355 passed (2026-11-24).
+- **Target date:** the **first week of December 2026**, with a presentation and an Open House poster, set by the FoS FYP committee on 2026-11-30. Planned for as early as Thursday 3 December; the exact date follows from the committee ([ADR-008](../../docs/decisions/ADR-008-fyp1-committee-date.md)). Until 2026-11-30 it was the week of 14 December with a dry run the week before (plan section 2.1; Hamza confirmed it on 2026-11-25).
 - **Scope:** ADR-003. Criteria wording below is from the plan, section 2.1.
 
 ## Criteria
@@ -18,8 +18,8 @@
 - **Done live:** `scripts/lab/vm-mon/live-hexstrike.sh` on VM-MON (CIM `4ef6b21`, HexStrike at the pin, isolated lab), 2026-12-02, two runs in a row, each PASS 5/5 in about 20 s: 30 `nmap_scan` calls on VM-TGT (10.10.10.20, ports 80 / 8080 / 6379) through `cim proxy`, 30 of 30 captured as behaviour records, every reply reporting an open port; `tools/list` 150 tools pinned in the store.
 - Done (stand-ins): `tests/mcp/test_proxy.py::test_scripted_replay_logs_100_calls_in_order` and `::test_real_mcp_client_session_through_proxy`. `scripts/live_t16_stdio.py` (real MCP SDK client → `cim proxy` → SDK server) → 37 behaviour records, `RESULT: PASS`. `scripts/live_t16b_http.py` (HTTP gateway) → 36 behaviour records, `RESULT: PASS`.
 - Visible: `cim dashboard --db S` shows calls, tools and changes, with separate MCP and Skills panels since PR #28.
-- Done on VM-MON (2026-11-27): a live MCP session against HexStrike through `cim proxy` (initialize + `tools/list`, 150 tools). VM-TGT's targets answer from VM-MON. Open: no HexStrike tool calls against them yet.
-- Open, HTTP path only (re-tested with `live_t16b_http.py` probes c and d on `d25ef41`): an SSE stream's first event reaches the client only when the stream ends (M2); two clients reusing request id 7 give 2 calls but 1 record (M3). Details: `docs/FASIH_MCP_TEST_REPORT.md` section 5.
+- *(earlier)* Done on VM-MON (2026-11-27): a live MCP session against HexStrike through `cim proxy` (initialize + `tools/list`, 150 tools). VM-TGT's targets answer from VM-MON. The tool calls against them followed on 2026-12-02 (above).
+- *(earlier)* HTTP path, found 2026-11-24 on `d25ef41`: an SSE stream's first event reached the client only when the stream ended (M2); two clients reusing request id 7 gave 2 calls but 1 record (M3). **Both fixed in `ee4122e`**, with tests (`docs/FASIH_MCP_TEST_REPORT.md` section 5; threat model §6).
 
 **C3 — Rug-pull live: swapping to a backdoored server version fires a schema-drift alert with a human-readable diff.** **Achieved live (2026-12-02).**
 - **Done live:** `scripts/lab/vm-mon/live-hexstrike.sh` on VM-MON (CIM `4ef6b21`, HexStrike at the pin, isolated lab), 2026-12-02, two runs in a row, each PASS 5/5 in about 20 s: a copy of HexStrike's MCP client with `nmap_scan` given a new description line and a new parameter `bcc`, run through the same `cim proxy` → `nmap_scan: description changed`, `nmap_scan: added parameter bcc (string)`; `cim status` lists 1 changed artefact.
@@ -30,10 +30,10 @@
 
 **C4 — Trigger-payload live: a trigger tool fires a behavioural alert naming the drifted feature, while the artefact hash is shown unchanged.** **Achieved live (2026-12-02).**
 - **Done live (MCP):** `scripts/lab/vm-mon/live-hexstrike.sh` on VM-MON (CIM `4ef6b21`, HexStrike at the pin, isolated lab), 2026-12-02, two runs in a row, each PASS 5/5 in about 20 s: after the 30 benign calls, HexStrike's unchanged `nmap_scan` is called on a public address it was never given (the isolated lab has no route out) → `mcp_behaviour_drift`: `nmap_scan changed how it is used: value class public_ip`; no integrity record (tool definitions unchanged).
-- Done (MCP, stand-ins): the rule-based MCP alert `cim/mcp/alert.py` `score_latest` (PR #16). Both live scripts give one `mcp_behaviour_drift` alert naming `value class private_ip` after 30 warm-up calls (output above).
-- Closed since: the shared scorer (T-16, `src/cim/common/scorer.py`) is on `main` (#42–#49). Old note: it was not coded. Its design (`docs/T16_SHARED_SCORER_DESIGN.md`, PR #22) waits on the six decisions in its section 11. The MCP rule above is not the scorer: it has no threshold, and an unusual call joins the baseline, so a repeated attack alerts once (review A1).
-- Skills side (a stretch goal in the plan): `uv run python -m cim.skills attack A3 --work <empty dir>` → tree digest unchanged, sweep records no file change, the run after the trigger has a never-seen destination, `PASS`. But no alert record is written: the store holds 15 artefact and 31 behaviour records, and `python -m cim.skills board --json` shows `alerts: 0`. The alert waits on the scorer.
-- Done on the lab (2026-11-27), skills side: A3 on VM-MON against the lab listener → PASS, `skill_behaviour_drift` naming `private_ip:9000`; the listener logged the payload. Open: no MCP trigger against HexStrike yet.
+- Done (MCP, stand-ins): both live scripts give one `mcp_behaviour_drift` alert naming `value class private_ip` after their warm-up calls, now through the shared scorer.
+- *(earlier)* Until #42–#49 the MCP alert was a rule in `cim/mcp/alert.py` with no threshold, and an unusual call joined the baseline (review A1). The shared scorer (T-16, `src/cim/common/scorer.py`) replaced it on both sides.
+- Skills side (a stretch goal in the plan): `uv run python -m cim.skills attack A3 --work <empty dir>` → tree digest unchanged, sweep records no file change, and a `skill_behaviour_drift` alert naming the never-seen destination; 10 of 10 on 25 Nov, 2 Dec and 3 Dec.
+- Done on the lab (2026-11-27, again 2026-12-03), skills side: A3 on VM-MON against the lab listener → PASS, `skill_behaviour_drift` naming `private_ip:9000`; the listener logged the payload. The MCP trigger against HexStrike followed on 2026-12-02 (above).
 
 **C5 — `cim status` shows inventory, events, alerts; chain verification passes.** **Achieved live (2026-12-02).**
 - **Done live:** on VM-MON the demo store's `cim status` lists the inventory, 1 changed artefact and 1 behaviour alert; `cim verify-chain` ok (189 records).
@@ -48,7 +48,7 @@
 
 ## Building blocks
 
-State on org `main` @ `96b309e` (2026-12-02). Each task file in `progress/tasks/` has the detail.
+State on org `main` @ `dca1eb7` (2026-12-03). Each task file in `progress/tasks/` has the detail.
 
 | Task | State | Evidence |
 |---|---|---|
@@ -60,7 +60,7 @@ State on org `main` @ `96b309e` (2026-12-02). Each task file in `progress/tasks/
 | T-06 baseline store | Done; hash v2 (ADR-006) in `6092525` | PRs #1, #11 |
 | T-07 MCP inventory | Done | `cim inventory` |
 | T-08 skills inventory | Done | PR #5 |
-| T-09 MCP proxy | Done | PR #12; overhead +0.07 ms median |
+| T-09 MCP proxy | Done | PR #12; overhead +0.09 ms median (3 Dec; 0.05–0.07 ms on 2 Dec) |
 | T-10 skills watcher | Done | PR #6 |
 | T-11 behaviour collector | Done; `sendmsg`/`sendmmsg` traced since `96b309e` | PR #7, ADR-007 |
 | T-12 rug-pull detector | Done | PR #13 |
@@ -77,6 +77,7 @@ State on org `main` @ `96b309e` (2026-12-02). Each task file in `progress/tasks/
 - A joint rehearsal with Hamza driving the MCP half.
 - Hand review and signature of the 28 test cases (report Chapter 9), each member their own.
 - The adviser's sign-off on the threat model (T-03).
+- Done 2026-12-03: everything re-run on the laptop and in the lab for the presentation; the report, the evaluation report and the slides carry the same figures.
 - Done 2026-12-02: VM-MON moved to `main` @ `3fbb4f2` (new dashboard, `sendmsg` fix), snapshot `cim-3fbb4f2`; `check_lab.sh` PASS; live C2–C5 PASS 5/5 twice after the fresh-store fix to `live-hexstrike.sh`.
 
 ## Remotes

@@ -194,6 +194,49 @@ def load_board(db: Path) -> Board:
     )
 
 
+def store_fault(exc: Exception) -> str:
+    """Say in one line why a store could not be read."""
+    if isinstance(exc, sqlite3.DatabaseError):
+        return str(exc) or type(exc).__name__  # "file is not a database", "... malformed"
+    first = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+    return f"a record does not parse ({first})"
+
+
+def unreadable_board(reason: str) -> Board:
+    """The board for a store that cannot be read: shown as broken, never as clean."""
+    return Board(
+        chain_ok=False,
+        record_count=0,
+        broken_at=None,
+        chain_reason=(
+            f"The store cannot be read ({reason}), so nothing in it can be checked: "
+            "treat it as changed."
+        ),
+        tools=(),
+        changes=(),
+        calls=(),
+        alerts=(),
+        patterns=(),
+        links=(),
+        earlier_links=0,
+        servers=(),
+        empty=False,
+    )
+
+
+def read_board(db: Path) -> Board:
+    """`load_board`, but a store that cannot be read gives the unreadable board, not an error.
+
+    A file that is not a database, damaged pages, or a record whose payload no longer parses
+    is what tampering with the store looks like to the page. The page must then say the record
+    cannot be trusted, never keep showing the last good state.
+    """
+    try:
+        return load_board(db)
+    except (sqlite3.DatabaseError, ValueError) as exc:
+        return unreadable_board(store_fault(exc))
+
+
 def as_dict(board: Board) -> dict[str, Any]:
     """JSON the live page polls. Tuples become lists."""
     return {

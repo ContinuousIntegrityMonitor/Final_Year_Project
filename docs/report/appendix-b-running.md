@@ -36,11 +36,18 @@ cim skills attack A3 --work /tmp/a3   # skill exfiltration on a trigger word
 cim skills attack A4 --work /tmp/a4   # legitimate update (must not alert)
 uv run python scripts/demo_mcp_beat.py --no-pause all
 bash scripts/demo_skills_beat.sh --no-pause
+uv run python scripts/trace_overhead.py             # §8.3: what tracing costs a helper run
+uv run python scripts/known_misses.py               # §8.6: the known misses, staged
+scripts/lab/lab.sh vm-mon run cim benign-hexstrike.sh   # §8.2: benign session on real HexStrike
+uv run python scripts/benign_replay.py --db <its store, copied from VM-MON>
 ```
 
-## B.4 Build this report
+## B.4 Build this report and the SRS
 
 ```bash
-uv run --no-project --with markdown python scripts/report/build.py
-# writes docs/report/build/CIM_FYP1_Report.docx and .pdf (needs LibreOffice and ImageMagick)
+uv run --no-project --with python-docx python scripts/report/build_thesis.py [--short]
+# writes docs/report/build/CIM_FYP1_Report[_Short].docx and .pdf, in the university's template
+uv run --no-project --with python-docx python scripts/report/build_srs.py
+# writes docs/report/build/CIM_FYP1_SRS.docx and .pdf, in the SRS template
+# both need LibreOffice and its Python bridge (python3 -c 'import uno')
 ```

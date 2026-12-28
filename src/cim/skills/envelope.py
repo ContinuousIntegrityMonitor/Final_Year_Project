@@ -140,7 +140,10 @@ def history_of(records: Iterable[StoredRecord]) -> dict[str, list[SkillBehaviour
     for record in records:
         if record.kind != "behaviour":
             continue
-        payload = json.loads(record.payload)
+        try:
+            payload = json.loads(record.payload)
+        except json.JSONDecodeError:
+            continue  # edited by hand: verify-chain reports where; scoring carries on
         if not isinstance(payload, dict) or "skill_id" not in payload:
             continue  # an MCP tool call
         try:

@@ -1,7 +1,7 @@
 # ADR-003: FYP I December scope
 
 - **Date:** 2026-11-07
-- **Status:** Accepted. Its date and two of its deferrals (Missing Semester, cloud) are changed by [ADR-008](ADR-008-fyp1-committee-date.md) (proposed 2026-11-30).
+- **Status:** Accepted. Its date and two of its deferrals (Missing Semester, cloud) are changed by [ADR-008](ADR-008-fyp1-committee-date.md) (proposed 2026-11-30, accepted 2026-12-01; the advisor's answers of 2026-12-02 put cloud back in FYP II).
 - **Decided by:** Hamza Farooq (Fasih temporarily unavailable; MCP path led by Hamza)
 
 ## Context

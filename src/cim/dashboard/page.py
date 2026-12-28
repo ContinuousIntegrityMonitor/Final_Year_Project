@@ -574,10 +574,15 @@ _SCRIPT = (
   function skillAlerts(data) {
     return (data.skills && data.skills.summary) ? (data.skills.summary.alerts || 0) : 0;
   }
+  function skillWarnings(data) {
+    return (data.skills && data.skills.summary) ? (data.skills.summary.warning || 0) : 0;
+  }
   function verdictState(data) {
     if (data.empty) return "idle";
     if (!data.chain_ok) return "bad";
-    if (data.alerts.length || skillAlerts(data) || data.changes.length) return "warn";
+    if (data.alerts.length || skillAlerts(data) || data.changes.length || skillWarnings(data)) {
+      return "warn";
+    }
     return "ok";
   }
   var KICKER = {
@@ -613,6 +618,14 @@ _SCRIPT = (
       var noun = data.changes.length === 1 ? "change" : "changes";
       p.appendChild(document.createTextNode(
         ". Something new showed up. " + data.changes.length + " " + noun + "."
+      ));
+      return p;
+    }
+    var warned = skillWarnings(data);
+    if (warned) {
+      p.appendChild(document.createTextNode(
+        ". Something changed: " + warned + " " + (warned === 1 ? "skill" : "skills") +
+        " in warning."
       ));
       return p;
     }
@@ -1092,15 +1105,48 @@ _SCRIPT = (
     if (svg) while (svg.firstChild) svg.removeChild(svg.firstChild);
     seen = "";
   }
+  function offline() {
+    // No answer from the server: what is on screen is no longer checked, so it must not stay
+    // green. The next good answer redraws everything (seen is cleared).
+    live.textContent = "Paused";
+    if (live.parentNode) live.parentNode.className = "chip";
+    seen = "";
+    var check = document.querySelector(".check");
+    if (check) {
+      check.className = "check";
+      check.textContent = "Record check not current: the page lost its server.";
+    }
+    var chip = document.getElementById("chain-chip");
+    if (chip) {
+      chip.className = "chip";
+      chip.querySelector("span").textContent = "Not checked: board offline";
+    }
+    var verdict = document.getElementById("verdict");
+    if (verdict) verdict.className = "card verdict state-idle";
+    var kicker = document.getElementById("verdict-kicker");
+    if (kicker) kicker.textContent = "Board unreachable";
+    var status = document.getElementById("status");
+    if (status) {
+      var p = node("p", "banner");
+      p.id = "status";
+      p.textContent = "This page cannot reach cim dashboard, so nothing shown here is current. " +
+        "Check that the dashboard is still running, then reload.";
+      status.replaceWith(p);
+    }
+  }
   function tick() {
     fetch("/api/board", { cache: "no-store" })
-      .then(function (response) { return response.json(); })
+      .then(function (response) {
+        if (!response.ok) throw new Error("board " + response.status);
+        return response.json();
+      })
       .then(function (data) {
         refresh(data);
         growPrint(data);
         live.textContent = "Live";
+        if (live.parentNode) live.parentNode.className = "chip live";
       })
-      .catch(function () { live.textContent = "Paused"; });
+      .catch(offline);
   }
   function callTool(action) {
     var token = document.body.getAttribute("data-demo-token") || "";
@@ -1266,12 +1312,17 @@ def _skill_alerts(board: Board) -> int:
     return board.skills.total_alerts if board.skills is not None else 0
 
 
+def _skill_warnings(board: Board) -> int:
+    """Skills in warning: a file changed, the skill is new or gone, or it alerted."""
+    return board.skills.count("warning") if board.skills is not None else 0
+
+
 def _verdict_state(board: Board) -> str:
     if board.empty:
         return "idle"
     if not board.chain_ok:
         return "bad"
-    if board.alerts or _skill_alerts(board) or board.changes:
+    if board.alerts or _skill_alerts(board) or board.changes or _skill_warnings(board):
         return "warn"
     return "ok"
 
@@ -1460,6 +1511,13 @@ def _headline(board: Board) -> str:
         return (
             '<p class="banner" id="status"><strong class="ok">Record is safe</strong>. '
             f"Something new showed up. {len(board.changes)} {noun}.</p>"
+        )
+    warned = _skill_warnings(board)
+    if warned:
+        noun = "skill" if warned == 1 else "skills"
+        return (
+            '<p class="banner" id="status"><strong class="ok">Record is safe</strong>. '
+            f"Something changed: {warned} {noun} in warning.</p>"
         )
     return (
         '<p class="banner" id="status"><strong class="ok">Record is safe</strong>. '

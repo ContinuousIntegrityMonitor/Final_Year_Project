@@ -6,6 +6,8 @@
 
 ADR-008 put full product auto-disconnect / no-bypass in FYP II. **Hamza still wants a working evaluation demo of both behaviours now**, so the committee / evaluators can see them live. Treat this as an **evaluation enforce** slice (T-29 soft + T-18 facade), not the full desktop app.
 
+> **Status, 2026-12-28:** the FYP I presentation was on 4 December, and this was not built for it. ADR-008 puts both parts in FYP II, so read this as an FYP II request: E1–E6 are proposed acceptance tests for T-29 / T-30 and the no-bypass facade. Scope and timing are still to be agreed with Fasih. The text below is the request as written on 2 December.
+
 ---
 
 ## 1. Auto-disconnect (MCP + skills)

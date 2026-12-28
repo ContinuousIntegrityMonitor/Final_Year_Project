@@ -16,11 +16,9 @@ The two planes answer different attacks. Integrity catches a change in content (
 
 ## 4.2 Architecture
 
-![CIM architecture in Phase 1: what runs on the monitored host](figures/architecture.svg)
+Everything in Phase 1 runs on the monitored host ({fig:architecture}). In the lab that host is VM-MON (Chapter 7). Behaviour observations pass through the shared scorer before they are stored; integrity records (inventory, pins, changes) go straight to the store.
 
-*Figure 4.1. The MCP side (blue), the skills side (green) and the shared parts (yellow). Behaviour observations pass through the shared scorer before they are stored. Integrity records (inventory, pins, changes) go straight to the store.*
-
-Everything in Phase 1 runs on the monitored host. In the lab that host is VM-MON (Chapter 7).
+@figure architecture | CIM's architecture in Phase 1: everything on the monitored host. Blue: the MCP side; green: the skills side; yellow: the shared parts; dashed: the monitored third-party content
 
 ## 4.3 The pipeline, step by step
 
@@ -31,10 +29,16 @@ Everything in Phase 1 runs on the monitored host. In the lab that host is VM-MON
 | Observe use | `cim proxy` sits between the client and a stdio server; `cim http-gateway` does the same for HTTP servers. Both forward every frame unchanged and capture each `tools/call` with its result | `cim skills exec` runs a helper in its own cgroup under `strace -f`, and records programs, write targets and network destinations | Each observation is one `behaviour` record |
 | Learn and score | Features per tool: argument shape, value classes, outcome, result size | Features per skill: programs, write targets, destinations, and their counts | `cim.common.scorer` (Chapter 5) |
 | Report | Drift records name the tool and the changed field | Alerts name the skill and the new destination or program | `cim status`, `cim events`, `cim dashboard`, `cim verify-chain` |
+Widths: 14 31 31 24
+Table: The pipeline, step by step {#pipeline}
+
+{fig:integrity} shows both halves of the integrity plane. On both sides only a hash decides what changed: a file-system notification, or a live `tools/list` seen by the proxy, only decides *when* to look, so the notification path and the periodic sweep can never disagree.
+
+@figure integrity | The integrity plane. Top: a skill's files are hashed, baselined and watched; a change becomes one record. Bottom: an MCP server's tool list is pinned and every later list is compared field by field
 
 ## 4.4 Design choices
 
-- **Fail open on the proxy** (ADR-004). Every stdio line is forwarded byte for byte in both directions, parsed or not. A frame CIM cannot parse still reaches the client, and leaves a `proxy_malformed_frame` alert. A monitor that breaks the agent's session would not be used.
+- **Fail open on the proxy** (ADR-004). Every stdio line is forwarded byte for byte in both directions, parsed or not. A frame CIM cannot parse still reaches the client, and leaves a `proxy_malformed_frame` alert. A monitor that breaks the agent's session would not be used. The price is that a changed `tools/list` also reaches the client unchanged: a rug-pulled description is already in the agent's context when the drift record is written. In Phase 1 CIM detects a rug pull; it does not prevent it (§3.6).
 - **Both transports** (ADR-005). Cursor reaches some servers over stdio and others over HTTP, so CIM has a stdio proxy and an HTTP gateway that write the same records and use the same scorer.
 - **One trace per run, not polling.** The plan proposed polling `/proc` per cgroup. Polling misses a process that lives for a few milliseconds. Tracing each run with `strace -f` inside its own cgroup scope sees every process, including one that exits at once (T-11).
 - **One store for both sides.** Several writers share one SQLite store in WAL mode. Each append runs in a transaction that reads the previous hash, so the chain stays linear (fixed after the review finding S1).
@@ -45,10 +49,12 @@ Everything in Phase 1 runs on the monitored host. In the lab that host is VM-MON
 
 Both sides write through one versioned contract (`src/cim/common/schema/`, contract 1.1.0, `docs/CONTRACT_V1_1.md`). Every record is about one **artefact** and has one **kind**:
 
-| | Values |
+| Item | Values |
 |---|---|
 | Artefact types | `mcp_server`, `mcp_tool`, `skill`, `monitor` |
 | Record kinds | `artefact` (a baseline or pin), `integrity` (a change), `behaviour` (one call or run), `alert` |
+Widths: 22 78
+Table: Artefact types and record kinds of the event contract
 
 Each payload is validated before it is written. An alert has a `code` and a `reason`. Behaviour alerts on both sides share one shape (`BehaviourAlertPayload`): the run they judged, the composite score, and one to three drifted features.
 
@@ -69,5 +75,7 @@ Each payload is validated before it is written. An alert has a `code` and a `rea
 | `cim verify-chain [--expect-tip] [--min-count]` | The store | `ok` with the record count and tip hash, or the first broken record (exit 1) |
 | `cim dashboard` | The store | A local web page: chain, tools, skills, changes, calls, alerts. Read-only unless `--demo` |
 | `cim mcp-attack A1` or `A2`; `cim skills attack A3` or `A4` | A working folder | The scripted attacks of Chapter 7, with a PASS or FAIL report |
+Widths: 34 26 40
+Table: The command-line interface (functional specification) {#cli}
 
 Settings come from `cim.toml`, found by `--config`, then `CIM_CONFIG`, then `./cim.toml`, then `~/.config/cim/cim.toml`. A flag beats an environment variable, which beats the file. The loader refuses a key named like a token, secret or password: secrets stay in the environment.

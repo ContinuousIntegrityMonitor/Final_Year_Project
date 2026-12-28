@@ -125,6 +125,8 @@ scripts/lab/vm_mon.sh snapshot cim-<commit>
 - The card is attached to the running VM only (`--live`). `isolate` removes it from wherever it is: the running VM, the saved definition, or both.
 - Use the branch or commit the demo needs as `CIM_REPO_REF`. Branches are fetched from the org repository.
 
+Done on 2026-12-03 (night): `3fbb4f2` → `main` @ `ca99d1c` (#82: an unreadable store is reported in one line and shown as broken on the dashboard; the verdict counts skills in warning). Isolated again, operator store unchanged (169 records, same tip), snapshot `cim-ca99d1c`; `scripts/lab/check_lab.sh` PASS; `live-hexstrike.sh` PASS 5/5 twice, about 20 s each; the skills beat with `--listener 10.10.10.30:9000 --origin vm-mon` 8/8.
+
 Done on 2026-12-02 (night): `e063b5c` → `main` @ `3fbb4f2` (the redesigned dashboard and the `sendmsg` tracer fix). Isolated again, operator store unchanged (169 records), snapshot `cim-3fbb4f2`; `scripts/lab/check_lab.sh` PASS. `live-hexstrike.sh` failed at once on a fresh store (`no such table: record`: since `1c28a68` it counts records before the proxy has created the store); fixed, then PASS 5/5 twice, about 19 s each.
 
 Done on 2026-12-02: `21b5a2e` → `report-skeleton` @ `4ef6b21` (includes #66), and `provision-root.sh` re-run to add `nmap` for HexStrike's scans; isolated again, operator store unchanged (169 records), snapshot `cim-4ef6b21`. Then `scripts/lab/lab.sh vm-mon run cim live-hexstrike.sh` (live C2–C5, T-18 runbook §6): PASS 5/5 twice.

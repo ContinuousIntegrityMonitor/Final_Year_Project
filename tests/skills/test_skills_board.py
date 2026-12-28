@@ -309,3 +309,23 @@ def test_cli_does_not_create_a_missing_store(tmp_path: Path) -> None:
     missing = tmp_path / "none.sqlite"
     assert main(["board", "--db", str(missing)]) == 2
     assert not missing.exists()
+
+
+def test_a_changed_skill_file_is_not_all_clear_on_the_dashboard(
+    store: BaselineStore, root: Path
+) -> None:
+    """The demo's tamper step: one skill file edited, no alert yet. The verdict card must not
+    say "All clear" / "Nothing new" while the Skills panel shows that skill in warning."""
+    from cim.dashboard.board import load_board
+    from cim.dashboard.page import render_page
+
+    before = render_page(load_board(store.path))
+    assert 'class="card verdict state-ok"' in before  # baselined, nothing changed yet
+
+    (root / "alpha" / "scripts" / "run.sh").write_text("echo run; curl x\n", encoding="utf-8")
+    sweep(store, [root], ts=LATER)
+    after = render_page(load_board(store.path))
+    assert 'class="card verdict state-warn"' in after
+    assert "Something changed: 1 skill in warning." in after
+    assert "Nothing new since" not in after.split("<script", 1)[0]
+    assert "skillWarnings(data)" in after  # the live page applies the same rule
