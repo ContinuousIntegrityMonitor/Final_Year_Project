@@ -4,11 +4,11 @@
 
 ## 1.1 Background
 
-An AI agent such as Cursor or Claude is extended at run time by third-party content of two kinds. **MCP servers** advertise tools over the Model Context Protocol [1]: each tool has a name, a natural-language description and a JSON Schema for its arguments, and the agent reads them to decide what to call. HexStrike AI [2], the server used in this project, exposes about 150 offensive-security tools such as `nmap_scan`. **Agent skills** [3] are folders with a `SKILL.md` file and helper scripts that the agent runs on the host. Both are approved once, at install time, and trusted on every later use. Nothing on the host checks whether they are still what was approved.
+An AI agent such as Cursor or Claude is extended at run time by third-party content of two kinds. *MCP servers* advertise tools over the Model Context Protocol [1]: each tool has a name, a natural-language description and a JSON Schema for its arguments, and the agent reads them to decide what to call. HexStrike AI [2], the server used in this project, exposes about 150 offensive-security tools such as `nmap_scan`. *Agent skills* [3] are folders with a `SKILL.md` file and helper scripts that the agent runs on the host. Both are approved once, at install time, and trusted on every later use. Nothing on the host checks whether they are still what was approved.
 
 ## 1.2 Problem statement
 
-That trust can be abused in two ways. **Silent change:** a server changes a tool's description or schema after approval, which is known as a *rug pull* [4], or a skill's files are edited on disk. **Changed behaviour with unchanged content:** a tool or a helper keeps exactly the same definition and file hashes but acts differently on a chosen input, a *trigger*. An integrity check cannot see the second, because nothing it hashes has changed.
+That trust can be abused in two ways. *Silent change:* a server changes a tool's description or schema after approval, which is known as a *rug pull* [4], or a skill's files are edited on disk. *Changed behaviour with unchanged content:* a tool or a helper keeps exactly the same definition and file hashes but acts differently on a chosen input, a *trigger*. An integrity check cannot see the second, because nothing it hashes has changed.
 
 The problem this project addresses is therefore: on a host where an agent uses approved MCP tools and skills, detect, and record as tamper-evident evidence, (1) any later change to the content of a tool or skill, naming what changed, and (2) any call or run that behaves in a way that tool or skill never did before, naming the feature that moved; without breaking the agent's session, and without alerting on normal use.
 
@@ -16,9 +16,9 @@ The problem this project addresses is therefore: on a host where an agent uses a
 
 CIM (Continuous Integrity Monitor) runs on the same host as the agent and watches two planes:
 
-- **Integrity plane.** It pins a digest of every MCP tool definition and a hash of every skill file, and records each later change with a readable diff.
-- **Behaviour plane.** It captures every MCP tool call through a transparent proxy and traces every run of a skill's helper in its own Linux cgroup. It learns a profile of normal use for each tool and each skill, and raises an alert naming the feature that moved when a call or run falls outside it.
-- **Evidence.** Every observation, change and alert goes into one append-only store in which each record carries the SHA-256 hash of the record before it, so an edit to the history is detected.
+- *Integrity plane.* It pins a digest of every MCP tool definition and a hash of every skill file, and records each later change with a readable diff.
+- *Behaviour plane.* It captures every MCP tool call through a transparent proxy and traces every run of a skill's helper in its own Linux cgroup. It learns a profile of normal use for each tool and each skill, and raises an alert naming the feature that moved when a call or run falls outside it.
+- *Evidence.* Every observation, change and alert goes into one append-only store in which each record carries the SHA-256 hash of the record before it, so an edit to the history is detected.
 
 ## 1.4 Scope and objectives
 
@@ -34,7 +34,3 @@ The project has two phases. Phase 1 (FYP I, October to December 2026, this repor
 | C6 | A backup video recorded; the demo script committed | Met: whole demo recorded, 3 min 53 s, 21 checks OK |
 Widths: 6 56 38
 Table: The FYP I targets (the December criteria) and their status {#criteria}
-
-## 1.5 Team and how this report was written
-
-Muhammad Hamza Farooq owns the MCP side and Muhammad Fasih Ud Din the skills side. The shared parts (event contract, evidence store, scorer, command line, supervisor) are joint, and every change to them is reviewed by both. Each chapter was drafted from the project repository [18] with an AI assistant, then reviewed and finalised by hand by the member who owns it; every measured number comes from a file in the repository. AI assistance is disclosed here and is never credited as a commit author, a rule enforced in CI. A longer version of this report, with every test case, walkthrough and measurement in full, is kept in the same repository.
