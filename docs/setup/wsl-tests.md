@@ -45,7 +45,8 @@ These tests failed with the default setting and passed with the variable:
 
 - **The full suite has not been run under WSL with this setting.** Without it, 537 of 540 tests passed on `main`. On GitHub's Linux machines, all 540 passed (PR #77).
 - **`tests/sys/test_t13_pipeline.py::test_the_pipeline_end_to_end`** also timed out under WSL, waiting for a killed watcher to restart. The cause is not known, and we have not tested whether this setting helps.
-- **Tests run directly on Windows** fail for other reasons, such as `\` in paths, shell scripts and console characters. Use Linux for the skills tests.
+- **Three demo tests on Windows** (`test_demo_mcp_beat_*` in `tests/mcp/test_mcp_polish.py`) fail because the console cannot print some characters. They fail the same way on `main` at `bafcce9`, and pass with `PYTHONUTF8=1`.
+- **Other tests run directly on Windows** fail for other reasons, such as `\` in paths, shell scripts and console characters. Use Linux for the skills tests.
 
 ## What this means for using CIM under WSL
 

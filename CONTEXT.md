@@ -98,7 +98,7 @@ Rules:
 - **The MCP half alone is not new:** mcpsum already does much of it. The difference is your view of what skill scripts really do.
 - The attack lab was repeated: still 0 of 44 blocked, 22 always flagged.
 - **Open:** in one run of the suite on an overloaded PC, three tests failed (named in the build plan, section 5). A clean rerun was stopped twice, so the cause is not known.
-- Stage 1 started: [ADR-011](docs/decisions/ADR-011-journal-before-forward.md), no lost records.
+- **Stage 1 is coded, not pushed** (branch `t09-no-lost-records`, [ADR-011](docs/decisions/ADR-011-journal-before-forward.md)): 37 of 37 calls kept, 6 to 10 before. The full Linux run comes before the pull request. Shared files changed, for your review: `common/store/baseline.py`, `common/status.py`.
 
 **What I want from Fasih**
 1. **Review PR #90** and say whether you agree, above all with ADR-010.

@@ -193,3 +193,51 @@ def test_unreadable_board_serialises(tmp_path: Path) -> None:
     assert data["chain_ok"] is False and data["broken_at"] is None
     assert data["tools"] == [] and data["calls"] == []
     json.dumps(data)
+
+
+# ---- a store with a table missing (reported by Fasih's side, 3 December 2026)
+
+
+@pytest.mark.parametrize("table", ["record", "artefact"])
+@pytest.mark.parametrize("command", READERS, ids=lambda c: c[0])
+def test_a_store_with_a_table_removed_is_not_called_clean(
+    tmp_path: Path, command: list[str], table: str
+) -> None:
+    # Before: opening the store made an empty table and verify-chain said "ok (0 records)".
+    path = _store(tmp_path / "store.sqlite")
+    _sql(path, f"DROP TABLE {table}")
+    for _ in range(2):  # and looking at it does not repair it either
+        result = runner.invoke(app, [*command, "--db", str(path)])
+        assert result.exit_code == 1, result.output
+        assert "store unreadable" in result.output
+        assert f"table is missing: {table}" in result.output
+        assert "Traceback" not in result.output
+
+
+def test_a_store_that_cannot_be_opened_is_closed_again(tmp_path: Path) -> None:
+    path = _not_a_database(tmp_path / "store.sqlite")
+    with pytest.raises(sqlite3.DatabaseError):
+        BaselineStore(path)
+    path.unlink()  # Windows refuses this while a handle is open
+
+
+def test_many_openers_of_a_new_store_never_see_a_half_made_one(tmp_path: Path) -> None:
+    for attempt in range(5):
+        path = tmp_path / f"new-{attempt}.sqlite"
+        gate = threading.Barrier(8)
+        faults: list[BaseException] = []
+
+        def open_it(path: Path = path, gate: threading.Barrier = gate) -> None:
+            gate.wait()
+            try:
+                with BaselineStore(path) as store:
+                    assert store.hash_version == 2
+            except BaseException as exc:  # noqa: BLE001
+                faults.append(exc)  # noqa: B023
+
+        threads = [threading.Thread(target=open_it) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert faults == []

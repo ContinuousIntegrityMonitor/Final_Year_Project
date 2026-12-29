@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import json
 import os
-import queue
 import secrets
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from http.client import HTTPResponse
@@ -35,7 +35,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
-from cim.mcp.proxy import Capture, CaptureEvent, ProxyConfig, StoreSink, _utc_now
+from cim.mcp.proxy import Capture, ProxyConfig, Recorder, save_events
 
 HopHeaders = frozenset(
     {
@@ -394,69 +394,32 @@ class _RouteSession:
         self.route = route
         self.config = route.proxy_config(db)
         self.capture = Capture()
-        self.lock = threading.Lock()
+        self.id = uuid.uuid4().hex  # one long-lived session per route
 
 
 class _StoreWriter:
-    def __init__(self, db: Path, routes: tuple[GatewayRoute, ...]) -> None:
-        self._db = db
-        self._routes = {r.id: r for r in routes}
-        self._queue: queue.Queue[tuple[str, CaptureEvent] | None] = queue.Queue()
+    """The gateway's recorder and the thread that saves what it records."""
+
+    def __init__(self, db: Path) -> None:
+        self.recorder = Recorder(db)
         self._thread = threading.Thread(
-            target=self._run, name="cim-http-gateway-store", daemon=True
+            target=save_events, args=(self.recorder,), name="cim-http-gateway-store", daemon=True
         )
 
     def start(self) -> None:
         self._thread.start()
 
-    def put(self, server_id: str, event: CaptureEvent) -> None:
-        self._queue.put((server_id, event))
-
     def drain(self, timeout: float = 10.0) -> None:
-        """Block until every queued event has been applied (or timeout)."""
+        """Block until every queued event has been saved (or timeout)."""
         deadline = time.monotonic() + timeout
-        while self._queue.unfinished_tasks and time.monotonic() < deadline:
+        while self.recorder.queue.unfinished_tasks and time.monotonic() < deadline:
             time.sleep(0.05)
 
     def stop(self) -> None:
+        # What is not saved in time stays in the journal for the next start.
         self.drain()
-        self._queue.put(None)
+        self.recorder.queue.put(None)
         self._thread.join(timeout=5)
-
-    def _run(self) -> None:
-        try:
-            self._db.parent.mkdir(parents=True, exist_ok=True)
-            from cim.common.store import BaselineStore
-
-            store = BaselineStore(self._db)
-        except Exception as exc:  # noqa: BLE001 — fail-open (ADR-004)
-            _log(f"store unavailable, capture disabled: {exc}")
-            while True:
-                item = self._queue.get()
-                self._queue.task_done()
-                if item is None:
-                    return
-        sinks: dict[str, StoreSink] = {}
-        with store:
-            while True:
-                item = self._queue.get()
-                try:
-                    if item is None:
-                        return
-                    server_id, event = item
-                    route = self._routes.get(server_id)
-                    if route is None:
-                        continue
-                    sink = sinks.get(server_id)
-                    if sink is None:
-                        sink = StoreSink(store, route.proxy_config(self._db), now=_utc_now)
-                        sinks[server_id] = sink
-                    try:
-                        sink.apply(event)
-                    except Exception as exc:  # noqa: BLE001
-                        _log(f"capture write failed ({server_id}): {exc}")
-                finally:
-                    self._queue.task_done()
 
 
 def _authorization_for(
@@ -485,29 +448,37 @@ def _capture_session_key(headers: Mapping[str, str]) -> str:
 
 
 def _capture_client(
+    writer: _StoreWriter,
     session: _RouteSession,
     bodies: list[dict[str, Any]],
     *,
     capture_session: str,
-) -> list[CaptureEvent]:
-    events: list[CaptureEvent] = []
-    with session.lock:
-        for body in bodies:
-            events.extend(session.capture.client_line(_json_line(body), session=capture_session))
-    return events
+) -> None:
+    for body in bodies:
+        writer.recorder.observe_client(
+            session.capture,
+            session.config,
+            session.id,
+            _json_line(body),
+            capture_session=capture_session,
+        )
 
 
 def _capture_server(
+    writer: _StoreWriter,
     session: _RouteSession,
     bodies: list[dict[str, Any]],
     *,
     capture_session: str,
-) -> list[CaptureEvent]:
-    events: list[CaptureEvent] = []
-    with session.lock:
-        for body in bodies:
-            events.extend(session.capture.server_line(_json_line(body), session=capture_session))
-    return events
+) -> None:
+    for body in bodies:
+        writer.recorder.observe_server(
+            session.capture,
+            session.config,
+            session.id,
+            _json_line(body),
+            capture_session=capture_session,
+        )
 
 
 def make_handler(
@@ -574,8 +545,7 @@ def make_handler(
             header_map = {k: v for k, v in self.headers.items()}
             capture_session = _capture_session_key(header_map)
             req_bodies = parse_jsonrpc_bodies(body, self.headers.get("Content-Type", ""))
-            for event in _capture_client(session, req_bodies, capture_session=capture_session):
-                writer.put(server_id, event)
+            _capture_client(writer, session, req_bodies, capture_session=capture_session)
 
             # Attach stored Bearer only after the client passed access checks (G1/H1).
             headers = filter_request_headers(
@@ -662,10 +632,7 @@ def make_handler(
                         while b"\n\n" in buffer:
                             block, buffer = buffer.split(b"\n\n", 1)
                             bodies = parse_jsonrpc_bodies(block + b"\n\n", ctype)
-                            for event in _capture_server(
-                                session, bodies, capture_session=capture_session
-                            ):
-                                store.put(server_id, event)
+                            _capture_server(store, session, bodies, capture_session=capture_session)
                         if not client_gone:
                             try:
                                 self._write_chunk(chunk)
@@ -674,10 +641,7 @@ def make_handler(
                                 client_gone = True
                     if buffer.strip():
                         bodies = parse_jsonrpc_bodies(buffer, ctype)
-                        for event in _capture_server(
-                            session, bodies, capture_session=capture_session
-                        ):
-                            store.put(server_id, event)
+                        _capture_server(store, session, bodies, capture_session=capture_session)
                 except TimeoutError as exc:
                     _log(f"upstream SSE timeout {server_id}: {exc}")
                 if not client_gone:
@@ -688,10 +652,9 @@ def make_handler(
                 return
 
             raw = resp.read()
-            for event in _capture_server(
-                session, parse_jsonrpc_bodies(raw, ctype), capture_session=capture_session
-            ):
-                store.put(server_id, event)
+            _capture_server(
+                store, session, parse_jsonrpc_bodies(raw, ctype), capture_session=capture_session
+            )
             self.send_response(status)
             for key, value in out_headers.items():
                 if key.lower() in SECRET_REQUEST_HEADERS:
@@ -712,7 +675,7 @@ def serve_gateway(
 ) -> ThreadingHTTPServer:
     require_gateway_token(config)
     sessions: dict[str, _RouteSession] = {}
-    writer = _StoreWriter(config.db, config.routes)
+    writer = _StoreWriter(config.db)
     writer.start()
     open_url = opener if opener is not None else _default_opener()
     handler = make_handler(config, sessions, writer, env=env, opener=open_url)
@@ -760,11 +723,8 @@ def run_gateway(config: GatewayConfig) -> int:
         writer: _StoreWriter | None = getattr(server, "cim_writer", None)
         sessions: dict[str, _RouteSession] = getattr(server, "cim_sessions", {})
         if writer is not None:
-            for server_id, session in list(sessions.items()):
-                with session.lock:
-                    drained = session.capture.drain()
-                for event in drained:
-                    writer.put(server_id, event)
+            for session in list(sessions.values()):
+                writer.recorder.drain(session.capture, session.config, session.id)
             time.sleep(0.05)
             writer.stop()
         server.server_close()

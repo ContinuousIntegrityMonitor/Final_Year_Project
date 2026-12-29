@@ -139,8 +139,28 @@ def record_observation(
     outcome: str,
 ) -> None:
     """Append one call's features. Observations are derived data, not hash-chained evidence."""
-    shape = canonical_json(argument_shape(arguments))
-    classes = canonical_json(value_classes(arguments))
+    record_features(
+        db,
+        server_id=server_id,
+        tool=tool,
+        shape=argument_shape(arguments),
+        classes=value_classes(arguments),
+        result_size=result_size,
+        outcome=outcome,
+    )
+
+
+def record_features(
+    db: Path,
+    *,
+    server_id: str,
+    tool: str,
+    shape: Any,
+    classes: list[str],
+    result_size: int,
+    outcome: str,
+) -> None:
+    """The same, for a caller that has only the shape of the arguments and not the values."""
     with _connect(db) as conn:
         conn.execute(
             """
@@ -148,7 +168,14 @@ def record_observation(
                 (server_id, tool_id, argument_shape, value_classes, result_size, outcome)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (server_id, tool, shape, classes, result_size, outcome),
+            (
+                server_id,
+                tool,
+                canonical_json(shape),
+                canonical_json(classes),
+                result_size,
+                outcome,
+            ),
         )
 
 
