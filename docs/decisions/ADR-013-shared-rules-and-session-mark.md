@@ -4,6 +4,7 @@
 - **Status:** Proposed. Shared code, so it needs Fasih's approval before merge.
 - **Task:** T-24 part 1, stage 3 of [`FYP2_BUILD_PLAN.md`](../FYP2_BUILD_PLAN.md)
 - **Code:** `src/cim/common/policy.py`, `src/cim/common/session.py`
+- AI-drafted, 2026-12-29; not yet verified by H or F.
 
 ## Problem
 

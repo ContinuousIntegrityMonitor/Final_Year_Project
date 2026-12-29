@@ -14,7 +14,7 @@ AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
 | 4 | GitHub's style check on PR 91 | Proven: two versions of ruff | Same version in both places | Fixed, `3e01cac` |
 | 5 | Four programs writing at once | Proven: one writer kept missing its turn | Look for the lock far more often | Fixed, `c628429`; a better chance, not a queue |
 | 6 | Chain check called a healthy store broken | Proven: read and counted at two moments | One read transaction | Fixed, `b0a64b3` |
-| 7 | A test run nearly used up the laptop's memory | Seen: Linux kept 1.7 GB as file cache | Clear the cache, watch the memory | Guard in use |
+| 7 | A test run nearly used up the laptop's memory | Seen: Linux kept 1.7 GB as file cache | Clear the cache, watch the memory | First guard had gaps; replaced |
 | 8 | Gateway missed some replies | Proven: compressed replies and Windows line ends | Gateway changed | Fixed, `33bc7d4` |
 | 9 | Honest list in pages lost its first page | Proven: pages were kept per session | Pages kept by the server's page marker | Fixed, `33bc7d4` |
 | 10 | Skills corpus test, now and then | Proven: a program was named while it was still starting | Suggested: wait for its real name | **Open, waiting for Fasih**; suggested patch in the stage 2 pull request |
@@ -24,7 +24,7 @@ AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
 | | |
 |---|---|
 | **Test** | `tests/skills/test_skills_collector.py::test_corpus_benign_skills_are_quiet_and_suspicious_ones_are_not` |
-| **Failed on** | Linux (WSL2, Docker), commit `b0a64b3` (stage 2): 709 passed, 1 failed, 1 skipped. It fails only now and then |
+| **Failed on** | Linux (WSL2, Docker), commit `b0a64b3` (stage 2): 709 passed, 1 failed, 1 skipped. It failed again on `8f90f8a` (stage 3), with the same message. It fails only now and then |
 | **Whose code** | Skills side (`src/cim/skills/scoped.py`), the same as on `main`. Stage 2 did not change it |
 | **Cause** | **Proven** |
 | **Status** | **Open, waiting for Fasih** |
@@ -70,9 +70,11 @@ Found by trying it out while stage 2 was being written, not by a failing test. B
 
 - It does not start with less than 1.5 GB free.
 - Linux's file cache is cleared every 10 seconds.
-- Free memory is written down every 5 seconds or so. Below 450 MB three times in a row, the run is stopped and reported as stopped.
+- Free memory is checked during the run. If it stays too low, the run is stopped and reported as stopped.
 
-**What remains.** With the guard, the next check still went down to 446 MB for a moment. Close other programs before a full run.
+**The first guard did not work reliably.** It was a shell script that should have looked every 5 seconds. In most of the longer runs it did, but its own logs show a gap of 48 seconds in one run and of 210 seconds in another; why is not known. In the run with the 48-second gap, free memory went down to 256 MB, and the run was not stopped. A small Python program has replaced it. It looks every 2 seconds, stops the run after 10 seconds below 450 MB, and writes down its longest gap.
+
+**What remains.** Stopping a run has not been tried with the new guard, because memory has not been that low since. Close other programs before a full run.
 
 ## 6. The chain check could call a healthy store broken (29 December 2026)
 
