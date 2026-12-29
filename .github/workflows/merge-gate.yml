@@ -2,7 +2,9 @@ name: merge-gate
 
 on:
   pull_request:
-    branches: [main]
+    # No branches filter: a pull request stacked on another branch is checked too.
+    # "edited" covers a corrected title and a new base branch, which start no run by default.
+    types: [opened, synchronize, reopened, edited]
 
 concurrency:
   group: merge-gate-${{ github.event.pull_request.number }}

@@ -48,7 +48,7 @@ The main commands: `cim init`, `cim inventory`, `cim watch`, `cim proxy`, `cim s
 Org / committee home: [ContinuousIntegrityMonitor/Final_Year_Project](https://github.com/ContinuousIntegrityMonitor/Final_Year_Project)  
 Day-to-day + PR history: [HamzaFarooq3333/Final_Year_Project](https://github.com/HamzaFarooq3333/Final_Year_Project)
 
-Either member may push from their own laptop. Every push runs **ci-push**; every PR to `main` runs **merge-gate**. Push accepted work to **both** remotes (ADR-002).
+Either member may push from their own laptop. Every push runs **ci-push**; every PR runs **merge-gate**, stacked ones too. Before pushing or merging, follow the [merging rules](DECISIONS.md#merging-rules). Push accepted work to **both** remotes (ADR-002).
 
 ## Developer setup (Linux or WSL2 Ubuntu)
 
@@ -76,7 +76,7 @@ Windows: develop inside **WSL2 Ubuntu** (Docker/cgroups need Linux). Install **D
 ## Workflows
 
 - `.github/workflows/ci-push.yml` — every push, every branch
-- `.github/workflows/merge-gate.yml` — PRs to `main` (title lint, DIRECTORY freshness, sys tests)
+- `.github/workflows/merge-gate.yml` — every PR (title lint, DIRECTORY freshness, sys tests)
 
 Same workflow files ship to both remotes so the org repo runs the same pipeline after the first push.
 
