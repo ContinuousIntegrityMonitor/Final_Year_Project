@@ -71,3 +71,6 @@ docs/report/build/
 
 # Personal HTTP gateway routes (copy config/cursor-http-gateway.example.json)
 config/cursor-http-gateway.json
+
+# Research notes, kept local and never pushed
+/research/

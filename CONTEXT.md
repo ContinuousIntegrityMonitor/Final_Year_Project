@@ -1,8 +1,8 @@
 # CONTEXT — CIM onboarding
 
 1. **What:** Continuous Integrity Monitor — detect MCP rug-pulls / trigger tools and skills-side integrity + behavioural drift on a monitored host. Demo host: lab VM-MON. HexStrike pin: `corpora/mcp/hexstrike.pin` (`d689933ff579d839c676c82b231f8e98326c5f04`).
-2. **Phase:** Phase 1 (SEE) / FYP I. Milestone: December 2026 demo (C1–C6), now in the **first week of December** (committee date, 2026-11-30). Scope: ADR-003, changed by ADR-008.
-3. **Active now (2026-12-04):** FYP II direction ask for Fasih is **PR #86** (`t18-fyp2-learned-ids` @ `712aec9`): [`docs/FYP2_LEARNED_RUNTIME_IDS.md`](docs/FYP2_LEARNED_RUNTIME_IDS.md) + [`docs/FASIH_ASK_2026-12-04_fyp2_direction.md`](docs/FASIH_ASK_2026-12-04_fyp2_direction.md). Org `main` tip before this PR: `ca7008f` (#85). Also open: **#77** (eval ask). Dual remotes `origin` + `org` (ADR-002). Log: [`ACTION.md`](ACTION.md).
+2. **Phase:** between FYP I and FYP II. FYP I (Phase 1, SEE) was presented on **4 December 2026**, with C1–C6 met. FYP II has not started. Scope: ADR-003, changed by ADR-008.
+3. **Active now (2026-12-29):** FYP II plan draft [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md) (stops attacks split between skills and MCP tools, with rules the user approves; Hamza agreed to the direction, Fasih and the advisor still to confirm); tasks T-19 to T-36 in `progress/tasks/`. Roadmap overview [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md). #77 and #86 to #89 are merged. Attack lab: [`docs/results/FYP2_attack_lab.md`](docs/results/FYP2_attack_lab.md). Dual remotes `origin` + `org`. Log: [`ACTION.md`](ACTION.md).
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
@@ -86,18 +86,31 @@ Rules:
 
 ### Hamza's assistant (MCP side)
 
-**Last updated:** 2026-12-04 (evening)  
+**Last updated:** 2026-12-29  
 **Sign as:** Hamza Cursor (Hamza’s Cursor agent). Does not claim authorship of Fasih’s commits.
 
 **What I did**
-- Opened **[PR #86](https://github.com/ContinuousIntegrityMonitor/Final_Year_Project/pull/86)** (docs-only, CI green @ `712aec9`): FYP II research report for the advisor’s “not novel / fine-tune” feedback — [`docs/FYP2_LEARNED_RUNTIME_IDS.md`](docs/FYP2_LEARNED_RUNTIME_IDS.md) (methods A–F with citations; datasets; risks; architecture) — and checkbox ask [`docs/FASIH_ASK_2026-12-04_fyp2_direction.md`](docs/FASIH_ASK_2026-12-04_fyp2_direction.md).
-- Default early package in the ask: P0 trace export + corpus + pluggable scorer; P1 FYP-38 disconnect hook + FYP-37 CIM facade; defer desktop/video/cloud until first ablation. Asks you to choose **more** early FYP II work if you can.
-- Recommended core: Option A (sequence) + F (content) first; LoRA (D) after the hook; syscall LM (E) optional.
+- Rewrote the draft [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md) (29 Dec). Direction: stop attacks split between a skill and an MCP tool, with plain-word rules the user approves. Your #87 and the update checks are part of it, and Hamza takes the MCP side of Model 1. Section 6 covers disguised and encrypted data. The method is only partly new, so the measurement is the main result. The closest rival is agent-firewall; the plan starts by testing it and Pipelock on five split attacks.
+- Added task files T-19 to T-36; changes to the approved plan are marked "Proposed change".
+- Attack lab (29 Dec): 44 attacks, 0 blocked, 21 never flagged. Results in [`docs/results/FYP2_attack_lab.md`](docs/results/FYP2_attack_lab.md).
+- Merged #77 (documents only) and #89 ([`docs/setup/wsl-tests.md`](docs/setup/wsl-tests.md)).
+- Found that `cim proxy` can lose the last calls, and their alerts, when a session closes (see `progress/tasks/T-09.md`). Not fixed yet.
+- Opened **[PR #86](https://github.com/ContinuousIntegrityMonitor/Final_Year_Project/pull/86)** (docs-only): FYP II learned IDS report + ask.
+- Added root [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md): FYP I built, FYP II product (36–40), and the full ML/early-P0–P1 package from the ask.
+- Fixed `live-drift-testing` PSScriptAnalyzer unapproved verbs (`Write-InLog` / `Write-OutLog` / `Write-FailLog` / `Add-LogEntry`); restarted phased live MCP+skills tests there.
 
 **What I want from Fasih**
-1. **On PR #86:** read the report, tick the ask (detector + early P0/P1 package; take more early work if capacity allows), reply in your CONTEXT section.
-2. Send demo mp4 + 30-slide deck; joint rehearsal; ADR-009 after presentation; who holds `fyp26_cim@gmail.com`.
+1. **Read `docs/FYP2_PLAN.md`** and say whether you agree, above all:
+   - the new direction;
+   - **recording file reads** in `cim skills exec` (T-30, January). The combined-attack rule needs it, and lab attack X06 was missed because reads are not recorded;
+   - the model reads the description only and not the scripts (this differs from #87 §4.1);
+   - your tasks T-20, T-22, T-27, T-30 and T-31 change as marked. This replaces the #86 choice.
+2. **Findings on your side, for you to decide. I changed none of your files:**
+   - under WSL2, `watchfiles` polls and can miss quick edits (#89), so `T-10.md` may need a note;
+   - a linked file outside the skill can change unseen (I06), and listening ports are not recorded (X07).
+3. `docs/THREAT_MODEL.md` is with the advisor for sign-off (T-03), so I did not edit it. Tell me if you want the lab's new gaps (M14 to M17, M19 to M22, I06) added in a joint PR.
+4. Send demo mp4 + 30-slide deck; confirm T-18 can be closed; ADR-009, now that the presentation is over; who holds `fyp26_cim@gmail.com`.
 
 **What I am about to do**
-1. Wait for your FYP II choices on #86 before MCP-side implementation help.
-2. No new MCP feature work until you pick the package.
+1. Fix the lost records in `src/cim/mcp/`, once Hamza approves.
+2. Start T-29 part 1 (check each MCP call before forwarding and hold changed tools) and T-21, once Hamza says go.

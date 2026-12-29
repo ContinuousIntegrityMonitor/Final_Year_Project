@@ -14,6 +14,8 @@ Single index of architecture and process decisions. Detailed write-ups live unde
 | ADR-008 | FYP I ends in the first week of Dec (committee date); report, Missing Semester and repo collaborators move into FYP I; cloud waits for the advisor | Accepted (Hamza 2026-12-01; advisor 2026-12-02: research outline, cloud and the product items in FYP II) | 2026-11-30 |
 | ADR-009 | One layout for `docs/` (design, reviews, coordination, report…) and `scripts/` (dev, demo, eval, lab), lowercase names; carried out after the FYP I presentation | Proposed (Fasih; needs Hamza) | 2026-12-02 |
 | T-13 §10 / decision 7 | MCP `--config`/`--server`; gateway TOML↔JSON auto-detect; session + heartbeat under `<store>.run/`; accept Fasih server/gateway keys | Accepted (Hamza coded) | 2026-11-25 |
+| FYP II direction | Stop attacks split between skills and MCP tools, with plain-word rules the user approves; model drafts permissions only ([`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md)). An ADR follows once agreed | Proposed (Hamza agreed 2026-12-29; needs Fasih and the advisor) | 2026-12-29 |
+| Fail-safe holding | Hold changed or unapproved items, and sending after a secret was read, when CIM's own check fails; changes part of ADR-004 | Proposed; needs an ADR (both) | 2026-12-29 |
 
 ## Working rules (stable)
 

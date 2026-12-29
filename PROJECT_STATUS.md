@@ -1,10 +1,11 @@
 # PROJECT_STATUS — CIM (Layer-1 snapshot)
 
-- **Updated:** 2026-12-03 (everything re-run for the presentation; report, evaluation report and slides checked against each other)
-- **Phase:** FYP I / Phase 1 (SEE) — ends in the **first week of Dec 2026** with a presentation and an Open House poster ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
+- **Updated:** 2026-12-29 (FYP II direction, attack lab, Linux tests, #77 and #89 merged)
+- **Phase:** between FYP I and FYP II. The FYP I presentation took place on **4 December 2026**. FYP II (T-19 to T-36) has not started; its plan is a draft. The Open House poster is still open ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
 - **Milestone:** December 2026 demo (C1–C6), the FYP I targets the advisor confirmed. **All six met.** C1–C5 live on VM-MON against real HexStrike (2026-12-02, and again 2026-12-03: PASS 5/5 twice); C6: the whole demo recorded live (2026-12-02)
-- **Org `main` tip:** `ca7008f` (through **#85**: SRS + university report + short report; also #82–#84). **VM-MON last at `ca99d1c`**. Open on org: **#77** only (Hamza eval ask; ADR-008 = FYP II)
-- **Findings:** [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
+- **Org `main` tip:** `bafcce9` (through **#89**; #77 and #86 to #88 are merged too). **VM-MON last at `ca99d1c`**.
+- **Local only, not pushed:** the FYP II plan, T-19 to T-36, the attack lab results, `PROJECT_FUTURE.md` and this update.
+- **Roadmap:** [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md) · Findings: [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
 
@@ -25,20 +26,34 @@
 | Demo scripts (laptop) | MCP beat 6/6 twice; skills beat 8/8 | report §8.4 |
 | Lab: `check_lab.sh`; `live-hexstrike.sh` ×2; skills beat on VM-MON; benign HexStrike session | PASS; PASS 5/5 twice; 17/17 checks; 3 of 300 false alarms at z ≥ 4 again (K4 missed again) | report §8.2, §8.4; evaluation §3.2, §4.3, §6 |
 
+## Checked on 2026-12-29 (local PC under WSL2, and GitHub's Linux)
+
+| What | Result | Where written up |
+|------|--------|------------------|
+| Full test suite on GitHub's Linux (PR #77) | 540 of 540 passed | PR #77 |
+| Full test suite on the PC under WSL2 | 537 of 540 passed, default settings | [`docs/setup/wsl-tests.md`](docs/setup/wsl-tests.md) |
+| File watcher tests under WSL2 | Failed in 5 of 5 runs by default; passed in 5 of 5 with `WATCHFILES_FORCE_POLLING=false` | same file |
+| `test_the_pipeline_end_to_end` under WSL2 | Timed out; cause not known | same file |
+| Attack lab: 44 attacks, 5 tries each | 0 blocked; 22 flagged every time, 1 sometimes, 21 never | [`docs/results/FYP2_attack_lab.md`](docs/results/FYP2_attack_lab.md) |
+| Harmless activity in the lab | About 3,100 ordinary calls: 0 alerts. 6 of 11 kinds of harmless activity flagged | same file |
+| **Records lost when a session closes** | Reproduced with an added delay per save: 0 s kept 37 of 37 calls, 0.15 s kept 11, 0.3 s kept 4. The last alert was lost too | `progress/tasks/T-09.md` |
+
 ## Open / next
 
 | Item | Owner | Status |
 |------|-------|--------|
-| Report draft to the advisor (due 3 Dec) | Fasih | Built to Word + PDF (`scripts/report/build.py`); send |
+| Report draft to the advisor (due 3 Dec) | Fasih | Built to Word + PDF (`scripts/report/build.py`); Fasih to confirm it was sent |
 | Hand review and signature of the 28 test cases (report ch. 9) and of each chapter | Each member, own side | Open (committee requirement) |
 | MCP wording of #78 on `main` (report §3.4, §3.6, §7.3, §8.1–§8.2, §8.6, §10.1) | Hamza | Open (CONTEXT item 00) |
-| A joint rehearsal of both halves with both presenters | Both | Open |
+| A joint rehearsal of both halves with both presenters | Both | Probably closed by the presentation on 4 December; both to confirm (T-18) |
 | Open House poster | Both | Open (no file in the repo yet) |
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
-| Auto-disconnect + facade request (#77, [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md)) | FYP II (ADR-008); scope and timing not yet agreed | Not started |
+| **Fix lost records** when an MCP session closes (`src/cim/mcp/`): write each call to disk straight away | Hamza | Proposed; needs Hamza's approval |
+| FYP II plan (draft): stop attacks split between skills and MCP tools, plain-word rules, update checks, handling of disguised and encrypted data | Fasih and the advisor confirm; Hamza agreed to the direction 2026-12-29; only partly new | [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md), `progress/tasks/T-19.md` to `T-36.md` |
+| Auto-disconnect + facade request (#77, merged as a document, [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md)) | FYP II (ADR-008); scope and timing not yet agreed | Not started |
 | ADR-009 repository layout | Hamza agrees or amends, after the presentation | Proposed |
 | FYP II (advisor 2026-12-02): desktop app, agent bridge with no bypass, auto-disconnect, monitor as own user, cloud, full adversarial evaluation | — | Deferred |
-| FYP II learned runtime IDS / fine-tune direction (advisor novelty feedback) | Fasih chooses package; Hamza MCP help after | Ask open: `docs/FYP2_LEARNED_RUNTIME_IDS.md`, `docs/FASIH_ASK_2026-12-04_fyp2_direction.md` |
+| FYP II learned runtime IDS / fine-tune direction (advisor novelty feedback) | — | Replaced by the plan above; background: `docs/FYP2_LEARNED_RUNTIME_IDS.md`, `docs/FASIH_ASK_2026-12-04_fyp2_direction.md` |
 
 ## Done on org `main` (selected)
 
