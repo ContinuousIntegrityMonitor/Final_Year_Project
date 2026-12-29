@@ -99,16 +99,20 @@ Rules:
 - The attack lab was repeated: still 0 of 44 blocked, 22 always flagged.
 - **Stage 1 passes the full Linux suite** (565 passed, 1 skipped; failure log: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md); branch `t09-no-lost-records`, [ADR-011](docs/decisions/ADR-011-journal-before-forward.md)): 37 of 37 calls kept, 6 to 10 before. The first full Linux run had one failure: `scripts/live_t16_stdio.py` read the store before the next session had saved what a stopped proxy left behind; now fixed. Your `live-hexstrike.sh` reads just as early, so on a slow machine it can report a missing alert. Shared files changed, for your review: `common/store/baseline.py`, `common/status.py`.
 
+- **Stage 2: CIM can block MCP attacks** (branch `t29-mcp-blocking`, [ADR-012](docs/decisions/ADR-012-mcp-blocking-mode.md)): `mode = "block"` checks every message before it is passed on. Watching stays the default. `cim mcp-approve` does not prove that a person approved; stage 6 is planned to close that.
+- **Two faults in the shared store fixed on that branch:** a writer could miss its turn until it gave up, and the chain check could call a healthy store broken. [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entries 5 and 6.
+
 **What I want from Fasih**
-1. **Review PR #90** and say whether you agree, above all with ADR-010.
+1. **Review PR #90, then #91, then the stage 2 pull request**, in that order, because each builds on the one before. For #90, say above all whether you agree with ADR-010.
 2. **Record file reads in `cim skills exec`** (T-30). Split attacks 1 and 5 can only be stopped with it when the read is hidden in a script.
 3. **Review the shared change in ADR-011:** a store with a missing table is reported as damaged (your finding of 3 December), and `cim status` shows records that still wait to be saved.
-4. When CIM is complete, run tests F1 to F8 of the build plan on your laptop. For F5, write your own attacks and show nobody first.
-5. Still open from before: the lab's findings on your side (I06, X07, the WSL note for T-10); whether the new gaps go into `docs/THREAT_MODEL.md`; the demo video and slides; closing T-18; who holds the project email account.
+4. **A fault in your skills code, please fix:** a program that a skill leaves running is now and then recorded as `bash` instead of its own name, and the corpus test then fails. Cause, evidence and a suggested patch: the stage 2 pull request and [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10. We did not change your code.
+5. When CIM is complete, run tests F1 to F8 of the build plan on your laptop. For F5, write your own attacks and show nobody first.
+6. Still open from before: the lab's findings on your side (I06, X07, the WSL note for T-10); whether the new gaps go into `docs/THREAT_MODEL.md`; the demo video and slides; closing T-18; who holds the project email account.
 
 **What Hamza still owes you**
 - The MCP rows of the reports and the "Reviewed by" column; a look at #78, #80 and #82 (dashboard); an answer on ADR-009.
 
 **What I am about to do**
-1. Stage 1: the journal, then its pull request for your review.
-2. Stage 2: check MCP messages before they are forwarded, and hold changed tools.
+1. Stage 3: shared rules and the session mark, after the stage 2 results are confirmed.
+2. Fix what your reviews of stages 1 and 2 find.

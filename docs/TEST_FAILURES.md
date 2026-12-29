@@ -1,8 +1,78 @@
 # Test failure log
 
-One entry for each test that really failed: why it failed, what we did, what fixed it, and how we know it works again. Newest first; the numbers never change. A cause is called **proven** only when we could switch the failure on and off. Otherwise it says **suspected** or **unknown**.
+One entry for each real failure: why it happened, what we did, what fixed it, and how we know it works again. Newest first; the numbers never change. A cause is called **proven** only when we could switch the failure on and off. Otherwise it says **suspected** or **unknown**.
 
-AI-drafted by Hamza's assistant; not yet verified by H or F.
+AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
+
+| No. | What failed | Cause | Fix | Status |
+|---|---|---|---|---|
+| 1 | Live demo test found no alert | Proven: it read the store too early | Demo script waits for the saved records | Fixed, `f7ff3b3` |
+| 2a | Same demo in the overloaded run | Same demo; the older code really lost those calls | Stage 1 (ADR-011) | Fixed, `233408a` and `f7ff3b3` |
+| 2b | Skills watcher heartbeat, overloaded run | Suspected: the PC was too busy | None | Passed since; can come back on a busy PC |
+| 2c | Benign skills corpus test, overloaded run | Details not kept; probably entry 10 | Entry 10 | See entry 10 |
+| 3 | Three demo tests on Windows | Proven: the console cannot print some characters | Set `PYTHONUTF8=1` | Open: the script itself is unchanged |
+| 4 | GitHub's style check on PR 91 | Proven: two versions of ruff | Same version in both places | Fixed, `3e01cac` |
+| 5 | Four programs writing at once | Proven: one writer kept missing its turn | Look for the lock far more often | Fixed, `c628429`; a better chance, not a queue |
+| 6 | Chain check called a healthy store broken | Proven: read and counted at two moments | One read transaction | Fixed, `b0a64b3` |
+| 7 | A test run nearly used up the laptop's memory | Seen: Linux kept 1.7 GB as file cache | Clear the cache, watch the memory | Guard in use |
+| 8 | Gateway missed some replies | Proven: compressed replies and Windows line ends | Gateway changed | Fixed, `33bc7d4` |
+| 9 | Honest list in pages lost its first page | Proven: pages were kept per session | Pages kept by the server's page marker | Fixed, `33bc7d4` |
+| 10 | Skills corpus test, now and then | Proven: a program was named while it was still starting | Suggested: wait for its real name | **Open, waiting for Fasih**; suggested patch in the stage 2 pull request |
+
+## 10. A program left running was recorded under the wrong name (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/skills/test_skills_collector.py::test_corpus_benign_skills_are_quiet_and_suspicious_ones_are_not` |
+| **Failed on** | Linux (WSL2, Docker), commit `b0a64b3` (stage 2): 709 passed, 1 failed, 1 skipped. It fails only now and then |
+| **Whose code** | Skills side (`src/cim/skills/scoped.py`), the same as on `main`. Stage 2 did not change it |
+| **Cause** | **Proven** |
+| **Status** | **Open, waiting for Fasih** |
+
+**What we saw.** A test skill leaves `sleep` running. CIM noticed it, but recorded its name as `bash`: `assert ['bash'] == ['sleep']`.
+
+**Why it happens.** `( sleep 120 & )` first makes a copy of the shell, and that copy then becomes `sleep`. The script ends at once, and `run_script_scoped` reads the names straight after. Now and then it reads in between, while the copy still has the shell's name. The program is found and stopped either way; only its name is wrong.
+
+**Evidence.** A test that keeps the copy waiting for 0.15 seconds before it becomes `sleep` fails 3 of 3 times with the skills code of `main`, with the same message.
+
+**Suggested fix.** The kernel marks a copy that has not started its own program yet (`PF_FORKNOEXEC` in `/proc/<pid>/stat`). While that mark is set, wait up to half a second and read the name again. With the suggested patch the forced test passes 3 of 3 times, and so do two more: a shell that is really left running is still called `bash`, and a program that ends during the wait is not lost. The patch is in the stage 2 pull request and is **not** part of the code.
+
+## 9. An honest list in pages lost its first page (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_blocking_gateway.py::test_pages_without_a_session_make_one_list`, while stage 2 was being written |
+| **What we saw** | A server without sessions sent its tool list in two pages. A call to a tool from page 1 was then refused as "not on the approved list" |
+| **Cause** | **Proven:** the recorder kept the pages per session. Without a session every request counts as a new one, so the last page was taken for the whole list. The watching mode had the same fault |
+
+**What we did next.** Pages are now kept by the marker the server gives for the next page. The end of a list whose first pages were never seen is no longer taken for a list. In blocking mode only the checking code may approve a first list.
+
+**Proof that it works.** The test passes, and a second one covers the recorder alone: `tests/mcp/test_proxy.py::test_the_end_of_a_list_with_unknown_first_pages_is_not_a_list`.
+
+## 8. The gateway did not record some replies (29 December 2026)
+
+Found by trying it out while stage 2 was being written, not by a failing test. Both faults were in the FYP I code.
+
+| Reply | What happened | Cause (proven) | Fix | Test |
+|---|---|---|---|---|
+| Compressed (gzip) | 0 of 1 recorded | The gateway passed on the client's offer to accept compression, and could not read the answer | It no longer passes the offer on. If a server compresses anyway, blocking mode refuses the reply | `test_a_compressed_reply_is_not_passed_on` (also checks that the server is not offered compression) |
+| Two events in one stream, Windows line ends | 0 of 2 recorded | Events were split only at Unix line ends. The official Python server library uses Windows ones | All three line ends of the standard are understood | `test_watching_records_every_event_of_a_crlf_stream` |
+
+**What remains.** In watching mode, a reply that a server compresses without being asked is still passed on and not recorded.
+
+## 7. A test run nearly used up the laptop's memory (29 December 2026)
+
+**What we saw.** During a full run on `c628429` only about 290 MB of 8 GB was free. The laptop did not crash. We stopped the run ourselves after less than a minute, so it counts as **not run**, neither passed nor failed.
+
+**Why it happened.** The programs in Linux used about 0.5 GB. Linux kept another 1.7 GB as a file cache and did not give it back to Windows. After the Linux machine was closed, 2.8 GB was free.
+
+**What we did next.** Every run now goes through a guard:
+
+- It does not start with less than 1.5 GB free.
+- Linux's file cache is cleared every 10 seconds.
+- Free memory is written down every 5 seconds or so. Below 450 MB three times in a row, the run is stopped and reported as stopped.
+
+**What remains.** With the guard, the next check still went down to 446 MB for a moment. Close other programs before a full run.
 
 ## 6. The chain check could call a healthy store broken (29 December 2026)
 
@@ -44,7 +114,19 @@ The failed test alone on this PC, three times per version, one at a time:
 | Stage 2 as it was (`33bc7d4`), same store code | 3 of 3 passed | 20.8, 19.5, 37.3 s |
 | With the fix (`c628429`) | 3 of 3 passed | 4.5, 29.5, 22.2 s |
 
-Three runs are too few to prove the fix; the table above does that. They do show that stage 2 is not the cause. A separate check on another Linux machine, on stage 1 code, failed only when each save was made slow: 0 of its runs at 20 and 50 ms, 1 of 4 at 80 ms and 3 of 4 at 100 ms.
+Three runs are too few to prove the fix; the table above does that. They do show that stage 2 is not the cause. A separate check on another Linux machine (4 cores), on stage 1 code (`3e01cac`) with the real limit of 30 seconds:
+
+| Condition | Passed |
+|---|---|
+| Normal | 10 of 10 |
+| 2 cores | 5 of 5 |
+| Busy CPU | 6 of 6 |
+| Each save 20 ms slower | 3 of 3 |
+| Each save 50 ms slower | 2 of 2 |
+| Each save 80 ms slower | **3 of 4** |
+| Each save 100 ms slower | **1 of 4** |
+
+Every failure said "database is locked". So slow saving brings it out, not a slow processor.
 
 **What we did next.** We did not raise the time limit or change the test. A waiting program now looks for the lock every 0.5 to 2 milliseconds, at irregular moments (`BaselineStore._begin`). Looking every 1 to 5 milliseconds was tried first; the longest wait was then 8.9 seconds. A new test, `test_a_writer_gets_its_turn_between_writers_that_never_pause`, covers this.
 
@@ -106,9 +188,9 @@ The suite ran on Linux at the same time as the attack lab, before the stage 1 co
 |---|---|---|
 | `test_demo_mcp_beat_live_stdio` | No alert in the store | Same demo as entry 1. In this older code the unsaved calls were really lost, which is what stage 1 fixes |
 | `tests/common/test_watchdog.py::test_the_skills_watcher_beats_from_its_own_loop` | 3 heartbeats in 0.9 s, at least 6 expected | **Suspected:** the PC was too busy to run a beat every 0.1 s. Not proven |
-| `tests/skills/test_skills_collector.py::test_corpus_benign_skills_are_quiet_and_suspicious_ones_are_not` | Failed once; the details were not kept | **Unknown** |
+| `tests/skills/test_skills_collector.py::test_corpus_benign_skills_are_quiet_and_suspicious_ones_are_not` | Failed once; the details were not kept | Not established for this run. Probably entry 10, which fails in the same test |
 
-**What we did next.** We changed nothing for the last two. Both passed in the two later full runs (`233408a` and `f7ff3b3`), when nothing else heavy was running. They can fail again on a busy PC.
+**What we did next.** We changed nothing for the last two. Both passed in the two later full runs (`233408a` and `f7ff3b3`). The corpus test then failed again on `b0a64b3`; see entry 10. The heartbeat test can fail again on a busy PC.
 
 ## 3. Three demo tests fail on Windows (29 December 2026)
 
