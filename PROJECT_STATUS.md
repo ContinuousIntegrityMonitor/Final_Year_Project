@@ -4,7 +4,7 @@
 - **Phase:** between FYP I and FYP II. The FYP I presentation took place on **4 December 2026**. FYP II (T-19 to T-36) has not started; its plan is a draft. The Open House poster is still open ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
 - **Milestone:** December 2026 demo (C1–C6), the FYP I targets the advisor confirmed. **All six met.** C1–C5 live on VM-MON against real HexStrike (2026-12-02, and again 2026-12-03: PASS 5/5 twice); C6: the whole demo recorded live (2026-12-02)
 - **Org `main` tip:** `bafcce9` (through **#89**; #77 and #86 to #88 are merged too). **VM-MON last at `ca99d1c`**.
-- **In review:** branch `t24-fyp2-plan` holds the FYP II plan, build plan, MCP research, ADR-010, T-19 to T-36, the attack lab results and `PROJECT_FUTURE.md`. PR #90, waiting for Fasih. **Hamza approved the build plan on 29 December 2026; stage 1 (no lost records, ADR-011) is coded; the one failure of the first Linux run is fixed; the Linux run on the fix and the pull request are next.**
+- **In review:** branch `t24-fyp2-plan` holds the FYP II plan, build plan, MCP research, ADR-010, T-19 to T-36, the attack lab results and `PROJECT_FUTURE.md`. PR #90, waiting for Fasih. **Hamza approved the build plan on 29 December 2026; stage 1 (no lost records, ADR-011) passes the full Linux suite (565 passed, 1 skipped) and is in review.** Failures and their causes: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md). **Stage 2 (MCP blocking) is next.**
 - **Roadmap:** [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md) · Findings: [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
