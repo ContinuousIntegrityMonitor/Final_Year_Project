@@ -4,6 +4,7 @@
 - **Status:** DRAFT. Hamza agreed to the direction on 29 December 2026: protection against combined attacks, with plain-word rules that the user approves. Fasih's agreement and the advisor's approval are still needed.
 - **Is it new? Only partly.** The research of 29 December found that the method already exists. What we did not find is a tested laptop tool that joins both sides, or a public test of it. See section 1. Do not write "new" or "first".
 - **Combines:** [`FYP2_DECLARED_VS_OBSERVED.md`](FYP2_DECLARED_VS_OBSERVED.md) (Fasih, #87) and [`FYP2_LEARNED_RUNTIME_IDS.md`](FYP2_LEARNED_RUNTIME_IDS.md) (Hamza, #86).
+- **Build order and MCP details:** [`FYP2_BUILD_PLAN.md`](FYP2_BUILD_PLAN.md), [`FYP2_MCP_RESEARCH.md`](FYP2_MCP_RESEARCH.md), [ADR-010](decisions/ADR-010-fyp2-direction-and-scope.md).
 - **Task status:** [`progress/tasks/`](../progress/tasks/), T-19 to T-36.
 - AI-drafted, 2026-12-29; not yet verified by H or F.
 
