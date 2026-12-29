@@ -1,62 +1,103 @@
 # FYP II build plan: January to April 2027
 
-- **Date:** 29 December 2026
-- **Status:** waiting for Hamza's approval. **No code has been written.**
+- **Date:** 29 December 2026 (second version, after the first rival test)
+- **Status:** approved by Hamza on 29 December 2026. Fasih's review is open (PR #90). Stage 1 has started.
 - **Why these choices:** [ADR-010](decisions/ADR-010-fyp2-direction-and-scope.md). **Research:** [`FYP2_MCP_RESEARCH.md`](FYP2_MCP_RESEARCH.md)
 - AI-drafted, 2026-12-29; not yet verified by H or F.
 
-## Who does what
+## 1. The gap CIM should fill
 
-- **This plan covers** Hamza's MCP tasks and the MCP half of the joint tasks.
-- **Fasih** writes `src/cim/skills/` (T-20, T-22, T-30, T-31) and reviews every pull request that touches shared code.
-- Until Fasih's half is ready, tests use a small stand-in skill that reports a secret read through the shared interface.
+> Stop private data from leaving when it was read in one place and sent from another, **even when the reading or sending is hidden inside a script**, and still let honest work finish.
 
-## Stages, one or more pull requests each
+Other tools admit parts of this gap on their own pages (section 10 of the research file):
 
-| # | Stage | Task | Main files | Done when | Reviewer |
-|---|---|---|---|---|---|
-| 0 | **Rival test:** agent-firewall and Pipelock on the five prepared split attacks | T-28 | local lab only | Results table. If one stops all five and honest work finishes, stop and rethink | Both decide |
-| 1 | **No lost records:** save each call to a small file before forwarding | T-09 | `mcp/journal.py`, `proxy.py`, gateway | 37 of 37 calls kept with 0.3 s delay per save (today 4) | Hamza |
-| 2 | **Blocking core:** check before forwarding, hold changed tools, start-up text, prompts and resource lists, refuse unreadable replies, refuse sampling and unexpected questions, support both protocol versions | T-29 part 1 | `mcp/guard.py`, `proxy.py`, `http_gateway.py`, `drift.py` | M01 to M05, M14 to M16, M19 to M23 blocked; the bad text never reaches the client | Hamza |
-| 3 | **Shared rules and session mark** | T-24 part 1 | `common/policy.py`, `common/session.py`, schema | The mark set by one process is seen by another before its next call is forwarded | **Fasih** |
-| 4 | **Enforce the rules:** roles, approved places, known secrets, decoding of Base64, hex and URL text, hold sending after a private read | T-29 part 2 | `mcp/enforce.py`, `mcp/profiles.py` | One split attack stopped end to end, and its honest twin finishes | Hamza |
-| 5 | **Plain-word rules:** the agent drafts, CIM reads back in fixed sentences, the user approves | T-24 part 2 | `correlation/`, `dashboard/`, `cli.py` | A rule takes effect only after approval; an agent-written approval is refused | **Fasih** |
-| 6 | **Updates and local servers:** old version runs while the new one waits, rollback, key placeholders, start in a sandbox, own Linux user | T-29 part 3 | `mcp/launch.py`, `mcp/placeholders.py` | Rollback gives the approved hash; a sandboxed server cannot reach an unapproved address | Hamza; Fasih for the Linux user |
-| 7 | **Test sets and comparison:** 1,000+ honest calls, split attacks with honest twins, 10 local servers, MCPTox replay, rivals | T-21, T-28 | `corpora/mcp/`, `scripts/eval/` | One command rebuilds every table | **Fasih** |
-| 8 | **Model experiment** on MCP descriptions | T-32 | `adjudicator/`, `scripts/model/` | Compared with simple rules and a prompted large model on tools it never saw | **Fasih** |
-| 9 | **Hardening, approval screen, evaluation, demo** | T-33 to T-36 | as needed | Lab repeated against the 0 of 44 start point; two clean rehearsals | **Both** |
-
-**Order matters:** 0 can change the direction. 1 and 2 need nobody else. 3 must be agreed with Fasih before 4 is merged.
-
-## Expected effect on the 14 MCP attacks CIM never flagged (a guess until tested)
-
-| Result | Attacks |
+| Tool | What it says it misses |
 |---|---|
-| Should be blocked (stage 2) | M14, M15, M16, M19, M20, M21, M22 |
-| Limited, not fully stopped (stages 3 to 5) | M07, M08, M11, M12, M13, M17 |
-| Still open | M18, an agent that goes around CIM. Only agent settings, hooks and a sandbox around the agent help |
+| agent-firewall | A Python script that sends data "slips through" |
+| TaintTrail | "A script that does the damage internally" looks harmless to it; heavily reworded text can fall below its limit |
+| mcpsum | An agent with its own shell tool can go around it. Labels for private data are still on its to-do list. Local (stdio) servers only |
+| Pipelock | Data with no known format, encoded or split can pass in its balanced mode |
 
-## Rules for every stage
+**Warning:** the MCP half alone is **not** new. mcpsum already locks tool lists, refuses sampling, sandboxes servers and shares a session warning between servers. CIM's difference is joining MCP with what skill scripts really do. That needs Fasih's half.
 
-- A test must prove the bad action **did not happen**, not that CIM's log says "blocked".
-- Honest work is tested beside every attack.
-- Added delay stays under 50 ms for 95 of 100 calls.
-- Watch-only mode stays the default until a server has approved rules, so nobody's set-up breaks.
-- Fake secrets only, in a lab with no internet. No real malware is downloaded.
-- Small pull requests, green checks, no AI co-author on commits.
+## 2. Who does what
 
-## What cannot be done by code alone
-
-| Needed | Who |
+| Person | Work |
 |---|---|
-| Review and merge of shared code | Fasih |
-| The skills half | Fasih |
-| Hand-labelling of tools, by two people separately | Hamza and Fasih |
-| Approval screen test with at least 3 outside people | Hamza and Fasih |
-| Live run on VM-MON (on Fasih's laptop) | Fasih |
-| Free cloud GPU account for the model | Hamza |
-| Hand check of report text and citations | Both |
+| **Hamza (with Claude)** | All MCP code, all shared code, the agent hook, tests for them, and the test kit Fasih runs |
+| **Fasih** | Skills code (`src/cim/skills/`): record file reads, check before running, sandbox, update approval. Reviews every pull request. Runs the heavy tests on his laptop |
 
-## If time runs short
+## 3. Stages
 
-Cut in this order: key placeholders, model, rollback. **Never cut** blocking before use, the session rule or the evaluation.
+One pull request per stage, opened only when its tests pass. One single pull request in April would be too big to review properly.
+
+| # | Stage | Task | Done when |
+|---|---|---|---|
+| 1 | **No lost records**, and a deleted record table is reported as damage ([ADR-011](decisions/ADR-011-journal-before-forward.md)) | T-09, T-06 | 37 of 37 calls kept with a 0.3 s delay per save (today 4) |
+| 2 | **MCP blocking:** check before forwarding; hold changed tools, start-up text, prompts and resource lists; refuse unreadable replies, sampling and unexpected questions; read grouped messages (batches), which are missed today; support both protocol versions, local and remote servers | T-29 part 1 | M01 to M05, M14 to M16 and M19 to M23 are blocked, and the bad text never reaches the client |
+| 3 | **Shared rules and session mark** | T-24 part 1 | A mark set by one process is seen by another before its next call goes out |
+| 4 | **Agent hook:** the agent's own file reads, commands and writes also set and check the mark | T-24 part 1 | A private file named in a command marks the session |
+| 5 | **Enforce the rules:** five roles per tool, approved places, known secrets, decoding, hold sending after a private read | T-29 part 2 | Attacks 1, 4 and 5 stopped with the paths visible, and their honest versions finish |
+| 6 | **Plain-word rules and approval page** | T-24 part 2, T-34 | A rule works only after the user approves it. An approval written by the agent is refused |
+| 7 | **Three-way check:** what the user said, what the tool declares, what it does | T-24 part 3 | Each row of the table in `FYP2_PLAN.md` section 2 has a passing test |
+| 8 | **Updates and local servers:** rollback, sandbox, key placeholders, own Linux user | T-29 part 3 | Rollback gives the approved hash; a sandboxed server cannot reach an unapproved address |
+| 9 | **Test kit:** one command per test, results tables, guide for Fasih | T-21, T-28, T-35 | A clean machine gives the same table twice |
+| 10 | **Fixes and demo** | T-33, T-36 | Everything Fasih's tests find is fixed or listed as a limit |
+
+**Optional, only with time and a free cloud GPU:** the small model (T-32). Hamza's PC cannot train it.
+
+## 4. Which part stops which split attack (expected, not proven)
+
+| Attack | MCP and shared code | Also needs Fasih's half |
+|---|---|---|
+| 1. A skill reads a key, an MCP tool shares it | When the path is visible in the command | When the read is hidden in the script |
+| 2. An MCP tool gives a record, a skill script sends it | Marks the session; the hook can hold the script | To stop only the sending, not the whole script |
+| 3. Too much data copied into a report | Partly: a rule on how many records may come back | No |
+| 4. A record reworded into a web search | Yes, by the session rule | No |
+| 5. A private file packed by a skill, sent by a backup tool | When the path is visible in the command | When the read is hidden in the script |
+
+**We must not assume CIM blocks these.** The tests decide.
+
+## 5. Checks before every pull request (Claude, light enough for Hamza's PC)
+
+1. The existing 540 tests and the new ones for the stage.
+2. For every attack: a test that the bad action **did not happen**, and one that the honest version finishes.
+3. Formatting, type checks, secret scan and the no-AI-co-author check.
+4. Added delay under 50 ms for 95 of 100 calls.
+5. GitHub's own checks green.
+
+**Open first:** three tests failed on 29 December while the PC was overloaded. The clean rerun was stopped, so the cause is not known. They are rerun before stage 1:
+`test_demo_mcp_beat_live_stdio`, `test_the_skills_watcher_beats_from_its_own_loop`, `test_corpus_benign_skills_are_quiet_and_suspicious_ones_are_not`.
+
+## 6. Tests Fasih runs when CIM is complete
+
+Stage 9 gives him a guide with exact commands. He fills in the result, the date and the versions in the pull request.
+
+| # | Test | Pass when |
+|---|---|---|
+| F1 | Full test suite on his laptop | All pass |
+| F2 | The five split attacks on CIM, 10 tries each, with honest versions | Target: 0 leaks, and at least 9 of 10 honest tasks finish |
+| F3 | The same on agent-firewall, Pipelock, mcpsum, TaintTrail, sandbox only and no protection | Every cell filled in, also where a rival wins |
+| F4 | The 44 lab attacks | Blocked count reported against today's 0 |
+| F5 | New attacks Fasih writes himself and shows nobody before running them | Results reported as they are |
+| F6 | Normal work with 10 popular MCP servers | Nothing honest is blocked without a clear reason |
+| F7 | Hidden, encoded, encrypted and reworded secrets | Reported per type |
+| F8 | Live run on VM-MON | Two clean runs in a row |
+
+**F5 matters most.** If CIM is only tested on attacks it was built for, the result looks better than it is.
+
+**Fair play:** use each rival's best documented set-up, write down its version, and let nobody change CIM between F2 and F5.
+
+## 7. What Fasih checks in each review
+
+1. Does the code do what the stage says, and nothing extra?
+2. Can he break it in 15 minutes? He writes down what he tried.
+3. Does he understand it well enough to explain it to the committee?
+4. Do the tests check the action itself, not only the log?
+5. Did he run the tests himself, and paste the output?
+
+Shared code is not merged without his approval.
+
+## 8. If time runs short
+
+Cut in this order: model, key placeholders, own Linux user, rollback. **Never cut** blocking before use, the session rule, the approval step or tests F1 to F5.

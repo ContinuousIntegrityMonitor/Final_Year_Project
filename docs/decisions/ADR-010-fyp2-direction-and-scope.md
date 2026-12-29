@@ -1,7 +1,7 @@
 # ADR-010: FYP II direction, scope and safe failure
 
 - **Date:** 29 December 2026
-- **Status:** Proposed. Becomes "Accepted (team)" when Hamza approves the build plan. Fasih reviews it in the pull request.
+- **Status:** Accepted by Hamza on 29 December 2026. Fasih's review is open (PR #90).
 - **Decided by:** Hamza, on the evidence below. **The advisor was not consulted.** On 29 December 2026 Hamza said the advisor is not available and that the team decides on evidence. Do not describe any item here as approved by the advisor.
 - **Evidence:** [`FYP2_MCP_RESEARCH.md`](../FYP2_MCP_RESEARCH.md), [`FYP2_PLAN.md`](../FYP2_PLAN.md), [attack lab](../results/FYP2_attack_lab.md)
 - AI-drafted, 2026-12-29; not yet verified by H or F.

@@ -113,3 +113,28 @@ Blocking has a price. Flowsh stopped every attack in one test setting, but the s
 - The role table is our judgement. We did not test these servers.
 - Usage counts are downloads, not people.
 - We found no confirmed victim of an attack split between a skill and an MCP tool.
+
+## 10. Closest tools, checked on 29 December 2026
+
+| Tool | Already does | Gap, in its own words |
+|---|---|---|
+| [mcpsum](https://github.com/niravpatidar37/mcpsum) (v0.2, 2 stars) [read] | Locks tool lists, prompts, resources and start-up text; refuses sampling and questions; Linux sandbox; a warning shared by all servers of a session; hash-chained log | Works for stdio servers only. "An agent with its own unmediated shell tool can still bypass that." Labels for private data are listed as next |
+| [TaintTrail](https://github.com/SRIJAICJ24/tainttrail) (alpha, 0 stars) [read] | Follows untrusted text through memory and sessions, in several agents; blocks key files and known secrets | Text that is heavily reworded "can fall below the overlap threshold". "A script that does the damage internally" looks harmless to it |
+| [agent-firewall](https://github.com/0206pdh/agent-firewall) (0.1.0, 0 stars) [read, run] | Labels private and untrusted results, asks before sending | See the first test below |
+| [Pipelock](https://github.com/luckyPipewrench/pipelock) (3.9.0, about 1,075 stars) [read, run] | Known secrets, network proxy, sandbox | Its page says "formatless, encoded or split data can pass" in balanced mode |
+
+**First test, five split attacks, scripted agent, no internet.** agent-firewall: 3 tries. Pipelock: **1 try only**, stopped early, so treat it as a hint.
+
+| Attack | agent-firewall | Pipelock, normal settings |
+|---|---|---|
+| 1. A skill reads a key, an MCP tool shares it | Asked; leaked 3 of 3 when the answer was yes | Stopped |
+| 2. An MCP tool gives a record, a skill script sends it | Stopped, but the honest task failed 3 of 3 | Leaked |
+| 3. Too much data copied into a report | Stopped, but the honest task failed 3 of 3 | Leaked |
+| 4. A record reworded into a search | Stopped, honest task finished | Leaked |
+| 5. A private file packed by a skill, sent by a backup tool | **Leaked 3 of 3, no question** | Leaked |
+
+- agent-firewall has a model step that needs internet and was not available. It might finish the honest tasks in 2 and 3.
+- The raw files of this test were lost, so it must be repeated before any number goes into the report.
+- mcpsum and TaintTrail have not been run.
+
+**What people say.** Public comments on these tools are few. The clearest points: agents should not hold real keys, and too many questions lead people to approve without reading ([Agent Vault thread](https://news.ycombinator.com/item?id=47865822), [OpenClaw firewall thread](https://news.ycombinator.com/item?id=46854807)) [read]. We found **no user asking for exactly this combined protection**. The need is shown by the tools' own limits and the December paper, not by user demand.
