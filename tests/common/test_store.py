@@ -169,6 +169,35 @@ def test_four_processes_writing_at_once_keep_the_chain_whole(tmp_path: Path) -> 
     assert len(artefacts) == 1  # the four writers found each other's artefact row
 
 
+_BUSY_WRITER = """
+import sys, time
+from cim.common.store import BaselineStore
+end = time.monotonic() + 12
+with BaselineStore(sys.argv[1]) as store:
+    artefact_id = store.get_or_create_artefact("skill", "shared", "lab")
+    while time.monotonic() < end:
+        with store.transaction():
+            store.append_record(artefact_id, "behaviour", {}, "2026-10-19T12:00:00Z")
+            time.sleep(0.06)  # a slow disk
+"""
+
+
+def test_a_writer_gets_its_turn_between_writers_that_never_pause(tmp_path: Path) -> None:
+    """With SQLite's own waiting, one writer could miss every gap until it gave up."""
+    path = tmp_path / "baseline.db"
+    with BaselineStore(path) as store:
+        busy = [subprocess.Popen([sys.executable, "-c", _BUSY_WRITER, str(path)]) for _ in "abc"]
+        time.sleep(1.5)
+        turns = 0
+        end = time.monotonic() + 9
+        while time.monotonic() < end:
+            with store.transaction():
+                turns += 1
+        assert [writer.wait(timeout=60) for writer in busy] == [0, 0, 0]
+        assert store.verify_chain().ok
+    assert turns >= 3
+
+
 def test_failed_transaction_leaves_nothing_behind(tmp_path: Path) -> None:
     with _store(tmp_path) as store:
         artefact_id = store.append_artefact("skill", "pdf-tools", "lab")

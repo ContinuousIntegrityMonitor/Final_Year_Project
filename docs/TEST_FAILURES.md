@@ -4,6 +4,30 @@ One entry for each test that really failed: why it failed, what we did, what fix
 
 AI-drafted by Hamza's assistant; not yet verified by H or F.
 
+## 5. One of four programs could not write to the store (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_store.py::test_four_processes_writing_at_once_keep_the_chain_whole` |
+| **Failed on** | Linux (WSL2, Docker), commit `33bc7d4` (stage 2): 707 passed, 1 failed, 1 skipped |
+| **Cause** | **Proven** (see below). Stage 2 had not changed the store code; the weakness was there before |
+
+**What we saw.** One of four programs stopped with `sqlite3.OperationalError: database is locked`, raised at `BEGIN IMMEDIATE`. It had waited 30 seconds for its turn. It was not a stuck test (33 seconds in total), and no record was damaged.
+
+**Why it failed.** SQLite does not serve waiting programs in turn. A waiting program looks for a free lock only every 0.1 seconds. Programs that write without a pause leave gaps far shorter than that. When each write is slow, as on this PC's disk, one program can miss every gap until it gives up.
+
+**Evidence.** Three programs write without a pause and hold the lock for 0.06 seconds each time. A fourth wants its turn, again and again, for 22 seconds (Linux, same PC):
+
+| Code | Turns the fourth program got | Longest wait | Writes by the three others |
+|---|---|---|---|
+| Before | 1 | 24.7 s | 97, 282 and **0** |
+| After, first run | 11 | 5.0 s | 120, 119, 67 |
+| After, second run | 18 | 4.3 s | 91, 95, 116 |
+
+**What we did next.** We did not raise the time limit or change the test. A waiting program now looks for the lock every 0.5 to 2 milliseconds, at irregular moments (`BaselineStore._begin`). Looking every 1 to 5 milliseconds was tried first; the longest wait was then 8.9 seconds. A new test, `test_a_writer_gets_its_turn_between_writers_that_never_pause`, covers this.
+
+**What remains.** This is a better chance, not a queue. Under constant writing by several programs a wait of some seconds is still possible, and after 30 seconds the program still gives up. MCP calls are then kept in the journal (ADR-011).
+
 ## 4. GitHub's check failed on the import order (29 December 2026)
 
 | | |

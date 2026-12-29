@@ -51,7 +51,9 @@ In the attack lab CIM blocked 0 of 44 attacks, because it passed every message o
 
 - **A server that is bad from the first day is trusted** (lab M07). Rules set by the user come in stages 5 and 6.
 - Text inside tool results and resources passes, as does a secret in an ordinary argument (M08, M13, M17). Stage 5 deals with these.
-- Until CIM runs as its own Linux user (stage 8), an agent with a shell on the same account could answer `cim mcp-approve` through an emulated terminal, or go around CIM.
+- **The approve command does not prove that a person approved.** It refuses to run without a terminal, but an agent with a shell can open an emulated one. We tried it on Linux with `script`, and a held tool list was approved. Stage 6 is planned to close this, and stage 8 gives CIM its own Linux user.
+- An agent with a shell can also go around CIM.
+- A running session keeps the approved versions in memory. A version that is approved is noticed at once; taking an approval back needs a restart.
 - A prompt whose text honestly changes each time, for example because it holds today's date, is held every time.
 - A prompt argument shorter than four letters makes each new value count as a new prompt, which is trusted the first time.
 - A resource list that honestly grows needs approval for each new entry.

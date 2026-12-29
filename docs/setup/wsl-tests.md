@@ -55,3 +55,11 @@ These tests failed with the default setting and passed with the variable:
 ```bash
 WATCHFILES_FORCE_POLLING=false cim skills watch --db store.sqlite
 ```
+
+## Time limits and logs
+
+Full runs on Hamza's PC use these limits, so a stuck test cannot hang without being noticed:
+
+- **Each half of the suite** is stopped by `timeout` after 20 minutes (MCP and shared) or 15 minutes (skills and system). They normally take about 5 to 8 and 2 to 3 minutes. A run that is stopped counts as **timed out**, never as passed.
+- **A single test** that runs longer than 240 seconds has its stack printed (`-o faulthandler_timeout=240`), so the log shows where it hangs. The slowest test seen took 78 seconds. This setting reports; the limit on the whole run is what stops it.
+- **The full output** goes to `logs/test-runs/` (ignored by git), one file per run, named with the time, the commit and the part that ran. It includes full tracebacks, the slowest tests, start and end time, exit code, free memory and load.

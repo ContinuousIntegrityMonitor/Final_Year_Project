@@ -15,6 +15,7 @@ A store that has some of its tables but not all has been damaged. Opening it rai
 
 from __future__ import annotations
 
+import random
 import re
 import sqlite3
 import time
@@ -145,7 +146,7 @@ class BaselineStore:
         if self._conn.in_transaction:
             yield  # joined: the outermost block commits or rolls back
             return
-        self._conn.execute("BEGIN IMMEDIATE")
+        self._begin()
         self._tip = None
         try:
             yield
@@ -156,6 +157,29 @@ class BaselineStore:
             self._conn.commit()
         finally:
             self._tip = None
+
+    def _begin(self) -> None:
+        """Take the write lock, waiting for other writers for up to ``BUSY_TIMEOUT_S``.
+
+        SQLite's own waiting looks only every 0.1 s. Writers that work without a pause leave
+        gaps far shorter than that, so on a slow disk one writer could miss them all until it
+        gave up. Looking often, at irregular moments, gives every writer a fair chance.
+        """
+        deadline = time.monotonic() + BUSY_TIMEOUT_S
+        self._conn.execute("PRAGMA busy_timeout = 0")
+        try:
+            while True:
+                try:
+                    self._conn.execute("BEGIN IMMEDIATE")
+                    return
+                except sqlite3.OperationalError as exc:
+                    if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise
+                time.sleep(random.uniform(0.0005, 0.002))
+        finally:
+            self._conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT_S * 1000)}")
 
     def append_artefact(self, artefact_type: str, name: str, origin: str) -> int:
         """Insert one artefact row and return its id."""
