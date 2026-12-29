@@ -35,6 +35,7 @@ FYP II stops private data that is read in one place from leaving through another
 ## Limits
 
 - A power cut can still lose the last moments.
+- After CIM is stopped early, an alert among the waiting records appears only when the next session starts. Until then `cim status` says that records are waiting.
 - If the disk is full, CIM says so and keeps forwarding (ADR-004). Stage 2 decides what blocking mode does then.
 - An event that was saved just before a kill may be saved twice if it is an alert or a tool list. Calls are never saved twice.
 - Someone with the user's account can edit the file, as with the store. Running CIM as its own user (stage 8) closes this.
