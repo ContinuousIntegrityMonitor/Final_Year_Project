@@ -63,7 +63,7 @@ bash scripts/check-env.sh --dev
 pytest -m "not lab"
 ```
 
-Windows: develop inside **WSL2 Ubuntu** (Docker/cgroups need Linux). Install **Docker Engine + CLI inside Ubuntu** (not Docker Desktop). Verify with `docker run --rm hello-world`.
+Windows: develop inside **WSL2 Ubuntu** (Docker/cgroups need Linux). Install **Docker Engine + CLI inside Ubuntu** (not Docker Desktop). Verify with `docker run --rm hello-world`. Under WSL2, run the tests with `WATCHFILES_FORCE_POLLING=false` ([why](docs/setup/wsl-tests.md)).
 
 ### Fasih (other laptop)
 
