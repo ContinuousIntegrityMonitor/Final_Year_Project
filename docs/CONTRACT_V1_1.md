@@ -43,6 +43,15 @@ T-02, Fasih (lead). Answers Hamza's v1.1 request in [`docs/FASIH_REVIEW.md`](FAS
 | `detail` on MCP integrity payloads | Drift text no longer has to go in `path` (review P4) | `McpIntegrityPayload` |
 | `tool_digest` on tool descriptors: digest of the whole canonical tool object | `input_schema_digest` misses `title`, `annotations`, `outputSchema` (review D3). The detector compares whole objects since PR #13; now the stored digest can too | `McpToolDescriptor` |
 
+### 1.2.0: blocking mode (T-29, not yet reviewed by Fasih)
+
+| Field or payload | Why | Where |
+|---|---|---|
+| `McpOfferPayload` (`record: "offer"`): `part`, `status` (`approved` or `held`), `entries` | Blocking mode keeps the approved and the waiting version of prompts, resources and start-up text, and a changed tool list that waits for the user | `mcp.py` |
+| `approved` on `McpPinPayload`, optional, `false` when absent | The user can approve a changed tool list. The newest approved pin counts; without one, the first pin does, as before | `McpPinPayload` |
+
+Additions only, so `SCHEMA_VERSION` stays 1 and every 1.1 payload still validates. The alert code `mcp_blocked` is not in `ALERT_PAYLOADS` yet, so only its `code` is checked.
+
 ### How alerts are checked
 
 - An alert payload must have a string `code`.

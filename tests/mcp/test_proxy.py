@@ -394,6 +394,21 @@ def test_paginated_tools_list_is_one_list(tmp_path: Path) -> None:
 # ---- start-up
 
 
+def test_the_end_of_a_list_with_unknown_first_pages_is_not_a_list() -> None:
+    capture = Capture()
+
+    def page(number: int, result: dict[str, Any], **params: Any) -> list[Any]:
+        session = f"req-{number}"  # a server without sessions: every request stands alone
+        capture.client_line(_request(number, "tools/list", params), session=session)
+        reply = _line({"jsonrpc": "2.0", "id": number, "result": result})
+        return capture.server_line(reply, session=session)
+
+    assert page(1, {"tools": [{"name": "b"}]}, cursor="p2") == []
+    assert page(2, {"tools": [{"name": "a"}], "nextCursor": "p2"}) == []
+    (whole,) = page(3, {"tools": [{"name": "b"}]}, cursor="p2")
+    assert [tool["name"] for tool in whole.tools] == ["a", "b"]
+
+
 def test_server_that_cannot_start_returns_at_once(tmp_path: Path) -> None:
     config = ProxyConfig(db=tmp_path / "s.sqlite")
     started = time.monotonic()

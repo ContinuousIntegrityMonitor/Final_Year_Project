@@ -179,7 +179,12 @@ def diff_tools(pinned: list[dict[str, Any]], current: list[dict[str, Any]]) -> l
 
 
 def pinned_tools(store: BaselineStore, server_id: str) -> list[dict[str, Any]] | None:
-    """The first pinned tools/list for this server, or None if it was never seen."""
+    """The tools/list this server is compared with, or None if it was never seen.
+
+    The newest list the user approved; without one, the first list that was seen.
+    """
+    first: list[dict[str, Any]] | None = None
+    approved: list[dict[str, Any]] | None = None
     for record in store.read_records():
         if record.kind != "artefact":
             continue
@@ -187,8 +192,26 @@ def pinned_tools(store: BaselineStore, server_id: str) -> list[dict[str, Any]] |
         if payload.get("code") == PIN_CODE and payload.get("server_id") == server_id:
             tools = payload.get("tools")
             if isinstance(tools, list):
-                return [tool for tool in tools if isinstance(tool, dict)]
-    return None
+                found = [tool for tool in tools if isinstance(tool, dict)]
+                first = found if first is None else first
+                if payload.get("approved") is True:
+                    approved = found
+    return first if approved is None else approved
+
+
+def has_inventory(store: BaselineStore, server_id: str) -> bool:
+    """True when the server's own baseline record was written (T-07)."""
+    for record in store.read_records():
+        if record.kind == "artefact":
+            payload = json.loads(record.payload)
+            if (
+                payload.get("server_id") == server_id
+                and payload.get("record", "baseline") == "baseline"
+                and payload.get("tool_id") is None
+                and payload.get("code") != PIN_CODE
+            ):
+                return True
+    return False
 
 
 def write_pin(
@@ -199,6 +222,7 @@ def write_pin(
     tools: list[dict[str, Any]],
     ts: str,
     server_artefact_id: int | None = None,
+    approved: bool = False,
 ) -> None:
     """Pin a tools/list under the server's ``mcp_server`` artefact (contract 1.1).
 
@@ -215,6 +239,7 @@ def write_pin(
         server_id=server_id,
         name=server_id,
         tools=hashable(tools),
+        approved=approved,
     )
     append_mcp(
         store,

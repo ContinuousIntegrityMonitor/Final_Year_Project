@@ -15,8 +15,10 @@ from typing import Any
 
 from cim.common.store import StoredRecord
 from cim.mcp.envelope import WARMUP
+from cim.mcp.guard import entry_digest
 
 BEHAVIOUR_CODE = "mcp_behaviour_drift"
+BLOCKED_CODE = "mcp_blocked"
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,8 @@ class McpSummary:
     changes: tuple[McpChange, ...]  # drift records, oldest first
     behaviour_alerts: int
     calls: Mapping[tuple[str, str], int]  # (server, tool) -> chained calls
+    blocked: int = 0  # messages blocking mode held back
+    waiting: tuple[str, ...] = ()  # servers with a changed version that waits for the user
 
     @property
     def tool_count(self) -> int:
@@ -64,6 +68,8 @@ def summarise(records: Sequence[StoredRecord]) -> McpSummary:
     changes: list[McpChange] = []
     calls: dict[tuple[str, str], int] = {}
     behaviour_alerts = 0
+    blocked = 0
+    versions = _Versions()
     for record in records:
         payload = _payload(record)
         if payload is None:
@@ -76,6 +82,7 @@ def summarise(records: Sequence[StoredRecord]) -> McpSummary:
         tool = payload.get("tool_id")
         tool_id = tool if isinstance(tool, str) else None
         if record.kind == "artefact":
+            versions.add(server, payload)
             if payload.get("record", "baseline") == "baseline" and tool_id is None:
                 tools = payload.get("tools")
                 if isinstance(tools, list):
@@ -90,13 +97,59 @@ def summarise(records: Sequence[StoredRecord]) -> McpSummary:
         elif record.kind == "alert":
             code = payload.get("code")
             behaviour_alerts += code == BEHAVIOUR_CODE
+            blocked += code == BLOCKED_CODE
     return McpSummary(
         servers=tuple(servers),
         tools=names,
         changes=tuple(changes),
         behaviour_alerts=behaviour_alerts,
         calls=calls,
+        blocked=blocked,
+        waiting=versions.waiting(),
     )
+
+
+class _Versions:
+    """Which held versions were not approved since, worked out from records read once."""
+
+    def __init__(self) -> None:
+        self._approved: dict[tuple[str, str], dict[str, str]] = {}
+        self._held: dict[tuple[str, str], dict[str, str]] = {}
+
+    def add(self, server: str, payload: Mapping[str, Any]) -> None:
+        if payload.get("record") == "pin" and isinstance(payload.get("tools"), list):
+            key = (server, "tools")
+            if key not in self._approved or payload.get("approved") is True:
+                self._approved[key] = {
+                    str(tool.get("name")): entry_digest(tool)
+                    for tool in payload["tools"]
+                    if isinstance(tool, dict)
+                }
+            return
+        entries = payload.get("entries")
+        if payload.get("record") != "offer" or not isinstance(entries, dict):
+            return
+        key = (server, str(payload.get("part")))
+        digests = {name: entry_digest(value) for name, value in entries.items()}
+        if payload.get("status") == "held":
+            kept = self._held.get(key, {}) if key[1] == "prompt_text" else {}
+            self._held[key] = {**kept, **digests}
+        else:
+            # Prompt texts are approved one at a time, every other part as a whole.
+            kept = self._approved.get(key, {}) if key[1] == "prompt_text" else {}
+            self._approved[key] = {**kept, **digests}
+
+    def waiting(self) -> tuple[str, ...]:
+        found: list[str] = []
+        for (server, part), offered in self._held.items():
+            approved = self._approved.get((server, part), {})
+            if part == "prompt_text":
+                done = all(approved.get(name) == digest for name, digest in offered.items())
+            else:
+                done = approved == offered
+            if not done and server not in found:
+                found.append(server)
+        return tuple(found)
 
 
 def event_label(kind: str, payload: Mapping[str, Any]) -> str | None:
@@ -114,6 +167,9 @@ def event_label(kind: str, payload: Mapping[str, Any]) -> str | None:
         record = payload.get("record", "baseline")
         if record == "pin" or payload.get("code") == "mcp_pin":
             return f"{server}: fingerprint pinned"
+        if record == "offer":
+            state = "waiting for approval" if payload.get("status") == "held" else "approved"
+            return f"{server}: {str(payload.get('part')).replace('_', ' ')} {state}"
         if record == "session":
             return f"{server}: session {payload.get('server_name', '')}".rstrip()
         tools = payload.get("tools")

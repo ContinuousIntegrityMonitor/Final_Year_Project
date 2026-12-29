@@ -8,7 +8,8 @@ skills and `cim.mcp.summary` for MCP. This module only adds them up and words th
   is listed with all its changes.
 - **Behaviour alerts** are the T-16 drift codes. **Monitor events** are the watchdog's
   (`collector_restarted`, `collector_failed`). **Capture faults** are records saying that
-  something could not be recorded or scored (`proxy_*`, `skill_score_failed`).
+  something could not be recorded or scored (`proxy_*`, `skill_score_failed`). **Blocked** are
+  MCP messages that blocking mode held back (`mcp_blocked`).
 - **Collectors** come from the runtime files beside the store (`cim.common.runtime`): what
   `cim watch` last wrote about itself and its children, and the wrappers' session files.
 - **Exit status** (decision 6): 0 clean; 1 when the chain is broken or there is any finding,
@@ -100,6 +101,8 @@ class Status:
             or self.monitor_events
             or self.capture_faults
             or self.unsaved
+            or self.mcp.blocked
+            or self.mcp.waiting
         )
 
 
@@ -157,6 +160,12 @@ def render(status: Status) -> list[str]:
         f"{_count(status.monitor_events, 'monitor event')}   "
         f"{_count(status.capture_faults, 'capture fault')}"
     )
+    if mcp.blocked:
+        lines.append(f"blocked    {_count(mcp.blocked, 'MCP message')} held back")
+    if mcp.waiting:
+        lines.append(
+            f"waiting    changed versions of {', '.join(mcp.waiting)}: look with cim mcp-approve"
+        )
     if status.unsaved:
         lines.append(
             f"unsaved    {_count(status.unsaved, 'MCP record')} of a session that was stopped "
@@ -204,6 +213,8 @@ def as_dict(status: Status) -> dict[str, Any]:
         },
         "monitor_events": status.monitor_events,
         "capture_faults": status.capture_faults,
+        "blocked": status.mcp.blocked,
+        "waiting_for_approval": list(status.mcp.waiting),
         "unsaved": status.unsaved,
         "learning": {
             "mcp_tools": status.mcp.learning_tools(),

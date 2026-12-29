@@ -1,6 +1,6 @@
 """MCP side of the `cim` CLI (T-13 decision 5: each side registers its own commands).
 
-- `register(app)` adds MCP-only commands: `proxy`, `http-gateway`, `mcp-attack`
+- `register(app)` adds MCP-only commands: `proxy`, `http-gateway`, `mcp-approve`, `mcp-attack`
 - `inventory_server`, `sweep_server`, `envelope_lines` are the MCP halves of the shared
   `cim inventory` / `sweep` / `envelope`
 
@@ -13,22 +13,26 @@ Hamza territory. Decision 7 (2026-11-25):
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import typer
 
 from cim.common.config import CimConfig, ConfigError, load_config
 from cim.common.store import BaselineStore
+from cim.mcp.approvals import Offer, StoreApprovals
 from cim.mcp.drift import diff_tools, pinned_tools, record_sweep, server_artefact, write_pin
 from cim.mcp.envelope import envelopes
 from cim.mcp.http_gateway import load_gateway_config, run_gateway
 from cim.mcp.inventory import hashable, load_tools_list, write_inventory
-from cim.mcp.proxy import ProxyConfig, run_proxy
+from cim.mcp.proxy import Mode, ProxyConfig, read_mode, run_proxy
 
 # Defaults of the original `cim inventory` (the HexStrike lab server).
 DEFAULT_SERVER_ID = "hexstrike"
@@ -36,6 +40,15 @@ DEFAULT_NAME = "hexstrike"
 DEFAULT_DESCRIPTION = "HexStrike MCP"
 DEFAULT_ROOT = "/opt/mcp/hexstrike"
 DEFAULT_MINIMUM = 150
+
+ModeOption = Annotated[
+    str | None,
+    typer.Option(
+        "--mode",
+        help="watch: record and alert. block: check each message before passing it on "
+        "(default: $CIM_MCP_MODE / \\[mcp].mode / watch)",
+    ),
+]
 
 
 def inventory_server(
@@ -135,6 +148,7 @@ def resolve_proxy_config(
     config_path: Path | None = None,
     server: str | None = None,
     db: Path | None = None,
+    mode: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> ProxyConfig:
     """Build ``ProxyConfig`` with flag > env > cim.toml > default (T-13 §4 / decision 7).
@@ -176,7 +190,153 @@ def resolve_proxy_config(
     if server is not None:
         server_id = server
 
-    return ProxyConfig(db=store_db, server_id=server_id, origin=origin, root=root)
+    chosen: Mode = base.mode if source.get("CIM_MCP_MODE") else cim.mcp.mode
+    if mode is not None:
+        chosen = read_mode(mode)
+    return ProxyConfig(db=store_db, server_id=server_id, origin=origin, root=root, mode=chosen)
+
+
+# --- cim mcp-approve ----------------------------------------------------------------------------
+
+_SHOWN = 2000  # characters of one server text; more is cut, and the cut is announced
+_PART_NAMES = {
+    "tools": "tool list",
+    "prompts": "prompt list",
+    "resources": "resource list",
+    "resource_templates": "resource template list",
+    "startup": "start-up text",
+    "prompt_text": "prompt text",
+}
+
+
+def safe_text(value: Any, limit: int = _SHOWN) -> str:
+    """Server text for a terminal: hidden characters are spelled out, and a cut is announced.
+
+    Without this a server could hide its text, or fake a line of ours, while the user decides.
+    """
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+    shown = "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in text[:limit])
+    cut = len(text) - limit
+    return shown + (f" [CUT: {cut} more characters not shown]" if cut > 0 else "")
+
+
+def approved_entries(db: Path, server_id: str, part: str) -> dict[str, Any]:
+    """What is approved now, by name. Empty when nothing of this part was approved."""
+    with BaselineStore(db) as store:
+        if part == "tools":
+            tools = pinned_tools(store, server_id) or []
+            return {str(tool.get("name")): tool for tool in tools}
+        found: dict[str, Any] = {}
+        for record in store.read_records():
+            if record.kind != "artefact":
+                continue
+            payload = json.loads(record.payload)
+            if (
+                payload.get("record") == "offer"
+                and payload.get("server_id") == server_id
+                and payload.get("part") == part
+                and payload.get("status") == "approved"
+            ):
+                # Prompt texts are approved one at a time, every other part as a whole.
+                kept = found if part == "prompt_text" else {}
+                found = {**kept, **payload["entries"]}
+        return found
+
+
+def describe_offer(offer: Offer, approved: Mapping[str, Any]) -> list[str]:
+    """What would change, in lines that are safe to print."""
+    lines = [f"{_PART_NAMES[offer.part]}:"]
+    for name in sorted(approved.keys() | offer.entries.keys()):
+        old, new = approved.get(name), offer.entries.get(name)
+        label = safe_text(name, 200)
+        if name not in offer.entries:
+            if offer.part != "prompt_text":  # the others are simply not part of this offer
+                lines.append(f"  removed: {label}")
+        elif name not in approved:
+            lines.append(f"  added:   {label}")
+            lines.append(f"    new: {safe_text(new)}")
+        elif old != new:
+            lines.append(f"  changed: {label}")
+            if offer.part == "tools":
+                lines += [
+                    f"    - {safe_text(d.detail, 300)}"
+                    for d in diff_tools([approved[name]], [new or {}])
+                ]
+            if offer.part == "prompt_text":
+                lines.append("    the text differs; CIM keeps only a digest of it")
+            else:
+                lines.append(f"    old: {safe_text(old)}")
+                lines.append(f"    new: {safe_text(new)}")
+    return lines
+
+
+def review_offers(
+    approvals: StoreApprovals,
+    approved: Callable[[str], Mapping[str, Any]],
+    *,
+    say: Callable[[str], None],
+    ask: Callable[[str], bool],
+) -> int:
+    """Show each waiting version and approve the ones the user agrees to. Returns the exit code."""
+    offers = approvals.waiting()
+    if not offers:
+        say("nothing is waiting for approval")
+        return 0
+    left = 0
+    for offer in offers:
+        for line in describe_offer(offer, approved(offer.part)):
+            say(line)
+        if not ask(f"Approve this {_PART_NAMES[offer.part]}?"):
+            say("  not approved; it stays blocked")
+            left += 1
+        elif approvals.approve(offer):
+            say("  approved")
+        else:
+            say("  NOT approved: the server offered another version meanwhile; run this again")
+            left += 1
+    return 1 if left else 0
+
+
+def mcp_approve(
+    server: Annotated[str, typer.Argument(help="Server id, as in \\[mcp.servers.<id>] or a route")],
+    config: Annotated[Path | None, typer.Option("--config", help="cim.toml")] = None,
+    db: Annotated[
+        Path | None, typer.Option("--db", help="Baseline store path (default: \\[store].path)")
+    ] = None,
+) -> None:
+    """Look at what blocking mode holds back for a server, and approve it or not."""
+    if not sys.stdin.isatty():
+        # An agent runs commands without a terminal. This is a hurdle, not a wall: a separate
+        # user for CIM is what really keeps an agent out.
+        typer.echo("cim mcp-approve: run this yourself in a terminal; nothing changed", err=True)
+        raise typer.Exit(code=2)
+    try:
+        settings = resolve_proxy_config(config_path=config, server=server, db=db)
+    except ValueError as exc:
+        typer.echo(f"cim mcp-approve: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    if not settings.db.is_file():
+        typer.echo(f"cim mcp-approve: no store at {settings.db}", err=True)
+        raise typer.Exit(code=2)
+    with BaselineStore(settings.db) as store:
+        origins = [
+            row.origin
+            for row in store.read_artefacts()
+            if row.type == "mcp_server" and row.name == server
+        ]
+    if not origins:
+        typer.echo(f"cim mcp-approve: this store knows no server {server!r}", err=True)
+        raise typer.Exit(code=2)
+    approvals = StoreApprovals(
+        settings.db, server, origins[0], lambda: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    code = review_offers(
+        approvals,
+        lambda part: approved_entries(settings.db, server, part),
+        say=typer.echo,
+        ask=lambda question: typer.confirm(question, default=False),
+    )
+    raise typer.Exit(code=code)
 
 
 def register(app: typer.Typer) -> None:
@@ -186,6 +346,7 @@ def register(app: typer.Typer) -> None:
         context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
     )(proxy)
     app.command("http-gateway")(http_gateway)
+    app.command("mcp-approve")(mcp_approve)
     app.command("mcp-attack")(mcp_attack)
 
 
@@ -212,6 +373,7 @@ def proxy(
             help="Baseline store path (default: \\[store].path / $CIM_PROXY_DB)",
         ),
     ] = None,
+    mode: ModeOption = None,
 ) -> None:
     """Run an MCP server behind the capture proxy: cim proxy [--config] [--server] -- <cmd>.
 
@@ -222,7 +384,7 @@ def proxy(
         typer.echo("proxy: missing server command after --", err=True)
         raise typer.Exit(code=2)
     try:
-        proxy_config = resolve_proxy_config(config_path=config, server=server, db=db)
+        proxy_config = resolve_proxy_config(config_path=config, server=server, db=db, mode=mode)
     except ValueError as exc:
         typer.echo(f"cim proxy: {exc}", err=True)
         raise typer.Exit(code=2) from exc
@@ -246,6 +408,7 @@ def http_gateway(
     ] = None,
     host: Annotated[str | None, typer.Option("--host")] = None,
     port: Annotated[int | None, typer.Option("--port", min=1, max=65535)] = None,
+    mode: ModeOption = None,
 ) -> None:
     """Proxy Cursor URL / Streamable-HTTP MCPs into the baseline store (T-16b).
 
@@ -257,6 +420,8 @@ def http_gateway(
     """
     try:
         loaded = load_gateway_config(config, db=db, host=host, port=port)
+        if mode is not None:
+            loaded = replace(loaded, mode=read_mode(mode))
     except ValueError as exc:
         typer.echo(f"cim http-gateway: {exc}", err=True)
         raise typer.Exit(code=2) from exc
