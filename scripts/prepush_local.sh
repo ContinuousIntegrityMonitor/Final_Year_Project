@@ -6,9 +6,14 @@ set -euo pipefail
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   cat <<'EOF'
-Usage: scripts/prepush_local.sh
+Usage: scripts/prepush_local.sh [--base REF] [--title TITLE] [--merge-only]
 
-Run local pre-push gates (ruff, mypy, unit tests, scripts --help).
+  --base REF     branch the pull request goes into (default: org/main, else origin/main)
+  --title TITLE  check the pull request title as well
+  --merge-only   run only the quick merge checks, then stop
+
+First the merge checks: base merges cleanly, title, no AI author, DIRECTORY.md fresh.
+Then run local pre-push gates (ruff, mypy, unit tests, scripts --help).
 On Windows: common+MCP(+dashboard) tests only; skip check-env --ci.
 Ubuntu CI still runs the full suite.
 EOF
@@ -16,6 +21,20 @@ EOF
 fi
 
 cd "$(dirname "$0")/.."
+
+_base="" _title="" _merge_only=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --base) _base="${2:?--base needs a branch}"; shift 2 ;;
+    --title) _title="${2:?--title needs a title}"; shift 2 ;;
+    --merge-only) _merge_only=1; shift ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+if [[ -z "$_base" ]]; then
+  _base=origin/main
+  if git rev-parse -q --verify org/main >/dev/null; then _base=org/main; fi
+fi
 
 _windows=0
 case "$(uname -s 2>/dev/null || echo unknown)" in
@@ -27,6 +46,38 @@ fi
 
 echo "== uv sync (locked dev tools) =="
 uv sync --all-extras -q
+echo "== merges cleanly with $_base =="
+if ! git rev-parse -q --verify "$_base^{commit}" >/dev/null; then
+  echo "FAIL: no branch called $_base here (git fetch --all?)" >&2
+  exit 1
+fi
+_rc=0
+_out=$(git merge-tree --write-tree --name-only "$_base" HEAD 2>&1) || _rc=$?
+if [[ "$_rc" -ne 0 ]]; then
+  echo "$_out"
+  if [[ "$_rc" -eq 1 ]]; then
+    echo "FAIL: conflicts with $_base (git fetch, then merge it into this branch)" >&2
+  else
+    echo "FAIL: could not compare with $_base (git older than 2.38?)" >&2
+  fi
+  exit 1
+fi
+if [[ -n "$_title" ]]; then
+  echo "== pull request title =="
+  if [[ ! "$_title" =~ ^T-[0-9]{2}:\ .+ ]]; then
+    echo "FAIL: the title must look like 'T-29: description', got: $_title" >&2
+    exit 1
+  fi
+fi
+echo "== no AI authors =="
+uv run python scripts/check_ai_coauthor.py --rev HEAD
+echo "== DIRECTORY.md is fresh =="
+uv run python scripts/gen_directory.py >/dev/null
+git diff --exit-code -- DIRECTORY.md || { echo "FAIL: commit the new DIRECTORY.md" >&2; exit 1; }
+if [[ "$_merge_only" -eq 1 ]]; then
+  echo "MERGE CHECKS PASSED (tests not run)"
+  exit 0
+fi
 echo "== ruff format =="
 uv run ruff format --check .
 echo "== ruff check =="
