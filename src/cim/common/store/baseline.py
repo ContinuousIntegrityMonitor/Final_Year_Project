@@ -271,9 +271,16 @@ class BaselineStore:
 
     def verify_chain(self) -> ChainStatus:
         """Recompute every record hash. An edited or deleted historical row fails."""
-        if self._hash_version == HASH_V1:
-            return self._verify_v1()
-        return self._verify_v2()
+        verify = self._verify_v1 if self._hash_version == HASH_V1 else self._verify_v2
+        if self._conn.in_transaction:
+            return verify()
+        # One read transaction: the rows and their count come from the same moment, even
+        # while another process is appending.
+        self._conn.execute("BEGIN")
+        try:
+            return verify()
+        finally:
+            self._conn.rollback()
 
     def read_artefacts(self) -> list[StoredArtefact]:
         """Return every artefact row by id. Does not modify the store."""

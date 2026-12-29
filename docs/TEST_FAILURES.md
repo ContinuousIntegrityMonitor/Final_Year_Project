@@ -4,6 +4,18 @@ One entry for each test that really failed: why it failed, what we did, what fix
 
 AI-drafted by Hamza's assistant; not yet verified by H or F.
 
+## 6. The chain check could call a healthy store broken (29 December 2026)
+
+| | |
+|---|---|
+| **Found by** | A stress check on stage 1 code (`3e01cac`), not by a failing test of the suite |
+| **What it said** | `record references a missing artefact row`, in 638 of 6,624 checks made while another program was adding records |
+| **Cause** | **Proven:** `verify_chain` read the records and then counted them in a second step. A record added in between made the two numbers differ. The store itself was fine |
+
+**What we did next.** Both steps now happen in one read transaction, so they see the same moment. `cim verify-chain`, `cim status` and the dashboard all use this check.
+
+**Proof that it works.** With the fix, 0 of 3,917 checks in the same stress check were wrong. A new test adds a record at exactly that moment, so it fails every time without the fix: `test_the_chain_check_is_not_confused_by_a_record_added_meanwhile`.
+
 ## 5. One of four programs could not write to the store (29 December 2026)
 
 | | |
@@ -23,6 +35,16 @@ AI-drafted by Hamza's assistant; not yet verified by H or F.
 | Before | 1 | 24.7 s | 97, 282 and **0** |
 | After, first run | 11 | 5.0 s | 120, 119, 67 |
 | After, second run | 18 | 4.3 s | 91, 95, 116 |
+
+The failed test alone on this PC, three times per version, one at a time:
+
+| Version | Result | Time per run |
+|---|---|---|
+| Stage 1 (`3e01cac`) | **1 of 3 failed**, "database is locked" | 37.7, 18.7, 33.0 s |
+| Stage 2 as it was (`33bc7d4`), same store code | 3 of 3 passed | 20.8, 19.5, 37.3 s |
+| With the fix (`c628429`) | 3 of 3 passed | 4.5, 29.5, 22.2 s |
+
+Three runs are too few to prove the fix; the table above does that. They do show that stage 2 is not the cause. A separate check on another Linux machine, on stage 1 code, failed only when each save was made slow: 0 of its runs at 20 and 50 ms, 1 of 4 at 80 ms and 3 of 4 at 100 ms.
 
 **What we did next.** We did not raise the time limit or change the test. A waiting program now looks for the lock every 0.5 to 2 milliseconds, at irregular moments (`BaselineStore._begin`). Looking every 1 to 5 milliseconds was tried first; the longest wait was then 8.9 seconds. A new test, `test_a_writer_gets_its_turn_between_writers_that_never_pause`, covers this.
 

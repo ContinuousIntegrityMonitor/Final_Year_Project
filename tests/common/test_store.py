@@ -198,6 +198,24 @@ def test_a_writer_gets_its_turn_between_writers_that_never_pause(tmp_path: Path)
     assert turns >= 3
 
 
+def test_the_chain_check_is_not_confused_by_a_record_added_meanwhile(tmp_path: Path) -> None:
+    """The rows and their count must come from the same moment."""
+    path = tmp_path / "baseline.db"
+    with BaselineStore(path) as checker, BaselineStore(path) as writer:
+        artefact_id = writer.append_artefact("skill", "pdf-tools", "lab")
+        writer.append_record(artefact_id, "integrity", {"n": 1}, TS)
+
+        def add_before_the_count(statement: str) -> None:
+            if "COUNT(*)" in statement:
+                writer.append_record(artefact_id, "integrity", {"n": 2}, TS)
+
+        checker._conn.set_trace_callback(add_before_the_count)
+        status = checker.verify_chain()
+        checker._conn.set_trace_callback(None)
+        assert (status.ok, status.count) == (True, 1), status
+        assert checker.verify_chain().count == 2  # the next check sees the new record
+
+
 def test_failed_transaction_leaves_nothing_behind(tmp_path: Path) -> None:
     with _store(tmp_path) as store:
         artefact_id = store.append_artefact("skill", "pdf-tools", "lab")
