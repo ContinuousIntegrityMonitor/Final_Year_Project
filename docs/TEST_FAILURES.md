@@ -1,8 +1,22 @@
 # Test failure log
 
-One entry for each test that really failed: why it failed, what we did, what fixed it, and how we know it works again. Newest first. A cause is called **proven** only when we could switch the failure on and off. Otherwise it says **suspected** or **unknown**.
+One entry for each test that really failed: why it failed, what we did, what fixed it, and how we know it works again. Newest first; the numbers never change. A cause is called **proven** only when we could switch the failure on and off. Otherwise it says **suspected** or **unknown**.
 
 AI-drafted by Hamza's assistant; not yet verified by H or F.
+
+## 4. GitHub's check failed on the import order (29 December 2026)
+
+| | |
+|---|---|
+| **Check** | `push-gate`, step "Ruff lint", on branch `t09-no-lost-records` |
+| **Failed on** | GitHub, commit `896d1b9`: one error, `I001` in `scripts/live_t16_stdio.py`. The tests did not get to run |
+| **Cause** | **Proven:** the commit hook used ruff 0.9.10, the project and GitHub use 0.16.10, and the two sort these imports differently. The hook "fixed" a correct file when it was committed |
+
+**What we did next.** The hook in `.pre-commit-config.yaml` now uses 0.16.10 as well, and the imports are back in the order that version wants. CIM's behaviour was never affected.
+
+**Proof that it works again.** `ruff check .` reports the error with the old order and passes with the new one, and the hook now agrees with it.
+
+**What remains.** When ruff is updated in `uv.lock`, the version in the hook must be changed too.
 
 ## 1. The live demo test did not find its alert (29 December 2026)
 

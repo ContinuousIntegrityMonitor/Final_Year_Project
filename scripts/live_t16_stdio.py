@@ -22,9 +22,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+from mcp.client.stdio import stdio_client
+
 from cim.mcp.journal import waiting
 from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
 
 CALLS = 37  # 35 to warm up, one `add`, one unusual `shout`
 
