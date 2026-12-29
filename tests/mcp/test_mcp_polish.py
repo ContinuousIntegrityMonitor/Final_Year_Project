@@ -172,6 +172,40 @@ def test_demo_mcp_beat_live_stdio(tmp_path: Path) -> None:
     assert "PASS:" in done.stdout
 
 
+def test_live_stdio_finds_every_call_when_the_client_stops_the_proxy_early(tmp_path: Path) -> None:
+    """Saving is made too slow for the 2 s the SDK client gives, so the proxy is always stopped."""
+    (tmp_path / "sitecustomize.py").write_text(
+        "import sys, time\n"
+        "if 'proxy' in sys.orig_argv:\n"
+        "    from cim.mcp import proxy\n"
+        "    real = proxy.StoreSink.apply\n"
+        "    def slow(self, *a, **k):\n"
+        "        time.sleep(0.15)\n"
+        "        return real(self, *a, **k)\n"
+        "    proxy.StoreSink.apply = slow\n",
+        encoding="utf-8",
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COV_", "COVERAGE_"))}
+    env["PYTHONPATH"] = str(tmp_path)
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(REPO / "scripts" / "live_t16_stdio.py"),
+            str(REPO),
+            str(tmp_path / "store.sqlite"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+        timeout=120,
+    )
+    out = done.stdout + done.stderr
+    assert "records unsaved" in out, out  # it really was stopped early
+    assert "calls saved: 37 of 37" in out, out
+    assert done.returncode == 0, out
+
+
 def test_sigterm_handler_registered_on_run_gateway() -> None:
     """Source-level: run_gateway installs SIGTERM → KeyboardInterrupt (clears heartbeat)."""
     from cim.mcp import http_gateway

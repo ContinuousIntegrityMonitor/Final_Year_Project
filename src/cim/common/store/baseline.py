@@ -8,12 +8,16 @@ chaining from a tip that is no longer the last record.
 Hash version (ADR-006): new stores write ``store_meta.hash_version = 2``. Stores without
 that key are version 1 — ``verify_chain`` still works; ``append_record`` refuses so one
 chain never mixes formulas. No migration.
+
+A store that has some of its tables but not all has been damaged. Opening it raises
+``sqlite3.DatabaseError`` instead of quietly making a new, empty table (ADR-011).
 """
 
 from __future__ import annotations
 
 import re
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -33,6 +37,8 @@ from cim.common.schema.canonical import canonical_json
 _TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 BUSY_TIMEOUT_S = 30.0  # how long one writer waits for another before giving up
+_TABLES = frozenset({"artefact", "record", "store_meta"})
+_ALWAYS = ("artefact", "record")  # store_meta came with hash v2, so an old store may lack it
 _KINDS = frozenset({"artefact", "integrity", "behaviour", "alert"})
 
 _DDL = (
@@ -107,13 +113,13 @@ class BaselineStore:
         self._conn = sqlite3.connect(self.path, timeout=BUSY_TIMEOUT_S, isolation_level=None)
         self._conn.row_factory = sqlite3.Row
         self._tip: str | None = None  # only trusted while this handle holds the write lock
-        mode = self._conn.execute("PRAGMA journal_mode=WAL").fetchone()
-        if mode is None or str(mode[0]).lower() != "wal":
-            raise RuntimeError("SQLite refused WAL mode")
-        for statement in _DDL:
-            self._conn.execute(statement)
-        self._conn.commit()
-        self._hash_version = self._bootstrap_hash_version()
+        try:
+            self._use_wal()
+            self._open_tables()
+            self._hash_version = self._bootstrap_hash_version()
+        except BaseException:
+            self._conn.close()  # nobody else has this handle, so nobody else could close it
+            raise
 
     @property
     def hash_version(self) -> int:
@@ -274,6 +280,38 @@ class BaselineStore:
             for row in rows
         ]
 
+    def _use_wal(self) -> None:
+        """Switch to WAL. SQLite does not wait its turn for this one, so we do."""
+        deadline = time.monotonic() + BUSY_TIMEOUT_S
+        while True:
+            try:
+                mode = self._conn.execute("PRAGMA journal_mode=WAL").fetchone()
+                break
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc) or time.monotonic() > deadline:
+                    raise
+                time.sleep(0.01)
+        if mode is None or str(mode[0]).lower() != "wal":
+            raise RuntimeError("SQLite refused WAL mode")
+
+    def _tables(self) -> frozenset[str]:
+        rows = self._conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        return _TABLES & {str(row["name"]) for row in rows}
+
+    def _open_tables(self) -> None:
+        """Make the tables of a new store. Refuse a store that has lost one of them."""
+        if self._tables() == _TABLES:
+            return
+        # One locked step: whoever comes second finds a whole store, never a half-made one.
+        with self.transaction():
+            have = self._tables()
+            missing = [name for name in _ALWAYS if name not in have]
+            if have and missing:
+                raise sqlite3.DatabaseError(f"table is missing: {', '.join(missing)}")
+            for statement in _DDL:
+                self._conn.execute(statement)
+            self._bootstrap_hash_version()
+
     def _bootstrap_hash_version(self) -> int:
         """New empty stores become v2; stores with records and no meta stay v1."""
         row = self._conn.execute(
@@ -284,11 +322,11 @@ class BaselineStore:
         count_row = self._conn.execute("SELECT COUNT(*) AS n FROM record").fetchone()
         count = 0 if count_row is None else int(count_row["n"])
         if count == 0:
-            self._conn.execute(
-                "INSERT INTO store_meta (key, value) VALUES ('hash_version', ?)",
-                (str(HASH_V2),),
-            )
-            self._conn.commit()
+            with self.transaction():
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO store_meta (key, value) VALUES ('hash_version', ?)",
+                    (str(HASH_V2),),
+                )
             return HASH_V2
         return HASH_V1
 

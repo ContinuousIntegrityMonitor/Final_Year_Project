@@ -97,8 +97,7 @@ Rules:
 - First rival test on five split attacks: neither agent-firewall nor Pipelock stopped all five while honest work finished. Pipelock had one try only and the raw files are lost, so do not quote it.
 - **The MCP half alone is not new:** mcpsum already does much of it. The difference is your view of what skill scripts really do.
 - The attack lab was repeated: still 0 of 44 blocked, 22 always flagged.
-- **Open:** in one run of the suite on an overloaded PC, three tests failed (named in the build plan, section 5). A clean rerun was stopped twice, so the cause is not known.
-- Stage 1 started: [ADR-011](docs/decisions/ADR-011-journal-before-forward.md), no lost records.
+- **Stage 1 passes the full Linux suite** (565 passed, 1 skipped; failure log: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md); branch `t09-no-lost-records`, [ADR-011](docs/decisions/ADR-011-journal-before-forward.md)): 37 of 37 calls kept, 6 to 10 before. The first full Linux run had one failure: `scripts/live_t16_stdio.py` read the store before the next session had saved what a stopped proxy left behind; now fixed. Your `live-hexstrike.sh` reads just as early, so on a slow machine it can report a missing alert. Shared files changed, for your review: `common/store/baseline.py`, `common/status.py`.
 
 **What I want from Fasih**
 1. **Review PR #90** and say whether you agree, above all with ADR-010.

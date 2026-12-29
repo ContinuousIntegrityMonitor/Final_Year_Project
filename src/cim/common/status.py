@@ -27,6 +27,7 @@ from typing import Any, Literal
 
 from cim.common.runtime import Session, WatchState, read_sessions, read_watch_state
 from cim.common.store import BaselineStore, StoredArtefact, StoredRecord
+from cim.mcp.journal import waiting
 from cim.mcp.summary import McpSummary, summarise
 from cim.mcp.summary import event_label as mcp_label
 from cim.skills.board import SkillsBoard, rail_label, skills_board
@@ -69,6 +70,7 @@ class Status:
     skill_alerts: int
     monitor_events: int
     capture_faults: int
+    unsaved: int = 0  # MCP records a stopped session left in its journal (ADR-011)
     watch: WatchState | None = None  # None: `cim watch` never ran for this store
     sessions: tuple[Session, ...] = ()
 
@@ -93,7 +95,11 @@ class Status:
     @property
     def clean(self) -> bool:
         return self.chain_ok and not (
-            self.findings or self.behaviour_alerts or self.monitor_events or self.capture_faults
+            self.findings
+            or self.behaviour_alerts
+            or self.monitor_events
+            or self.capture_faults
+            or self.unsaved
         )
 
 
@@ -120,6 +126,7 @@ def load_status(db: Path) -> Status:
         skill_alerts=sum(code == SKILL_BEHAVIOUR_CODE for code in codes),
         monitor_events=sum(code in MONITOR_CODES for code in codes),
         capture_faults=sum(code in CAPTURE_CODES for code in codes),
+        unsaved=waiting(db),
         watch=read_watch_state(db),
         sessions=tuple(read_sessions(db)),
     )
@@ -150,6 +157,11 @@ def render(status: Status) -> list[str]:
         f"{_count(status.monitor_events, 'monitor event')}   "
         f"{_count(status.capture_faults, 'capture fault')}"
     )
+    if status.unsaved:
+        lines.append(
+            f"unsaved    {_count(status.unsaved, 'MCP record')} of a session that was stopped "
+            "early; saved when the next MCP session starts"
+        )
     lines.append(
         f"learning   mcp: {mcp.learning_tools()} tool{'s' * (mcp.learning_tools() != 1)} "
         f"under {WARMUP} calls   "
@@ -192,6 +204,7 @@ def as_dict(status: Status) -> dict[str, Any]:
         },
         "monitor_events": status.monitor_events,
         "capture_faults": status.capture_faults,
+        "unsaved": status.unsaved,
         "learning": {
             "mcp_tools": status.mcp.learning_tools(),
             "skills": status.skills_learning,

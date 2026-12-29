@@ -1,7 +1,11 @@
 """Real MCP SDK client -> `cim proxy` -> real MCP SDK server (tests/mcp/sdk_server.py).
 
 Warm up one tool past 30 calls, then send one input holding a private IP.
-Expect a `mcp_behaviour_drift` alert naming `private_ip`, and a clean chain.
+Expect every call in the store and a `mcp_behaviour_drift` alert naming `private_ip`.
+
+The SDK client stops the proxy about 2 s after closing it, which on a slow machine is before
+everything is saved. Those records wait in the journal until the next session (ADR-011), so
+when some are waiting this script starts one, as a user's next session would.
 
 usage: uv run python scripts/live_t16_stdio.py . <db-path>
   db-path may already exist (shared demo store); new records are appended.
@@ -14,12 +18,16 @@ import asyncio
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path
 
 from mcp.client.stdio import stdio_client
 
+from cim.mcp.journal import waiting
 from mcp import ClientSession, StdioServerParameters
+
+CALLS = 37  # 35 to warm up, one `add`, one unusual `shout`
 
 
 def _venv_python(repo: Path) -> Path:
@@ -32,7 +40,21 @@ def _venv_python(repo: Path) -> Path:
     return Path(sys.executable)
 
 
+def _calls(db: Path) -> int:
+    if not db.exists():
+        return 0
+    con = sqlite3.connect(db)
+    try:
+        query = "SELECT COUNT(*) FROM record WHERE kind = 'behaviour'"
+        return int(con.execute(query).fetchone()[0])
+    except sqlite3.OperationalError:  # no table yet
+        return 0
+    finally:
+        con.close()
+
+
 async def main(repo: Path, db: Path) -> int:
+    before = _calls(db)
     py = _venv_python(repo)
     env = {
         **os.environ,
@@ -71,6 +93,13 @@ async def main(repo: Path, db: Path) -> int:
         print("unusual shout ->", out.content[0].text)
     await asyncio.sleep(1.5)  # proxy writer + session cleanup after the child exits
 
+    if left := waiting(db):
+        print(f"stopped with {left} records unsaved; the next session saves them")
+        proxy = [str(py), "-m", "cim", "proxy", "--db", str(db), "--", str(py), "-c", ""]
+        subprocess.run(proxy, env=env, cwd=repo, stdin=subprocess.DEVNULL, check=True)
+    calls = _calls(db) - before
+    print(f"calls saved: {calls} of {CALLS}")
+
     con = sqlite3.connect(db)
     rows = con.execute("SELECT kind, payload FROM record ORDER BY id").fetchall()
     try:
@@ -89,7 +118,7 @@ async def main(repo: Path, db: Path) -> int:
         print("alert:", json.dumps(a))
     drift = [a for a in alerts if a.get("code") == "mcp_behaviour_drift"]
     # Shared stores may already hold other behaviour rows; require at least one private_ip drift.
-    ok = len(drift) >= 1 and any("private_ip" in str(a.get("detail", "")) for a in drift)
+    ok = calls == CALLS and any("private_ip" in str(a.get("detail", "")) for a in drift)
     print("RESULT:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
