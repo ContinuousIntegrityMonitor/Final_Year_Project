@@ -35,7 +35,7 @@
 | A joint rehearsal of both halves with both presenters | Both | Open |
 | Open House poster | Both | Open (no file in the repo yet) |
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
-| PR #77 (evaluation auto-disconnect + facade) | Fasih decides; ADR-008 says FYP II | Open |
+| Auto-disconnect + facade request (#77, [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md)) | FYP II (ADR-008); scope and timing not yet agreed | Not started |
 | ADR-009 repository layout | Hamza agrees or amends, after the presentation | Proposed |
 | FYP II (advisor 2026-12-02): desktop app, agent bridge with no bypass, auto-disconnect, monitor as own user, cloud, full adversarial evaluation | — | Deferred |
 | FYP II learned runtime IDS / fine-tune direction (advisor novelty feedback) | Fasih chooses package; Hamza MCP help after | Ask open: `docs/FYP2_LEARNED_RUNTIME_IDS.md`, `docs/FASIH_ASK_2026-12-04_fyp2_direction.md` |
