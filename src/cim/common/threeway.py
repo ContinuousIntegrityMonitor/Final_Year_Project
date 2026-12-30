@@ -237,7 +237,7 @@ def explain(finding: Finding) -> str:
         case "note":
             return f"Allowed: it can {what}, as you approved. Its maker does not mention this."
         case "offer_removal":
-            return f"You allowed it to {what}, but it has never done so. You can remove this."
+            return f"You allowed it to {what}, but CIM has not seen it do so. You can remove this."
         case "allow":
             return f"Allowed: it can {what}."
         case _:

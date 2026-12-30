@@ -58,6 +58,25 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 48 | F7 showed that CIM stops every disguise after a hidden read | Proven: the test named an unapproved place, and that was the reason | The test's call no longer names the place | Fixed, stage 9 |
 | 49 | Two of the ten popular servers did not work in the lab | Proven: one needs an older library, one loads a part at first use | Both are prepared when they are installed | Fixed, stage 9 |
 | 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | None yet | **Open** |
+| 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is saved with the next use | Fixed, stage 7; one limit stays |
+
+## 51. A use of a permission was not counted (30 December 2026)
+
+Numbers 44 to 50 are left for the later branches.
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_usage.py::test_no_use_is_lost_when_several_processes_write` |
+| **Failed on** | Windows, Hamza's laptop, commit `15f13f2`, while the disk was busy. Alone it passed 3 of 3 times |
+| **Cause** | **Proven:** CIM waited one second for the lock and then dropped the count. With the lock held for 1.5 seconds, 8 of 80 uses were lost; with 0.5 seconds, none |
+
+**Why it matters.** CIM offers to remove a permission it has not seen in 30 uses. A lost count could make it offer one that is in use. It never let anything through.
+
+**Fix.** A use that cannot be saved is kept in memory and saved with the next one. A tool call now waits at most about 0.25 seconds for this, not 1.
+
+**Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_with_the_next_one` holds the lock on purpose, so it does not depend on speed. It fails with the old code. The test that failed now also counts the uses that were saved late.
+
+**What remains.** If the program ends before the next use, that count is lost. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
 
 ## 50. CIM misses the target of test F2 (30 December 2026)
 
