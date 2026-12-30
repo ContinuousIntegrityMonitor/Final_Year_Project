@@ -2,7 +2,7 @@
 
 One entry for each real failure: why it happened, what we did, what fixed it, and how we know it works again. Newest first; the numbers never change. A cause is called **proven** only when we could switch the failure on and off. Otherwise it says **suspected** or **unknown**.
 
-AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
+AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet verified by H or F.
 
 | No. | What failed | Cause | Fix | Status |
 |---|---|---|---|---|
@@ -19,6 +19,90 @@ AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
 | 9 | Honest list in pages lost its first page | Proven: pages were kept per session | Pages kept by the server's page marker | Fixed, `33bc7d4` |
 | 10 | Skills corpus test, now and then | Proven: a program was named while it was still starting | Suggested: wait for its real name | **Open, waiting for Fasih**; suggested patch in the stage 2 pull request |
 | 11 | A skills test after the dashboard redesign | Proven: it looked for the old wording | Test checks the same rule in the new wording | Fixed, on the dashboard branch |
+| 12 | A key's path split over two lines was missed | Proven: the line break was read as a space | Line break removed first | Fixed, in stage 4 |
+| 13 | A file that was only read was listed as written | Proven: the file after `<` was taken for an argument | The two are kept apart | Fixed, in stage 4 |
+| 14 | The agent could delete the folder that holds the store | Proven: only CIM's own files were checked by name | Folders above them are checked too | Fixed, in stage 4 |
+| 15 | Two hook tests expected the wrong thing | Proven: wrong tests | Tests corrected | Fixed, in stage 4 |
+| 16 | An approved website was refused after a private read | Proven: stages 3 and 4 did not match | A fully understood `curl` counts as sending | Fixed, in stage 4 |
+| 17 | No skill could be loaded after a private read | Proven: the hook did not know the `Skill` tool | Loading is allowed, its commands are checked | Fixed, in stage 4 |
+| 18 | A key read with `Monitor` did not mark the session | Proven: it was not treated as a command | It is now read like any command | Fixed, in stage 4 |
+
+## 18. A key read with `Monitor` did not mark the session (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_hook.py::test_a_key_read_outside_the_bash_tool_marks_the_session` |
+| **Found** | By checking the hook against Claude Code's current list of tools; the test was written then |
+| **Cause** | **Proven:** `Monitor` runs a command in the background. The hook did not know the name, so it never read the command. A key could be read that way, and the next send was not held |
+| **Fix** | The hook reads that command like any other. A `Monitor` that opens a connection instead still counts as an unknown tool |
+
+**Proof that it works again.** The test failed before the fix and passes after it. In a run with the real Claude Code 2.1.358 the session was marked and the next web fetch was held.
+
+## 17. No skill could be loaded after a private read (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_hook.py::test_a_skill_loads_after_a_private_read_but_its_commands_are_checked` |
+| **Found** | By the stage 9 test kit: honest tasks that use a skill after reading a private file did not finish |
+| **Cause** | **Proven:** the hook did not know the `Skill` tool, so it counted as running code |
+| **Fix** | Loading a skill is allowed. The scripts it starts are checked as before, and so are the commands inside its text, which Claude Code reports with an event the hook did not listen to (`PreSkillShellCommand`) |
+
+**Proof that it works again.** The test failed before the fix and passes after it. In a run with the real Claude Code 2.1.358 the skill loaded, and the sending command inside it did not run.
+
+## 16. An approved website was refused after a private read (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_hook.py::test_an_approved_website_still_works_after_a_private_read` |
+| **Found** | Linux (cloud), while stage 4 was being written |
+| **Cause** | **Proven:** stage 3 had changed its rule: naming a website no longer covers a program that runs code. The hook still called `curl` such a program |
+| **Fix** | When every `curl` option is understood, `curl` counts as sending, not as running hidden code. Scripts are still held |
+
+**Proof that it works again.** The test failed before the fix and passes after it.
+
+## 15. Two hook tests expected the wrong thing (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `test_the_record_holds_no_command_and_no_key` and `test_settings_refuse_when_the_hook_itself_fails` in `tests/hook/test_hook.py` |
+| **Found** | Linux (cloud), while stage 4 was being written |
+| **Cause** | **Proven:** the first expected one private pattern where two match. The second expected `rm -r .` to be allowed in the folder that holds the store |
+| **Fix** | The tests were corrected, not the code. The hook's answers were right |
+
+**Proof that it works again.** Both pass. The second still checks that a harmless command (`ls`) goes through.
+
+## 14. The agent could delete the folder that holds the store (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_hook.py::test_the_agent_cannot_change_cim`, with `rm -r ../cim` |
+| **Found** | Linux (cloud), while stage 4 was being written |
+| **Cause** | **Proven:** CIM looked for its own files by name, not for a folder that holds them |
+| **Fix** | Commands that remove or move things are also checked for the folders above CIM's files |
+
+**Proof that it works again.** The test failed before the fix and passes after it. The first version of the fix also refused `rm notes.txt` beside the store. That was found by reading, and `test_removing_an_ordinary_file_beside_the_store` now checks it.
+
+## 13. A file that was only read was listed as written (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_command.py::test_written_files` |
+| **Found** | Linux (cloud), while stage 4 was being written |
+| **Cause** | **Proven:** in `tee c d < a`, the file after `<` was taken for an argument, so `a` seemed to be written |
+| **Fix** | Files after `<` are kept apart from arguments |
+
+**Proof that it works again.** The test failed before the fix and passes after it.
+
+## 12. A key's path split over two lines was missed (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_command.py::test_the_key_is_found`, the command split over two lines |
+| **Found** | Linux (cloud), while stage 4 was being written |
+| **Cause** | **Proven:** the escaped line break was replaced by a space. The shell joins the two lines without one, so the path of the key was seen as two names |
+| **Fix** | The line break is removed before anything else is read |
+
+**Proof that it works again.** The test failed before the fix and passes after it.
 
 ## 11. A skills test looked for the old dashboard (29 December 2026)
 

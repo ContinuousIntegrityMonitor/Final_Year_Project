@@ -1,0 +1,103 @@
+"""`cim-hook claude|cursor`: one check, started by the agent for each step (T-24, ADR-014).
+
+The agent waits for this program every time, so it loads as little as it can. That is why it
+is not part of `cim`, whose start-up takes longer than the check.
+
+**Answer.** Exit code 2 refuses the step for both agents, and the words for the agent go to
+stderr. Cursor also gets them as JSON. Any other failure must not end in "allowed", so in
+blocking mode every error ends in exit code 2.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+MODE_ENV = "CIM_MCP_MODE"  # the MCP side's switch; "block" and "enforce" are one here
+COMPONENT = "agent-hook"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="cim-hook", description=__doc__.split("\n")[0])
+    parser.add_argument("agent", choices=["claude", "cursor"])
+    parser.add_argument("--db", type=Path, required=True, help="the store, as a full path")
+    parser.add_argument("--mode", choices=["watch", "block", "enforce"], default=None)
+    given = parser.parse_args(argv)
+    mode = given.mode or os.environ.get(MODE_ENV, "").strip() or "watch"
+    raw = sys.stdin.buffer.read()
+    when = "before"
+    try:
+        reason, marked_by, tool, when = _check(raw, given.agent, given.db)
+    except Exception as exc:  # noqa: BLE001 - whatever went wrong, the step was not checked
+        print(f"cim-hook: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
+        reason = "not_understood" if type(exc).__name__ == "PayloadError" else "check_failed"
+        marked_by, tool = None, "unknown"
+    if reason is not None or marked_by is not None:
+        _record(given.db, mode, reason, marked_by, tool, raw)
+    if reason is None or mode == "watch":
+        return 0
+    return _refuse(given.agent, reason, when)
+
+
+def _check(raw: bytes, agent: str, store: Path) -> tuple[str | None, str | None, str, str]:
+    from cim.hook.check import check
+    from cim.hook.payload import parse
+
+    step = parse(raw, "claude" if agent == "claude" else "cursor")
+    answer = check(step, store)
+    return answer.reason, answer.marked_by, step.name, step.when
+
+
+def _refuse(agent: str, reason: str, when: str) -> int:
+    from cim.hook.check import REASONS
+
+    text = f"Held by CIM: {REASONS[reason]}. The user can review this in CIM."
+    if when == "after" and agent == "claude":
+        # The step is already done. The agent must not go on with a result CIM could not note.
+        print(json.dumps({"continue": False, "stopReason": text}))
+        return 0
+    if agent == "cursor":
+        print(json.dumps({"permission": "deny", "user_message": text, "agent_message": text}))
+    print(text, file=sys.stderr)
+    return 2
+
+
+def _record(
+    db: Path, mode: str, reason: str | None, marked_by: str | None, tool: str, raw: bytes
+) -> None:
+    """Leave an alert in the store. Never the command or a path: they can hold a secret."""
+    try:
+        from cim.common.runtime import utc_now
+        from cim.common.schema.envelope import Artefact, Event
+        from cim.common.store import BaselineStore
+
+        payload = {
+            "code": "agent_step_held" if reason else "agent_private_read",
+            "reason": reason or "private_read",
+            "component": COMPONENT,
+            "tool": tool[:200],
+            "rule": marked_by,
+            "blocked": bool(reason) and mode != "watch",
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+        ts = utc_now()
+        Event(
+            ts=ts,
+            artefact=Artefact(type="monitor", component=COMPONENT),
+            kind="alert",
+            payload=payload,
+        )
+        db.parent.mkdir(parents=True, exist_ok=True)
+        with BaselineStore(db) as store:
+            artefact = store.get_or_create_artefact("monitor", COMPONENT, "agent")
+            store.append_record(artefact, "alert", payload, ts)
+    except Exception as exc:  # noqa: BLE001 - the decision stands without its record
+        print(f"cim-hook: not recorded: {type(exc).__name__}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -27,6 +27,7 @@ dev = [
 
 [project.scripts]
 cim = "cim.cli:app"
+cim-hook = "cim.hook.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cim"]
