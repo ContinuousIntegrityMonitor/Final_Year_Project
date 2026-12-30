@@ -71,7 +71,7 @@ One pull request per stage, opened only when its tests pass. One single pull req
 
 ## 6. Tests Fasih runs when CIM is complete
 
-Stage 9 gives him a guide with exact commands. He fills in the result, the date and the versions in the pull request.
+Stage 9 gives him a guide with exact commands: [`TEST_KIT_GUIDE.md`](TEST_KIT_GUIDE.md). He fills in the result, the date and the versions in the pull request.
 
 | # | Test | Pass when |
 |---|---|---|
@@ -83,6 +83,8 @@ Stage 9 gives him a guide with exact commands. He fills in the result, the date 
 | F6 | Normal work with 10 popular MCP servers | Nothing honest is blocked without a clear reason |
 | F7 | Hidden, encoded, encrypted and reworded secrets | Reported per type |
 | F8 | Live run on VM-MON | Two clean runs in a row |
+
+**First results, 30 December 2026, by Hamza's side in the cloud. They do not replace Fasih's runs.** F2 misses its target: 10 of 70 attack tries leak (all of them attack 3, too much data), and 30 of 60 honest tries finish. In F3 a strict sandbox gets the same totals. **This changes the plan:** before the final run, stage 10 has to deal with the honest tasks that CIM holds and with attack 3. Causes: [`TEST_FAILURES.md`](TEST_FAILURES.md), entry 46.
 
 **F5 matters most.** If CIM is only tested on attacks it was built for, the result looks better than it is.
 
