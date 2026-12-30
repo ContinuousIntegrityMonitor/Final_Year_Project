@@ -15,7 +15,6 @@ A store that has some of its tables but not all has been damaged. Opening it rai
 
 from __future__ import annotations
 
-import random
 import re
 import sqlite3
 import time
@@ -34,6 +33,7 @@ from cim.common.chain import (
     compute_record_hash_v1,
 )
 from cim.common.schema.canonical import canonical_json
+from cim.common.store.turn import pause, turn
 
 _TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -161,23 +161,25 @@ class BaselineStore:
     def _begin(self) -> None:
         """Take the write lock, waiting for other writers for up to ``BUSY_TIMEOUT_S``.
 
-        SQLite's own waiting looks only every 0.1 s. Writers that work without a pause leave
-        gaps far shorter than that, so on a slow disk one writer could miss them all until it
-        gave up. Looking often, at irregular moments, gives every writer a fair chance.
+        SQLite's own waiting looks only every 0.1 s and serves nobody in turn, so a writer
+        could miss every gap between others that never pause. Whoever waits next therefore
+        holds the turn (see ``turn``): a writer that has just saved cannot jump ahead of it.
+        The turn is given back as soon as the write lock is taken.
         """
         deadline = time.monotonic() + BUSY_TIMEOUT_S
         self._conn.execute("PRAGMA busy_timeout = 0")
         try:
-            while True:
-                try:
-                    self._conn.execute("BEGIN IMMEDIATE")
-                    return
-                except sqlite3.OperationalError as exc:
-                    if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
-                        raise
-                    if time.monotonic() >= deadline:
-                        raise
-                time.sleep(random.uniform(0.0005, 0.002))
+            with turn(self.path, deadline):
+                while True:
+                    try:
+                        self._conn.execute("BEGIN IMMEDIATE")
+                        return
+                    except sqlite3.OperationalError as exc:
+                        if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+                            raise
+                        if time.monotonic() >= deadline:
+                            raise
+                    pause()
         finally:
             self._conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT_S * 1000)}")
 
