@@ -9,7 +9,7 @@ directions, and records what it saw into the baseline store:
   (tool, order, request/response digests, duration, outcome)
 - unparseable frames -> forwarded unchanged plus an ``alert`` record
 
-Capture never alters forwarding: frames are forwarded byte-for-byte even when
+Watching mode (the default) never alters forwarding: frames are forwarded byte-for-byte even when
 they cannot be parsed, and store writes run on a separate thread (fail-open,
 ADR-004). Fail-open is not fail-silent: a frame that capture could not handle,
 and an event the store could not take, each leave a ``proxy_capture_failed``
@@ -18,6 +18,9 @@ alert, so a gap in the record is itself on the record.
 What was seen is written to a small file before the message is forwarded
 (``cim.mcp.journal``, ADR-011). A session that is stopped before the store has
 caught up therefore loses nothing: the next session saves what is left.
+
+Blocking mode (``mode = "block"``, T-29, ADR-012) asks ``cim.mcp.guard`` before each message is
+passed on, and fails closed: what cannot be checked or recorded does not pass.
 """
 
 from __future__ import annotations
@@ -40,8 +43,10 @@ from typing import IO, Any, Literal, cast
 from cim.common.schema.mcp import McpBehaviourPayload, McpSessionPayload, ValueClass
 from cim.common.store import BaselineStore, StoredRecord
 from cim.mcp.alert import score_latest
+from cim.mcp.approvals import StoreApprovals
 from cim.mcp.drift import (
     PIN_CODE,
+    has_inventory,
     list_anomalies,
     list_digest,
     pinned_tools,
@@ -52,11 +57,20 @@ from cim.mcp.drift import (
 from cim.mcp.envelope import argument_shape, record_features, value_classes
 from cim.mcp.events import append_mcp
 from cim.mcp.framing import Direction, parse_frame
+from cim.mcp.guard import REASONS, Blocked, Guard, Verdict
 from cim.mcp.inventory import hashable, sha256_canonical, write_inventory
 from cim.mcp.journal import Entry, Journal, leftovers
 
 Outcome = Literal["ok", "error", "timeout"]
 Clock = Callable[[], int]
+Mode = Literal["watch", "block"]
+
+
+def read_mode(text: str) -> Mode:
+    """A spelling mistake must not quietly switch blocking off."""
+    if text not in ("watch", "block"):
+        raise ValueError(f"mode must be 'watch' or 'block', not {text!r}")
+    return cast(Mode, text)
 
 
 @dataclass(frozen=True)
@@ -67,6 +81,7 @@ class ProxyConfig:
     server_id: str = "hexstrike"
     origin: str = "vm-mon"
     root: str = "unknown"
+    mode: Mode = "watch"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ProxyConfig:
@@ -76,6 +91,7 @@ class ProxyConfig:
             server_id=source.get("CIM_PROXY_SERVER_ID", "hexstrike"),
             origin=source.get("CIM_PROXY_ORIGIN", "vm-mon"),
             root=source.get("CIM_PROXY_ROOT", "unknown"),
+            mode=read_mode(source.get("CIM_MCP_MODE") or "watch"),
         )
 
 
@@ -141,7 +157,13 @@ class SessionCaptured:
 
 
 CaptureEvent = (
-    ToolsSnapshot | CallCaptured | CallFeatures | MalformedFrame | CaptureFailure | SessionCaptured
+    ToolsSnapshot
+    | CallCaptured
+    | CallFeatures
+    | MalformedFrame
+    | CaptureFailure
+    | SessionCaptured
+    | Blocked
 )
 _EVENT_NAMES = {
     ToolsSnapshot: "tools_list",
@@ -150,6 +172,7 @@ _EVENT_NAMES = {
     MalformedFrame: "malformed_frame",
     CaptureFailure: "capture_failure",
     SessionCaptured: "initialize",
+    Blocked: "blocked",
 }
 # How an event is read back from the journal. CallCaptured is not here: it holds the argument
 # values, so it is never written.
@@ -157,6 +180,8 @@ _EVENT_TYPES: dict[str, Any] = {
     name: kind for kind, name in _EVENT_NAMES.items() if kind is not CallCaptured
 }
 FAILED_CODE = "proxy_capture_failed"
+_MAX_MARKERS = 1000  # page markers remembered, oldest dropped first
+BLOCKED_CODE = "mcp_blocked"
 
 
 @dataclass(frozen=True)
@@ -197,6 +222,8 @@ class Capture:
         self._pending: dict[tuple[str, int | str], _Pending] = {}
         self._calls = 0
         self._started: CallFeatures | None = None
+        # The list so far, by the page marker the server gave for the rest. Not by session: a
+        # server without sessions would otherwise have its last page taken for the whole list.
         self._pages: dict[str, list[dict[str, Any]]] = {}
 
     def client_line(
@@ -252,15 +279,17 @@ class Capture:
             # A long list arrives in pages. One page is not the list: comparing it with the
             # pin would report every tool on the other pages as removed.
             asked = pending.params if isinstance(pending.params, dict) else {}
-            pages = self._pages.setdefault(session, [])
-            if not asked.get("cursor"):
-                pages.clear()  # this request starts the list from the beginning
-            pages.extend(tools)
+            before = self._pages.get(str(asked["cursor"])) if asked.get("cursor") else []
+            if before is None:
+                return []  # its first pages were never seen
+            whole = before + tools
             more = result.get("nextCursor") if isinstance(result, dict) else None
             if isinstance(more, str) and more:
+                self._pages.pop(more, None)
+                self._pages[more] = whole
+                if len(self._pages) > _MAX_MARKERS:
+                    del self._pages[next(iter(self._pages))]
                 return []
-            whole = list(pages)
-            pages.clear()
             return [ToolsSnapshot(tools=whole)]
         return [self._call(pending, message_id, body, len(raw), finished)]
 
@@ -482,6 +511,8 @@ class StoreSink:
         elif isinstance(event, ToolsSnapshot):
             tools = hashable(event.tools)
             pin = pinned_tools(self._store, self._config.server_id)
+            if pin is None and self._config.mode == "block":
+                return  # only the guard may trust a list, and it did not trust this one
             if pin is None:
                 result = write_inventory(
                     self._store,
@@ -515,6 +546,22 @@ class StoreSink:
                     new_sha256=list_digest(tools),
                 )
             else:
+                if not has_inventory(self._store, self._config.server_id):
+                    # Blocking mode pins a first list before it is passed on, without the
+                    # inventory, which is slow for a long list.
+                    result = write_inventory(
+                        self._store,
+                        server_id=self._config.server_id,
+                        name=self._config.server_id,
+                        description=f"{self._config.server_id} MCP server (seen by proxy)",
+                        root=self._config.root,
+                        origin=self._config.origin,
+                        tools=tools,
+                        ts=self._now(),
+                        minimum=None,
+                    )
+                    self._server_aid = result.server_artefact_id
+                    self._tool_aids.update(result.tool_artefact_ids)
                 record_sweep(
                     self._store,
                     server_id=self._config.server_id,
@@ -608,6 +655,25 @@ class StoreSink:
                 },
                 ts=self._now(),
             )
+        elif isinstance(event, Blocked):
+            append_mcp(
+                self._store,
+                self._server_artefact(),
+                artefact_type="mcp_server",
+                server_id=self._config.server_id,
+                kind="alert",
+                payload={
+                    "code": BLOCKED_CODE,
+                    "server_id": self._config.server_id,
+                    "direction": event.direction,
+                    "reason": event.reason,
+                    "detail": REASONS[event.reason]
+                    + (f" ({event.subject})" if event.subject else ""),
+                    "sha256": event.sha256,
+                    "size": event.size,
+                },
+                ts=self._now(),
+            )
         elif isinstance(event, MalformedFrame):
             append_mcp(
                 self._store,
@@ -640,6 +706,19 @@ class StoreSink:
                 "mcp_tool", tool, self._config.origin
             )
         return self._tool_aids[tool]
+
+
+def split_batch(raw: bytes) -> list[bytes]:
+    """The messages of a batch, or the line itself when it is not one."""
+    if not raw.lstrip().startswith(b"["):
+        return [raw]
+    try:
+        items = json.loads(raw)
+        if not items or not all(isinstance(item, dict) for item in items):
+            return [raw]
+        return [json.dumps(item).encode() + b"\n" for item in items]
+    except (ValueError, RecursionError):
+        return [raw]  # capture says what is wrong with it
 
 
 def _log(message: str) -> None:
@@ -688,19 +767,20 @@ class Recorder:
         capture_session: str = "",
     ) -> None:
         with self._lock:
-            events: list[CaptureEvent]
-            started: CallFeatures | None = None
-            try:
-                if capture_session:
-                    events = capture.client_line(raw, started_ns, session=capture_session)
-                else:
-                    events = capture.client_line(raw, started_ns)
-                started = capture.take_started()
-            except Exception as exc:  # noqa: BLE001
-                events = [_capture_failure("client_to_server", raw, exc)]
-            if started is not None:
-                self._write(_utc_now(), source, session, started, sent_only=True)
-            self._put(source, session, events)
+            for line in split_batch(raw):
+                events: list[CaptureEvent]
+                started: CallFeatures | None = None
+                try:
+                    if capture_session:
+                        events = capture.client_line(line, started_ns, session=capture_session)
+                    else:
+                        events = capture.client_line(line, started_ns)
+                    started = capture.take_started()
+                except Exception as exc:  # noqa: BLE001
+                    events = [_capture_failure("client_to_server", line, exc)]
+                if started is not None:
+                    self._write(_utc_now(), source, session, started, sent_only=True)
+                self._put(source, session, events)
 
     def observe_server(
         self,
@@ -712,15 +792,25 @@ class Recorder:
         capture_session: str = "",
     ) -> None:
         with self._lock:
-            events: list[CaptureEvent]
-            try:
-                if capture_session:
-                    events = capture.server_line(raw, session=capture_session)
-                else:
-                    events = capture.server_line(raw)
-            except Exception as exc:  # noqa: BLE001
-                events = [_capture_failure("server_to_client", raw, exc)]
-            self._put(source, session, events)
+            for line in split_batch(raw):
+                events: list[CaptureEvent]
+                try:
+                    if capture_session:
+                        events = capture.server_line(line, session=capture_session)
+                    else:
+                        events = capture.server_line(line)
+                except Exception as exc:  # noqa: BLE001
+                    events = [_capture_failure("server_to_client", line, exc)]
+                self._put(source, session, events)
+
+    def observe_blocked(self, source: ProxyConfig, session: str, blocked: list[Blocked]) -> None:
+        with self._lock:
+            self._put(source, session, list(blocked))
+
+    @property
+    def recording(self) -> bool:
+        """False once an event could not be written to disk before its message went on."""
+        return self._journal is not None and self._trouble is None
 
     def drain(self, capture: Capture, source: ProxyConfig, session: str) -> None:
         """At the end of a session: calls that never got a reply become timeouts."""
@@ -783,6 +873,7 @@ class Recorder:
                         "server_id": source.server_id,
                         "origin": source.origin,
                         "root": source.root,
+                        "mode": source.mode,
                     },
                     session=session,
                     kind=_EVENT_NAMES[type(event)],
@@ -859,7 +950,7 @@ def save_leftovers(store: BaselineStore) -> int:
             for entry in entries:
                 if entry.call is not None and f"{entry.session}:{entry.call}" in have:
                     continue  # saved just before CIM was stopped, but not noted as saved
-                source = ProxyConfig(db=store.path, **entry.source)
+                source = _source(store.path, entry.source)
                 key = (source.server_id, entry.session)
                 if key not in sinks:
                     sinks[key] = StoreSink(store, source, session_id=entry.session)
@@ -868,8 +959,8 @@ def save_leftovers(store: BaselineStore) -> int:
                     break
                 count += 1
             if complete and leftover.unreadable:
-                source = ProxyConfig(
-                    db=store.path, **(entries[-1].source if entries else {"server_id": "unknown"})
+                source = _source(
+                    store.path, entries[-1].source if entries else {"server_id": "unknown"}
                 )
                 event = CaptureFailure(
                     "client_to_server", "journal_line_unreadable", leftover.unreadable, digest(None)
@@ -880,6 +971,17 @@ def save_leftovers(store: BaselineStore) -> int:
     if count:
         _log(f"saved {count} records an earlier session had left behind")
     return count
+
+
+def _source(db: Path, kept: Mapping[str, str]) -> ProxyConfig:
+    """Which server a journal line belongs to."""
+    return ProxyConfig(
+        db=db,
+        server_id=kept["server_id"],
+        origin=kept.get("origin", ProxyConfig.origin),
+        root=kept.get("root", ProxyConfig.root),
+        mode=read_mode(kept.get("mode", ProxyConfig.mode)),
+    )
 
 
 def _already_saved(records: list[StoredRecord]) -> frozenset[str]:
@@ -902,8 +1004,78 @@ def _from_journal(entry: Entry) -> CaptureEvent:
 
 
 def allow_call(body: dict[str, Any]) -> bool:
-    """Enforcement hook. v1 allows everything; T-29 adds quarantine refusal here."""
+    """Watching mode allows every call. Blocking mode does not use this: see ``make_guard``."""
     return True
+
+
+def make_guard(config: ProxyConfig) -> Guard | None:
+    """The checks for one server, or None in watching mode."""
+    if config.mode != "block":
+        return None
+    return Guard(StoreApprovals(config.db, config.server_id, config.origin, _utc_now))
+
+
+def check_client(
+    guard: Guard,
+    recorder: Recorder,
+    capture: Capture,
+    source: ProxyConfig,
+    session: str,
+    raw: bytes,
+    started_ns: int | None = None,
+    *,
+    capture_session: str = "",
+) -> Verdict:
+    """Check a client message and record it. What the verdict forwards is safe to pass on."""
+    verdict = guard.client(raw, capture_session)
+    if verdict.forward is not None:
+        recorder.observe_client(
+            capture, source, session, verdict.forward, started_ns, capture_session=capture_session
+        )
+        if not recorder.recording:
+            verdict = guard.withdraw(raw, capture_session, "not_recorded")
+    recorder.observe_blocked(source, session, verdict.blocked)
+    return verdict
+
+
+def check_server(
+    guard: Guard,
+    recorder: Recorder,
+    capture: Capture,
+    source: ProxyConfig,
+    session: str,
+    raw: bytes,
+    *,
+    capture_session: str = "",
+) -> Verdict:
+    """Check a server message and record it as it was sent, both before it is passed on.
+
+    The check comes first, so the approved list is stored before the record is compared with it.
+    """
+    verdict = guard.server(raw, capture_session)
+    recorder.observe_server(capture, source, session, raw, capture_session=capture_session)
+    recorder.observe_blocked(source, session, verdict.blocked)
+    return verdict
+
+
+class _Pipe:
+    """One end that two threads write to: whole lines only, and a closed end is not an error."""
+
+    def __init__(self, stream: IO[bytes]) -> None:
+        self._stream = stream
+        self._lock = threading.Lock()
+
+    def write(self, line: bytes) -> None:
+        with self._lock:
+            self._stream.write(line)
+            self._stream.flush()
+
+    def close(self) -> None:
+        with self._lock:
+            try:
+                self._stream.close()
+            except OSError:
+                pass
 
 
 def run_proxy(
@@ -948,22 +1120,28 @@ def _run_proxy_body(
     recorder = Recorder(config.db)
     writer = threading.Thread(target=save_events, args=(recorder,), name="cim-proxy-store")
     writer.start()
+    guard = make_guard(config)
+    to_server, to_client = _Pipe(server_in), _Pipe(client_out)
 
     def upstream() -> None:
         try:
             for line in client_in:
+                passed: bytes | None = line
                 # Register before forwarding: a fast server can answer before we return.
-                recorder.observe_client(capture, config, session, line, clock())
-                try:
-                    server_in.write(line)
-                    server_in.flush()
-                except OSError:
-                    break
+                if guard is None:
+                    recorder.observe_client(capture, config, session, line, clock())
+                else:
+                    verdict = check_client(guard, recorder, capture, config, session, line, clock())
+                    passed = verdict.forward
+                    if verdict.answer is not None:
+                        to_client.write(verdict.answer)
+                if passed is not None:
+                    try:
+                        to_server.write(passed)
+                    except (OSError, ValueError):
+                        break
         finally:
-            try:
-                server_in.close()
-            except OSError:
-                pass
+            to_server.close()
 
     pump = threading.Thread(target=upstream, name="cim-proxy-upstream", daemon=True)
     pump.start()
@@ -971,9 +1149,18 @@ def _run_proxy_body(
     try:
         for line in server_out:
             # On disk first: the client may stop us the moment it has the last reply.
-            recorder.observe_server(capture, config, session, line)
-            client_out.write(line)
-            client_out.flush()
+            if guard is None:
+                recorder.observe_server(capture, config, session, line)
+                to_client.write(line)
+                continue
+            verdict = check_server(guard, recorder, capture, config, session, line)
+            if verdict.answer is not None:
+                try:
+                    to_server.write(verdict.answer)
+                except (OSError, ValueError):
+                    pass  # the server closed its input; there is nobody to tell
+            if verdict.forward is not None:
+                to_client.write(verdict.forward)
         finished = True
     finally:
         if not finished:

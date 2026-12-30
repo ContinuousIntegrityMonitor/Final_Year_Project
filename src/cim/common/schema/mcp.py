@@ -70,6 +70,23 @@ class McpPinPayload(_Strict):
     server_id: str
     name: str
     tools: list[dict[str, Any]]
+    # T-29: True when the user approved a changed list. The newest approved pin counts;
+    # without one, the first pin does.
+    approved: bool = False
+
+
+class McpOfferPayload(_Strict):
+    """kind = 'artefact', record = 'offer': what a server offered in blocking mode (T-29).
+
+    `status` says whether this version may be used or waits for the user. `entries` holds the
+    offered objects by name, or a digest where the text could hold the user's own words.
+    """
+
+    record: Literal["offer"]
+    server_id: str
+    part: Literal["tools", "prompts", "resources", "resource_templates", "startup", "prompt_text"]
+    status: Literal["approved", "held"]
+    entries: dict[str, Any]
 
 
 class McpIntegrityPayload(_Strict):

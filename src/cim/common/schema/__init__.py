@@ -11,4 +11,6 @@ SCHEMA_VERSION = 1
 #        MCP artefact `record` (baseline, session, pin) with McpSessionPayload and McpPinPayload;
 #        MCP integrity `detail`; tool descriptor `tool_digest`; alert payloads validated by code;
 #        artefact type `monitor`. Every 1.0 payload still validates, so SCHEMA_VERSION stays 1.
-CONTRACT_VERSION = "1.1.0"
+# 1.2.0: blocking mode (T-29): MCP artefact record "offer" (McpOfferPayload), and the optional
+#        `approved` on McpPinPayload. Every 1.1 payload still validates.
+CONTRACT_VERSION = "1.2.0"

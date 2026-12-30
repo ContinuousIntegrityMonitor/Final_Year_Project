@@ -13,6 +13,7 @@ from cim.common.schema.mcp import (
     McpArtefactPayload,
     McpBehaviourPayload,
     McpIntegrityPayload,
+    McpOfferPayload,
     McpPinPayload,
     McpSessionPayload,
 )
@@ -35,11 +36,12 @@ _MCP_PAYLOADS: dict[str, type[BaseModel]] = {
     "integrity": McpIntegrityPayload,
     "behaviour": McpBehaviourPayload,
 }
-# v1.1: three shapes share mcp_server + artefact; the payload's `record` picks one.
+# v1.1: several shapes share mcp_server + artefact; the payload's `record` picks one.
 _MCP_ARTEFACT_RECORDS: dict[str, type[BaseModel]] = {
     "baseline": McpArtefactPayload,
     "session": McpSessionPayload,
     "pin": McpPinPayload,
+    "offer": McpOfferPayload,
 }
 # Which artefact types each listed alert code may sit under.
 _ALERT_ARTEFACTS: dict[str, tuple[str, ...]] = {

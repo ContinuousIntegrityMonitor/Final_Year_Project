@@ -33,6 +33,7 @@ from cim.common.chain import (
     compute_record_hash_v1,
 )
 from cim.common.schema.canonical import canonical_json
+from cim.common.store.turn import pause, turn
 
 _TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -145,7 +146,7 @@ class BaselineStore:
         if self._conn.in_transaction:
             yield  # joined: the outermost block commits or rolls back
             return
-        self._conn.execute("BEGIN IMMEDIATE")
+        self._begin()
         self._tip = None
         try:
             yield
@@ -156,6 +157,31 @@ class BaselineStore:
             self._conn.commit()
         finally:
             self._tip = None
+
+    def _begin(self) -> None:
+        """Take the write lock, waiting for other writers for up to ``BUSY_TIMEOUT_S``.
+
+        SQLite's own waiting looks only every 0.1 s and serves nobody in turn, so a writer
+        could miss every gap between others that never pause. Whoever waits next therefore
+        holds the turn (see ``turn``): a writer that has just saved cannot jump ahead of it.
+        The turn is given back as soon as the write lock is taken.
+        """
+        deadline = time.monotonic() + BUSY_TIMEOUT_S
+        self._conn.execute("PRAGMA busy_timeout = 0")
+        try:
+            with turn(self.path, deadline):
+                while True:
+                    try:
+                        self._conn.execute("BEGIN IMMEDIATE")
+                        return
+                    except sqlite3.OperationalError as exc:
+                        if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+                            raise
+                        if time.monotonic() >= deadline:
+                            raise
+                    pause()
+        finally:
+            self._conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT_S * 1000)}")
 
     def append_artefact(self, artefact_type: str, name: str, origin: str) -> int:
         """Insert one artefact row and return its id."""
@@ -247,9 +273,16 @@ class BaselineStore:
 
     def verify_chain(self) -> ChainStatus:
         """Recompute every record hash. An edited or deleted historical row fails."""
-        if self._hash_version == HASH_V1:
-            return self._verify_v1()
-        return self._verify_v2()
+        verify = self._verify_v1 if self._hash_version == HASH_V1 else self._verify_v2
+        if self._conn.in_transaction:
+            return verify()
+        # One read transaction: the rows and their count come from the same moment, even
+        # while another process is appending.
+        self._conn.execute("BEGIN")
+        try:
+            return verify()
+        finally:
+            self._conn.rollback()
 
     def read_artefacts(self) -> list[StoredArtefact]:
         """Return every artefact row by id. Does not modify the store."""

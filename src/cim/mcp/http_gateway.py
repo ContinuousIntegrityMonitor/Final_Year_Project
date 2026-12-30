@@ -14,18 +14,22 @@ route injects ``Authorization: Bearer <env>`` when the client did not send one
 H1: if any route sets ``authorization_env``, ``access_token`` /
 ``CIM_HTTP_GATEWAY_TOKEN`` is required before the gateway starts. The stored
 Bearer is never attached without that gateway token.
+
+In blocking mode (T-29, ADR-012) every message is checked by ``cim.mcp.guard`` first. A refused
+request never reaches the server, and only what passed is written to the client.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from http.client import HTTPResponse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,7 +39,18 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
-from cim.mcp.proxy import Capture, ProxyConfig, Recorder, save_events
+from cim.mcp.guard import Verdict, refusal, write_message
+from cim.mcp.proxy import (
+    Capture,
+    Mode,
+    ProxyConfig,
+    Recorder,
+    check_client,
+    check_server,
+    make_guard,
+    read_mode,
+    save_events,
+)
 
 HopHeaders = frozenset(
     {
@@ -49,6 +64,8 @@ HopHeaders = frozenset(
         "upgrade",
         "host",
         "content-length",
+        # A compressed reply cannot be read by CIM, so the server is never offered it.
+        "accept-encoding",
     }
 )
 
@@ -65,8 +82,8 @@ class GatewayRoute:
     root: str = "cursor-http"
     authorization_env: str | None = None
 
-    def proxy_config(self, db: Path) -> ProxyConfig:
-        return ProxyConfig(db=db, server_id=self.id, origin=self.origin, root=self.root)
+    def proxy_config(self, db: Path, mode: Mode = "watch") -> ProxyConfig:
+        return ProxyConfig(db=db, server_id=self.id, origin=self.origin, root=self.root, mode=mode)
 
 
 @dataclass(frozen=True)
@@ -81,6 +98,7 @@ class GatewayConfig:
     access_token: str = ""
     # T-13 decision 7: touch ``<store>.run/http-gateway.heartbeat`` this often.
     heartbeat_s: int = 10
+    mode: Mode = "watch"
 
     def route(self, server_id: str) -> GatewayRoute | None:
         for route in self.routes:
@@ -163,6 +181,7 @@ def load_gateway_from_cim(
         routes=routes,
         access_token=access,
         heartbeat_s=heartbeat_s if heartbeat_s is not None else cim.watchdog.heartbeat_s,
+        mode=read_mode(source.get("CIM_MCP_MODE") or cim.mcp.mode),
     )
     require_gateway_token(config)
     return config
@@ -227,6 +246,7 @@ def load_gateway_config(
         routes=tuple(routes),
         access_token=access.strip(),
         heartbeat_s=heartbeat_s if heartbeat_s is not None else 10,
+        mode=read_mode(source.get("CIM_MCP_MODE") or str(raw.get("mode") or "watch")),
     )
     require_gateway_token(config)
     return config
@@ -240,6 +260,44 @@ def _json_line(body: dict[str, Any]) -> bytes:
     return (json.dumps(body, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
 
 
+# One line end in an event stream. "\r\n" is one end, never two.
+_LINE_END = rb"(?:\r\n|\n|\r(?!\n))"
+_EVENT_END = re.compile(_LINE_END + _LINE_END)
+
+
+class SseEvents:
+    """Cuts an event stream into events. All three line ends of the standard are understood."""
+
+    def __init__(self) -> None:
+        self._buffer = b""
+
+    def feed(self, chunk: bytes) -> Iterator[bytes]:
+        self._buffer += chunk
+        while (end := _EVENT_END.search(self._buffer)) is not None:
+            if end.end() == len(self._buffer) and self._buffer.endswith(b"\r"):
+                return  # the "\n" of this line end may still be on its way
+            event, self._buffer = self._buffer[: end.end()], self._buffer[end.end() :]
+            yield event
+
+    def rest(self) -> bytes:
+        rest, self._buffer = self._buffer, b""
+        return rest
+
+
+def event_fields(event: bytes) -> tuple[bytes | None, dict[bytes, bytes]]:
+    """The data of one event (None when it has none) and its other fields."""
+    data: list[bytes] = []
+    others: dict[bytes, bytes] = {}
+    for line in re.split(_LINE_END, event):
+        name, _, value = line.partition(b":")
+        value = value.removeprefix(b" ")
+        if name == b"data":
+            data.append(value)
+        elif name in (b"event", b"id", b"retry"):
+            others[name] = value
+    return (b"\n".join(data) if data else None), others
+
+
 def parse_jsonrpc_bodies(raw: bytes, content_type: str) -> list[dict[str, Any]]:
     """Pull JSON-RPC objects from a JSON body or an SSE stream. Never raises."""
     if not raw:
@@ -248,14 +306,10 @@ def parse_jsonrpc_bodies(raw: bytes, content_type: str) -> list[dict[str, Any]]:
     text = raw.decode("utf-8", errors="replace")
     out: list[dict[str, Any]] = []
     if "text/event-stream" in ctype:
-        for block in text.split("\n\n"):
-            data_lines: list[str] = []
-            for line in block.splitlines():
-                if line.startswith("data:"):
-                    data_lines.append(line[5:].lstrip())
-            if not data_lines:
-                continue
-            payload = "\n".join(data_lines).strip()
+        stream = SseEvents()
+        for block in [*stream.feed(raw), stream.rest()]:
+            data, _ = event_fields(block)
+            payload = (data or b"").decode("utf-8", errors="replace").strip()
             if not payload or payload == "[DONE]":
                 continue
             try:
@@ -390,9 +444,10 @@ def filter_response_headers(headers: Mapping[str, str]) -> dict[str, str]:
 
 
 class _RouteSession:
-    def __init__(self, route: GatewayRoute, db: Path) -> None:
+    def __init__(self, route: GatewayRoute, db: Path, mode: Mode = "watch") -> None:
         self.route = route
-        self.config = route.proxy_config(db)
+        self.config = route.proxy_config(db, mode)
+        self.guard = make_guard(self.config)
         self.capture = Capture()
         self.id = uuid.uuid4().hex  # one long-lived session per route
 
@@ -481,6 +536,27 @@ def _capture_server(
         )
 
 
+def _read_some(resp: HTTPResponse | HTTPError) -> bytes:
+    """What has arrived. Prefers read1, so bytes move on as soon as the socket has them (M2)."""
+    read1 = getattr(resp, "read1", None)
+    chunk = read1(4096) if read1 is not None else resp.read(4096)
+    return bytes(chunk) if isinstance(chunk, bytes | bytearray) else b""
+
+
+def _tell_server(opener: Callable[..., Any], request: Request, answer: bytes) -> None:
+    """Refuse a server's own request: it is told so in a message of its own."""
+    reply = Request(request.full_url, data=answer, method="POST")
+    for name, value in request.header_items():
+        if name.lower() not in ("content-length", "content-type"):
+            reply.add_header(name, value)
+    reply.add_header("Content-Type", "application/json")
+    try:
+        with opener(reply, timeout=30) as resp:
+            resp.read()
+    except (OSError, ValueError) as exc:
+        _log(f"could not answer the server: {type(exc).__name__}")
+
+
 def make_handler(
     config: GatewayConfig,
     sessions: dict[str, _RouteSession],
@@ -541,11 +617,26 @@ def make_handler(
 
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length > 0 else b""
-            session = sessions.setdefault(server_id, _RouteSession(route, config.db))
+            session = sessions.setdefault(server_id, _RouteSession(route, config.db, config.mode))
             header_map = {k: v for k, v in self.headers.items()}
             capture_session = _capture_session_key(header_map)
-            req_bodies = parse_jsonrpc_bodies(body, self.headers.get("Content-Type", ""))
-            _capture_client(writer, session, req_bodies, capture_session=capture_session)
+            if session.guard is None:
+                req_bodies = parse_jsonrpc_bodies(body, self.headers.get("Content-Type", ""))
+                _capture_client(writer, session, req_bodies, capture_session=capture_session)
+            elif body:
+                verdict = check_client(
+                    session.guard,
+                    writer.recorder,
+                    session.capture,
+                    session.config,
+                    session.id,
+                    body,
+                    capture_session=capture_session,
+                )
+                if verdict.forward is None:
+                    self._write_plain(200 if verdict.answer else 202, verdict.answer or b"")
+                    return
+                body = verdict.forward
 
             # Attach stored Bearer only after the client passed access checks (G1/H1).
             headers = filter_request_headers(
@@ -558,14 +649,20 @@ def make_handler(
 
             try:
                 with opener(request, timeout=120) as resp:
-                    self._write_upstream(
-                        resp, session, writer, server_id, capture_session=capture_session
-                    )
+                    if session.guard is not None:
+                        self._write_checked(resp, session, request, body, capture_session)
+                    else:
+                        self._write_upstream(
+                            resp, session, writer, server_id, capture_session=capture_session
+                        )
             except HTTPError as exc:
                 # 3xx with no redirect handler lands here — pass status through, no auth hop.
-                self._write_upstream(
-                    exc, session, writer, server_id, capture_session=capture_session
-                )
+                if session.guard is not None:
+                    self._write_checked(exc, session, request, body, capture_session)
+                else:
+                    self._write_upstream(
+                        exc, session, writer, server_id, capture_session=capture_session
+                    )
             except (URLError, TimeoutError) as exc:
                 _log(f"upstream error {server_id}: {exc}")
                 payload = json.dumps(
@@ -575,11 +672,139 @@ def make_handler(
                         "id": None,
                     }
                 ).encode()
-                self.send_response(502)
+                self._write_plain(502, payload)
+            finally:
+                if session.guard is not None and capture_session.startswith("req-"):
+                    session.guard.forget(capture_session)  # that key was for this request only
+
+        def _write_plain(
+            self, status: int, payload: bytes, headers: Mapping[str, str] | None = None
+        ) -> None:
+            self.send_response(status)
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
+            if payload:
                 self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def _check(self, session: _RouteSession, raw: bytes, request: Request, key: str) -> Verdict:
+            assert session.guard is not None
+            verdict = check_server(
+                session.guard,
+                writer.recorder,
+                session.capture,
+                session.config,
+                session.id,
+                raw,
+                capture_session=key,
+            )
+            if verdict.answer is not None:
+                # The server waits for this answer, and may send nothing more until it comes.
+                threading.Thread(
+                    target=_tell_server, args=(opener, request, verdict.answer), daemon=True
+                ).start()
+            return verdict
+
+        def _write_checked(
+            self,
+            resp: HTTPResponse | HTTPError,
+            session: _RouteSession,
+            request: Request,
+            asked: bytes,
+            key: str,
+        ) -> None:
+            """Blocking mode: write only what the guard passed, in a form CIM wrote itself."""
+            assert session.guard is not None
+            status = getattr(resp, "status", getattr(resp, "code", 502))
+            headers = {
+                name: value
+                for name, value in filter_response_headers(dict(resp.headers.items())).items()
+                if name.lower() not in SECRET_REQUEST_HEADERS
+                and name.lower() not in ("content-type", "content-encoding")
+            }
+            if "text/event-stream" in resp.headers.get("Content-Type", "").lower():
+                self._write_checked_events(resp, session, request, asked, key, status, headers)
+                return
+            raw = resp.read()
+            verdict = self._check(session, raw, request, key) if raw.strip() else Verdict()
+            payload = verdict.forward or b""
+            waiting = session.guard.unanswered(asked, key) if asked else []
+            if waiting and not payload:
+                reason = verdict.blocked[0].reason if verdict.blocked else "unreadable"
+                refused = [refusal(message_id, reason) for message_id in waiting]
+                payload = write_message(refused if len(refused) > 1 else refused[0])
+            self._write_plain(status, payload, headers)
+
+        def _write_checked_events(
+            self,
+            resp: HTTPResponse | HTTPError,
+            session: _RouteSession,
+            request: Request,
+            asked: bytes,
+            key: str,
+            status: int,
+            headers: Mapping[str, str],
+        ) -> None:
+            assert session.guard is not None
+            self.send_response(status)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            stream = SseEvents()
+            reason = ""  # why something was held back, if anything was
+            client_gone = False
+
+            def send(event: bytes) -> None:
+                nonlocal client_gone
+                if client_gone:
+                    return  # keep reading: what the server still sends belongs in the record
+                try:
+                    self._write_chunk(event)
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    client_gone = True
+
+            def handle(event: bytes) -> None:
+                nonlocal reason
+                data, others = event_fields(event)
+                lines = [
+                    name + b": " + value
+                    for name, value in others.items()
+                    if value.isascii() and value.decode("ascii").isprintable()
+                ]
+                if data is not None and data.strip():
+                    verdict = self._check(session, data, request, key)
+                    if verdict.blocked:
+                        reason = verdict.blocked[0].reason
+                    if verdict.forward is None:
+                        return
+                    lines.append(b"data: " + verdict.forward.rstrip(b"\r\n"))
+                elif data is not None:
+                    lines.append(b"data:")
+                if lines:
+                    send(b"\n".join(lines) + b"\n\n")
+
+            try:
+                while chunk := _read_some(resp):
+                    for event in stream.feed(chunk):
+                        handle(event)
+                if rest := stream.rest():
+                    handle(rest)
+            except TimeoutError as exc:
+                _log(f"upstream SSE timeout {session.config.server_id}: {exc}")
+            if reason and asked:
+                for message_id in session.guard.unanswered(asked, key):
+                    line = write_message(refusal(message_id, reason)).rstrip()
+                    send(b"event: message\ndata: " + line + b"\n\n")
+            if not client_gone:
+                try:
+                    self._end_chunks()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
 
         def _write_chunk(self, data: bytes) -> None:
             self.wfile.write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
@@ -608,30 +833,15 @@ def make_handler(
                     self.send_header(key, value)
                 self.send_header("Transfer-Encoding", "chunked")
                 self.end_headers()
-                buffer = b""
-
-                # Prefer read1 so we forward bytes as soon as the socket has them (M2).
-                def _pull() -> bytes:
-                    read1 = getattr(resp, "read1", None)
-                    raw_chunk = read1(4096) if read1 is not None else resp.read(4096)
-                    if isinstance(raw_chunk, bytes):
-                        return raw_chunk
-                    if isinstance(raw_chunk, bytearray):
-                        return bytes(raw_chunk)
-                    return b""
+                stream = SseEvents()
 
                 # Capture completed SSE frames even if the client has gone (BrokenPipe
                 # on write). M3 concurrent clients often close after status 200.
                 client_gone = False
                 try:
-                    while True:
-                        chunk = _pull()
-                        if not chunk:
-                            break
-                        buffer += chunk
-                        while b"\n\n" in buffer:
-                            block, buffer = buffer.split(b"\n\n", 1)
-                            bodies = parse_jsonrpc_bodies(block + b"\n\n", ctype)
+                    while chunk := _read_some(resp):
+                        for event in stream.feed(chunk):
+                            bodies = parse_jsonrpc_bodies(event, ctype)
                             _capture_server(store, session, bodies, capture_session=capture_session)
                         if not client_gone:
                             try:
@@ -639,8 +849,8 @@ def make_handler(
                                 self.wfile.flush()
                             except (BrokenPipeError, ConnectionResetError):
                                 client_gone = True
-                    if buffer.strip():
-                        bodies = parse_jsonrpc_bodies(buffer, ctype)
+                    if rest := stream.rest().strip():
+                        bodies = parse_jsonrpc_bodies(rest, ctype)
                         _capture_server(store, session, bodies, capture_session=capture_session)
                 except TimeoutError as exc:
                     _log(f"upstream SSE timeout {server_id}: {exc}")
@@ -695,6 +905,7 @@ def run_gateway(config: GatewayConfig) -> int:
     server = serve_gateway(config)
     bound = server.server_address[1]
     ids = ", ".join(r.id for r in config.routes)
+    _log(f"mode: {config.mode}")
     _log(f"listening on http://{config.host}:{bound}/s/<id>/  routes=[{ids}] db={config.db}")
     heartbeat = HeartbeatThread(config.db, "http-gateway", interval_s=config.heartbeat_s)
     heartbeat.start()

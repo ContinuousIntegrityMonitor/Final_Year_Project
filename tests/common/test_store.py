@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -15,6 +17,7 @@ from cim.cli import app
 from cim.common.chain import GENESIS_HASH, HASH_V1, HASH_V2, compute_record_hash_v1
 from cim.common.store import BaselineStore
 from cim.common.store.baseline import _DDL
+from cim.common.store.turn import turn, turn_path
 
 runner = CliRunner()
 TS = "2026-10-19T12:00:00Z"
@@ -167,6 +170,116 @@ def test_four_processes_writing_at_once_keep_the_chain_whole(tmp_path: Path) -> 
     assert status.ok, status
     assert status.count == 600
     assert len(artefacts) == 1  # the four writers found each other's artefact row
+
+
+_BUSY_WRITER = """
+import sys, time
+from cim.common.store import BaselineStore
+end = time.monotonic() + 12
+with BaselineStore(sys.argv[1]) as store:
+    artefact_id = store.get_or_create_artefact("skill", "shared", "lab")
+    while time.monotonic() < end:
+        with store.transaction():
+            store.append_record(artefact_id, "behaviour", {}, "2026-10-19T12:00:00Z")
+            time.sleep(0.06)  # a slow disk
+"""
+
+
+def test_a_writer_gets_its_turn_between_writers_that_never_pause(tmp_path: Path) -> None:
+    """With SQLite's own waiting, one writer could miss every gap until it gave up."""
+    path = tmp_path / "baseline.db"
+    with BaselineStore(path) as store:
+        busy = [subprocess.Popen([sys.executable, "-c", _BUSY_WRITER, str(path)]) for _ in "abc"]
+        time.sleep(1.5)
+        turns = 0
+        end = time.monotonic() + 9
+        while time.monotonic() < end:
+            with store.transaction():
+                turns += 1
+        assert [writer.wait(timeout=60) for writer in busy] == [0, 0, 0]
+        assert store.verify_chain().ok
+    assert turns >= 3
+
+
+def _someone_waits(path: Path) -> None:
+    """Return once another writer holds the turn."""
+    end = time.monotonic() + 20
+    while time.monotonic() < end:
+        with turn(path, 0.0) as free:
+            if not free:
+                return
+        time.sleep(0.001)
+    raise AssertionError("nobody waited for the lock")
+
+
+def test_a_writer_that_has_just_saved_cannot_jump_the_queue(tmp_path: Path) -> None:
+    """It asks again at once, and still comes after the one that was waiting."""
+    path = tmp_path / "baseline.db"
+    with BaselineStore(path) as first:
+        artefact_id = first.append_artefact("skill", "pdf-tools", "lab")
+
+        def other() -> None:
+            with BaselineStore(path) as store:
+                store.append_record(artefact_id, "integrity", {"by": "waiting"}, TS)
+
+        for _ in range(10):
+            with first.transaction():
+                first.append_record(artefact_id, "integrity", {"by": "first"}, TS)
+                waiting = threading.Thread(target=other)
+                waiting.start()
+                _someone_waits(path)
+            first.append_record(artefact_id, "integrity", {"by": "again"}, TS)
+            waiting.join(timeout=60)
+        order = [json.loads(record.payload)["by"] for record in first.read_records()]
+        assert first.verify_chain().ok
+    assert order == ["first", "waiting", "again"] * 10
+
+
+def test_a_killed_writer_does_not_keep_the_turn(tmp_path: Path) -> None:
+    path = tmp_path / "baseline.db"
+    code = (
+        "import sys, time; from pathlib import Path; from cim.common.store.turn import turn\n"
+        "with turn(Path(sys.argv[1]), time.monotonic() + 20) as held:\n"
+        "    print(held, flush=True); time.sleep(60)"
+    )
+    with BaselineStore(path) as store:
+        holder = subprocess.Popen(
+            [sys.executable, "-c", code, str(path)], stdout=subprocess.PIPE, text=True
+        )
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "True"
+        with turn(path, 0.0) as free:
+            assert not free
+        holder.kill()
+        holder.communicate()
+        with turn(path, time.monotonic() + 20) as free:
+            assert free
+        store.append_artefact("skill", "pdf-tools", "lab")
+
+
+def test_writers_still_save_when_the_turn_file_cannot_be_used(tmp_path: Path) -> None:
+    path = tmp_path / "baseline.db"
+    turn_path(path).mkdir()  # opening it for writing fails on every system
+    with BaselineStore(path) as store:
+        store.append_artefact("skill", "pdf-tools", "lab")
+        assert store.verify_chain().ok
+
+
+def test_the_chain_check_is_not_confused_by_a_record_added_meanwhile(tmp_path: Path) -> None:
+    """The rows and their count must come from the same moment."""
+    path = tmp_path / "baseline.db"
+    with BaselineStore(path) as checker, BaselineStore(path) as writer:
+        artefact_id = writer.append_artefact("skill", "pdf-tools", "lab")
+        writer.append_record(artefact_id, "integrity", {"n": 1}, TS)
+
+        def add_before_the_count(statement: str) -> None:
+            if "COUNT(*)" in statement:
+                writer.append_record(artefact_id, "integrity", {"n": 2}, TS)
+
+        checker._conn.set_trace_callback(add_before_the_count)
+        status = checker.verify_chain()
+        checker._conn.set_trace_callback(None)
+        assert (status.ok, status.count) == (True, 1), status
+        assert checker.verify_chain().count == 2  # the next check sees the new record
 
 
 def test_failed_transaction_leaves_nothing_behind(tmp_path: Path) -> None:
