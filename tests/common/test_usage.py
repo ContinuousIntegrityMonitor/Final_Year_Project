@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 from cim.common.schema.policy import Rule
@@ -44,10 +46,34 @@ def test_a_new_version_starts_again(tmp_path: Path) -> None:
 
 def test_no_use_is_lost_when_several_processes_write(tmp_path: Path) -> None:
     store = tmp_path / "cim.sqlite"
+
+    def program(_: int) -> int:
+        usage = Usage(store)
+        uses = 10
+        saved = [usage.add(RULE, frozenset({A})) for _ in range(uses)][-1]
+        while not saved:  # on a slow disk the last one may have to wait for another use
+            saved = usage.add(RULE, frozenset({A}))
+            uses += 1
+        return uses
+
     with ThreadPoolExecutor(8) as pool:
-        saved = list(pool.map(lambda _: Usage(store).add(RULE, frozenset({A})), range(80)))
-    assert all(saved)
-    assert Usage(store).read(RULE).uses == 80
+        uses = sum(pool.map(program, range(8)))
+    assert Usage(store).read(RULE).uses == uses >= 80
+
+
+def test_a_use_that_could_not_be_saved_is_saved_with_the_next_one(tmp_path: Path) -> None:
+    store = tmp_path / "cim.sqlite"
+    usage = Usage(store)
+    assert usage.add(RULE, frozenset())
+    with closing(sqlite3.connect(usage_path(store), isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")  # another program is saving, for too long
+        assert usage.add(RULE, frozenset({B})) is False
+        assert usage.add(RULE, frozenset()) is False
+        other.execute("COMMIT")
+    assert usage.add(RULE, frozenset({A}))
+    assert usage.read(RULE) == Used(4, frozenset({A, B}))
+    assert usage.add(RULE, frozenset())  # and each of them only once
+    assert usage.read(RULE).uses == 5
 
 
 def test_a_damaged_file_means_no_offer_and_no_crash(tmp_path: Path) -> None:
