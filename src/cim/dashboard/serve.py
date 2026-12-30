@@ -19,7 +19,7 @@ from cim.dashboard.call_demo import (
     run_demo_call,
     tamper_log,
 )
-from cim.dashboard.page import render_page
+from cim.dashboard.page import FONT, STATIC, render_page
 from cim.mcp.envelope import WARMUP
 
 
@@ -50,6 +50,9 @@ def make_server(
                 self.send_error(401, refused)
                 return
             path = urlparse(self.path).path
+            if path == f"/static/{FONT}":  # the only file served; the name is never built
+                self._send((STATIC / FONT).read_bytes(), "font/woff2", "max-age=86400")
+                return
             connected = read_connected(store)
             if path in {"/", "/index.html"}:
                 body = render_page(
@@ -57,6 +60,7 @@ def make_server(
                     connected=connected,
                     demo=demo,
                     demo_token=token if demo else "",
+                    live=True,
                 ).encode("utf-8")
                 content_type = "text/html; charset=utf-8"
             elif path == "/api/board":
@@ -69,10 +73,13 @@ def make_server(
             else:
                 self.send_error(404)
                 return
+            self._send(body, content_type)
+
+        def _send(self, body: bytes, content_type: str, cache: str = "no-store") -> None:
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
@@ -111,12 +118,7 @@ def make_server(
                 connect_only = action == "connect"
                 payload = run_demo_call(store, unusual, connect_only=connect_only)
             body = json.dumps(payload).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            self._send(body, "application/json; charset=utf-8")
 
         def log_message(self, format: str, *args: object) -> None:
             return

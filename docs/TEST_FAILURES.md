@@ -18,10 +18,23 @@ AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
 | 8 | Gateway missed some replies | Proven: compressed replies and Windows line ends | Gateway changed | Fixed, `33bc7d4` |
 | 9 | Honest list in pages lost its first page | Proven: pages were kept per session | Pages kept by the server's page marker | Fixed, `33bc7d4` |
 | 10 | Skills corpus test, now and then | Proven: a program was named while it was still starting | Suggested: wait for its real name | **Open, waiting for Fasih**; suggested patch in the stage 2 pull request |
+| 11 | A skills test after the dashboard redesign | Proven: it looked for the old wording | Test checks the same rule in the new wording | Fixed, on the dashboard branch |
 | 40 | One of four writers got too few turns, on GitHub | Proven: a writer that has just saved can take the lock again at once | Writers now queue for their turn | Fixed on the stage 2 branch |
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
+
+## 11. A skills test looked for the old dashboard (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/skills/test_skills_board.py::test_a_changed_skill_file_is_not_all_clear_on_the_dashboard` |
+| **Failed on** | Linux (cloud), branch `t34-dashboard-plain-words`, before any commit |
+| **Cause** | **Proven:** the test checked the HTML class names and the English text of the page that the redesign replaced |
+
+**What we did next.** The rule it protects is unchanged: an edited skill must never look all clear. The test now checks that rule in the new wording.
+
+**Proof that it works again.** The test passes, and it still fails if the edited skill is left out of the cards.
 
 ## 40 to 43. Four timing tests that fail when saving is slow or the machine is fast (30 December 2026)
 

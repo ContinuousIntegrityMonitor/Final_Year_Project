@@ -149,10 +149,10 @@ def test_the_board_of_an_unreadable_store_is_broken_not_clean(tmp_path: Path) ->
     assert not board.empty
     assert "cannot be read" in board.chain_reason
     page = render_page(board)
-    assert "<span>Chain broken</span>" in page  # the chip as first painted
-    assert "<span>Chain verified" not in page
+    assert "Don’t rely on this page right now" in page
+    assert "history is intact" not in page
     once = runner.invoke(app, ["dashboard", "--db", str(path), "--once"])
-    assert once.exit_code == 0 and "<span>Chain broken</span>" in once.output
+    assert once.exit_code == 0 and "history does not add up" in once.output
 
 
 def test_the_served_board_turns_broken_when_the_store_is_damaged_live(tmp_path: Path) -> None:
@@ -175,7 +175,7 @@ def test_the_served_board_turns_broken_when_the_store_is_damaged_live(tmp_path: 
         assert after["chain_ok"] is False
         assert "cannot be read" in after["chain_reason"]
         with urlopen(f"http://{host}:{port}/", timeout=5) as response:
-            assert "<span>Chain broken</span>" in response.read().decode("utf-8")
+            assert "history does not add up" in response.read().decode("utf-8")
     finally:
         server.shutdown()
         server.server_close()
@@ -184,8 +184,9 @@ def test_the_served_board_turns_broken_when_the_store_is_damaged_live(tmp_path: 
 def test_the_page_does_not_stay_green_when_its_server_is_gone(tmp_path: Path) -> None:
     page = render_page(read_board(_store(tmp_path / "store.sqlite")))
     assert ".catch(offline)" in page
-    assert "Not checked: board offline" in page
-    assert "Board unreachable" in page
+    assert '<div id="offline" role="alert" hidden>' in page
+    assert ".lost .state svg" in page  # no section keeps its green ticks either
+    assert "This page lost its connection to CIM" in page
 
 
 def test_unreadable_board_serialises(tmp_path: Path) -> None:
