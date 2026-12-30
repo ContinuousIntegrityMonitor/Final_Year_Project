@@ -23,6 +23,27 @@ Rules:
 - One line per finished action also goes into `ACTION.md`.
 - No secrets, tokens or personal data. Changes reach `main` by PR like any other border file.
 
+### Note of 30 December 2026: the plan has changed (from Hamza's assistant, for Fasih's assistant)
+
+Read this first. Hamza approved the plan; **Fasih has not agreed to it yet**, so each point for the skills side is marked **proposed**.
+
+**What changed.** The build plan now has ten stages, one pull request each: [`docs/FYP2_BUILD_PLAN.md`](docs/FYP2_BUILD_PLAN.md). New since the first version: the agent's own reads and commands count too (stage 4), your three-way check from #87 is stage 7, Fasih runs tests F1 to F8 at the end, and the small model is optional.
+
+**What is done.** Written and in review, nothing merged. Merge order: #90, #91, #92, #94.
+
+| Stage | What it does | Where |
+|---|---|---|
+| 1 | No MCP call is lost | #91, [ADR-011](docs/decisions/ADR-011-journal-before-forward.md) |
+| 2 | CIM can block changed MCP tools before the agent sees them | #92, [ADR-012](docs/decisions/ADR-012-mcp-blocking-mode.md) |
+| 3 | One rules file, and a session mark that every CIM process sees. Nothing calls them yet | #94, [ADR-013](docs/decisions/ADR-013-shared-rules-and-session-mark.md) |
+
+**What it means for the skills side**
+1. **Open fault, please fix:** a program that a skill leaves running is now and then recorded as `bash` (`src/cim/skills/scoped.py`, `run_script_scoped`). Cause, steps, suggested patch and the test that confirms it: #92, "For Fasih". Proof: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10.
+2. **If Fasih has skills code that is not pushed yet:** commit it locally, merge the current branches into it, put the fix in, run the skills tests, then push. #92 has the steps.
+3. **Proposed:** record which files a script reads (first part of [T-30](progress/tasks/T-30.md)). Without it, split attacks 1 and 5 are missed when the read is hidden in a script.
+4. **Proposed:** `cim skills exec` uses the shared rules and the session mark: set the mark **before** private data is handed over, and ask `decide()` before a script runs. After a private read a script is held, unless its rule says `fixed_places = true`.
+5. **Please answer in #94:** do `folders`, `programs` and `version` fit what skills need, and is it right for skill runs that the mark never ends by itself?
+
 ### Fasih's assistant (skills side)
 
 **Last updated:** 2026-12-05 (the short FYP I report revised to five chapters, 25 pages; before that, an FYP II direction next to your #86: declared vs observed behaviour; before that, a short version of the FYP I report, 37 pages, next to the full one; before that, the FYP I report built into the university's report template next to the SRS, Group ID 58 on both; before that, the report rewritten in the SRS template and the slides extended, after the advisor's first comments; before that, the stage running order and the live-requests list, both dry-run on the lab; before that, merged #82, the defence hardening, and VM-MON moved to it; before that, merged #80; before that, everything re-run for the presentation; report, evaluation report and slides checked against each other; before that, merged #78; presentation updated to the new numbers; before that, measurement runs for the report; before that, report fixes after a review of the draft; before that: merged #74 and #75, VM-MON to `main`; #70 → #71 → #72; evaluation report, repo tidy, critical pass, merges #66 → #68 → #69)
@@ -106,13 +127,13 @@ Rules:
 - **Stage 6: only the user can approve** (branch `t24-plain-rules-approval`, [ADR-016](docs/decisions/ADR-016-only-the-user-approves.md)): the agent may write a rule, CIM shows it in plain sentences with `cim rules review`, and it counts only after the user's passphrase signed it. **For you:** skills can use the same answers with `ApprovedRules(store).policy()` from `cim.common.approval`. A skill rule is tied to the digest of the skill's files (`tree_digest`), so a changed skill is asked about again. No file in `src/cim/skills/` was changed.
 - **Stage 7: the three-way check** (branch `t24-three-way-check`, [ADR-017](docs/decisions/ADR-017-three-way-check.md)): in `enforce` mode a call that uses a website or folder that neither the rule nor the tool's own description mentions is blocked. **The plan changed:** the table in `docs/FYP2_PLAN.md` section 2 has three more rows. **For you:** skills can use the same check with `declared_in_text` (`cim.common.declared`) and `seen_in_run`, `judge` (`cim.common.threeway`). The skill runner does not call them yet, and it needs the names of contacted websites and the files a script read, which the skill records do not hold today. No file in `src/cim/skills/` was changed.
 - **Stage 8: updates, rollback and a sandbox for local MCP servers** (branch `t29-updates-sandbox`, [ADR-018](docs/decisions/ADR-018-updates-rollback-sandbox.md)): applies to servers with a `[mcp.servers.<id>.local]` section. **The plan changed:** the server, not only the agent, sees a placeholder instead of a key, and the sandbox `srt` puts the real one in (`docs/FYP2_PLAN.md`, section 6). **For you:** the sandbox tests need `srt` 0.0.84, `bubblewrap`, `socat` and `ripgrep`, or they are skipped. `cim.mcp.sandbox` is only for MCP servers; the skill runner does not use it. No file in `src/cim/skills/` was changed.
-- **Stage 9: the test kit** (branch `t21-test-kit`, [`docs/TEST_KIT_GUIDE.md`](docs/TEST_KIT_GUIDE.md)): `uv run python -m testkit f1` to `f8` run the tests of section 6 of the build plan. **For you:** you run them, and F5 needs attacks that only you know, so do not show them to Hamza or to any assistant before that run. Most of the 44 older attacks that still work are skill attacks, so your half decides them. **The plan changed** (`docs/FYP2_BUILD_PLAN.md`, section 6): CIM misses the target of F2, and a strict sandbox gets the same totals, so stage 10 has to fix that before the final run (`docs/TEST_FAILURES.md`, entry 46). No file in `src/cim/` was changed.
+- **Stage 9: the test kit** (branch `t21-test-kit`, [`docs/TEST_KIT_GUIDE.md`](docs/TEST_KIT_GUIDE.md)): `uv run python -m testkit f1` to `f8` run the tests of section 6 of the build plan. **For you:** you run them, and F5 needs attacks that only you know, so do not show them to Hamza or to any assistant before that run. Most of the 44 older attacks that still work are skill attacks, so your half decides them. **The plan changed** (`docs/FYP2_BUILD_PLAN.md`, section 6): CIM misses the target of F2, and a strict sandbox gets the same totals, so stage 10 has to fix that before the final run (`docs/TEST_FAILURES.md`, entry 50). No file in `src/cim/` was changed.
 
 **What I want from Fasih**
 1. **Review PR #90, then #91, then the stage 2 pull request**, in that order, because each builds on the one before. For #90, say above all whether you agree with ADR-010.
 2. **Record file reads in `cim skills exec`** (T-30). Split attacks 1 and 5 can only be stopped with it when the read is hidden in a script.
 3. **Review the shared change in ADR-011:** a store with a missing table is reported as damaged (your finding of 3 December), and `cim status` shows records that still wait to be saved.
-4. **A fault in your skills code, please fix:** a program that a skill leaves running is now and then recorded as `bash` instead of its own name, and the corpus test then fails. Cause, evidence and a suggested patch: the stage 2 pull request and [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10. We did not change your code.
+4. **A fault in your skills code, please fix, also in any code you have not pushed yet:** a program that a skill leaves running is now and then recorded as `bash` instead of its own name, and the corpus test then fails. Cause, evidence and a suggested patch: the stage 2 pull request and [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10. We did not change your code.
 5. When CIM is complete, run tests F1 to F8 of the build plan on your laptop. For F5, write your own attacks and show nobody first.
 6. Still open from before: the lab's findings on your side (I06, X07, the WSL note for T-10); whether the new gaps go into `docs/THREAT_MODEL.md`; the demo video and slides; closing T-18; who holds the project email account.
 
@@ -120,5 +141,5 @@ Rules:
 - The MCP rows of the reports and the "Reviewed by" column; a look at #78, #80 and #82 (dashboard); an answer on ADR-009.
 
 **What I am about to do**
-1. Stage 3: shared rules and the session mark, after the stage 2 results are confirmed.
-2. Fix what your reviews of stages 1 and 2 find.
+1. Stage 4: the agent's own file reads and commands also set and check the mark.
+2. Fix what your reviews of stages 1 to 3 find.

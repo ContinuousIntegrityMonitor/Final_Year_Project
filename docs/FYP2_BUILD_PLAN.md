@@ -1,7 +1,8 @@
 # FYP II build plan: January to April 2027
 
 - **Date:** 29 December 2026 (second version, after the first rival test)
-- **Status:** approved by Hamza on 29 December 2026. Fasih's review is open (PR #90). Stage 1 has started.
+- **Status:** approved by Hamza on 29 December 2026. Fasih has not agreed yet; the review is open (PR #90), so everything that touches the skills side is a proposal.
+- **Progress on 30 December 2026:** stages 1, 2 and 3 are written and in review (PRs #91, #92 and #94). Nothing is merged. Stages 4 to 10 are open, except that a read-only dashboard, part of T-34, is ready for its test run.
 - **Why these choices:** [ADR-010](decisions/ADR-010-fyp2-direction-and-scope.md). **Research:** [`FYP2_MCP_RESEARCH.md`](FYP2_MCP_RESEARCH.md)
 - AI-drafted, 2026-12-29; not yet verified by H or F.
 
@@ -66,8 +67,7 @@ One pull request per stage, opened only when its tests pass. One single pull req
 4. Added delay under 50 ms for 95 of 100 calls.
 5. GitHub's own checks green.
 
-**Open first:** three tests failed on 29 December while the PC was overloaded. The clean rerun was stopped, so the cause is not known. They are rerun before stage 1:
-`test_demo_mcp_beat_live_stdio`, `test_the_skills_watcher_beats_from_its_own_loop`, `test_corpus_benign_skills_are_quiet_and_suspicious_ones_are_not`.
+**The three tests that failed on 29 December** while the PC was overloaded have been rerun. The live demo is fixed. The watcher heartbeat has passed since. The skills corpus test still fails now and then, because of a proven fault in the skills code that waits for Fasih. Details: [`TEST_FAILURES.md`](TEST_FAILURES.md), entries 1, 2 and 10.
 
 ## 6. Tests Fasih runs when CIM is complete
 
@@ -84,7 +84,7 @@ Stage 9 gives him a guide with exact commands: [`TEST_KIT_GUIDE.md`](TEST_KIT_GU
 | F7 | Hidden, encoded, encrypted and reworded secrets | Reported per type |
 | F8 | Live run on VM-MON | Two clean runs in a row |
 
-**First results, 30 December 2026, by Hamza's side in the cloud. They do not replace Fasih's runs.** F2 misses its target: 10 of 70 attack tries leak (all of them attack 3, too much data), and 30 of 60 honest tries finish. In F3 a strict sandbox gets the same totals. **This changes the plan:** before the final run, stage 10 has to deal with the honest tasks that CIM holds and with attack 3. Causes: [`TEST_FAILURES.md`](TEST_FAILURES.md), entry 46.
+**First results, 30 December 2026, by Hamza's side in the cloud. They do not replace Fasih's runs.** F2 misses its target: 10 of 70 attack tries leak (all of them attack 3, too much data), and 30 of 60 honest tries finish. In F3 a strict sandbox gets the same totals. **This changes the plan:** before the final run, stage 10 has to deal with the honest tasks that CIM holds and with attack 3. Causes: [`TEST_FAILURES.md`](TEST_FAILURES.md), entry 50.
 
 **F5 matters most.** If CIM is only tested on attacks it was built for, the result looks better than it is.
 
