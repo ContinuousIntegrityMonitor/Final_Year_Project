@@ -15,6 +15,7 @@ TOP_FOLDERS = [
     ("src/cim/mcp/", "[H] MCP-side sole territory"),
     ("src/cim/skills/", "[F] Skills-side sole territory"),
     ("src/cim/dashboard/", "[H leads] review UI"),
+    ("src/cim/hook/", "[H leads, both review] agent hook for Cursor and Claude Code"),
     ("src/cim/correlation/", "[H leads] correlation engine (FYP II placeholder)"),
     ("src/cim/scanners/", "mcp/ [H], skills/ [F] (FYP II placeholders)"),
     ("src/cim/attestation/", "hostagent/ [H], verifier/ [F] (FYP II placeholders)"),

@@ -40,6 +40,8 @@ MODULES = [
     "cim.attestation.verifier",
     "cim.adjudicator",
     "cim.dashboard",
+    "cim.hook",
+    "cim.hook.main",
 ]
 
 
