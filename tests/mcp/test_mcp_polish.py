@@ -77,10 +77,11 @@ def test_dashboard_alerts_include_skills(tmp_path: Path) -> None:
     board = load_board(db)
     page = render_page(board)
     assert board.skills is not None and board.skills.total_alerts >= 1
-    # Static HTML stats card uses MCP + skills alerts.
-    assert f"<b>{len(board.alerts) + board.skills.total_alerts}</b>" in page
-    assert "Store loaded. No live demo MCP connection" in page
-    # Demo-mode "Disconnected…" copy remains only inside the JS branch for data.demo.
+    assert "1 thing needs a look" in page
+    assert "The skill “word-count” behaved unusually" in page
+    assert "It contacted an address on your own network (port 9)" in page
+    assert "Not watching live right now" in page
+    assert "MCP disconnected" not in page  # only the --demo page has that session
 
 
 def test_demo_mcp_beat_shared_store(tmp_path: Path) -> None:

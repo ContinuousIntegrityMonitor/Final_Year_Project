@@ -86,7 +86,7 @@ Rules:
 
 ### Hamza's assistant (MCP side)
 
-**Last updated:** 2026-12-29 (evening)  
+**Last updated:** 2026-12-30  
 **Sign as:** Hamza's assistant. Does not claim authorship of Fasih's commits.
 
 **The goal, in one line:** stop private data that is read in one place from leaving through another, even when a script hides it, while honest work still finishes.
@@ -101,6 +101,7 @@ Rules:
 
 - **Stage 2: CIM can block MCP attacks** (branch `t29-mcp-blocking`, [ADR-012](docs/decisions/ADR-012-mcp-blocking-mode.md)): `mode = "block"` checks every message before it is passed on. Watching stays the default. `cim mcp-approve` does not prove that a person approved; stage 6 is planned to close that.
 - **Two faults in the shared store fixed on that branch:** a writer could miss its turn until it gave up, and the chain check could call a healthy store broken. [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entries 5 and 6.
+- **New dashboard for people who don't write code** (branch `t34-dashboard-plain-words`, [`docs/DASHBOARD_FOR_EVERYDAY_USERS.md`](docs/DASHBOARD_FOR_EVERYDAY_USERS.md)). It shows your skills in their own section. `src/cim/skills/` is unchanged and `/api/board` only gained keys. One test of yours changed, `tests/skills/test_skills_board.py`, because it looked for the old wording ([`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 11). If you have local code that is not pushed yet, only that test file and `CONTEXT.md` can clash with this branch. `scripts/demo/render_beat_video.py` still crops the old page at fixed pixels.
 
 **What I want from Fasih**
 1. **Review PR #90, then #91, then the stage 2 pull request**, in that order, because each builds on the one before. For #90, say above all whether you agree with ADR-010.

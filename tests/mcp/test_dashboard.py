@@ -113,10 +113,10 @@ def test_page_names_the_change_and_escapes_markup(tmp_path: Path) -> None:
         sink = StoreSink(store, ProxyConfig(db=db, server_id="mail"), now=lambda: TS)
         sink.apply(ToolsSnapshot(tools=nasty))
     page = render_page(load_board(db))
-    assert "Record is safe" in page
+    assert "CIM’s history is intact" in page
     assert "&lt;script&gt;" in page
-    live = page.split('id="live"', 1)[1].split("<script>", 1)[0]
-    assert "<script>" not in live
+    body = page.split('<main id="main"', 1)[1].split("</main>", 1)[0]
+    assert "<script>" not in body
 
 
 def test_empty_store_says_how_to_start(tmp_path: Path) -> None:
@@ -124,9 +124,9 @@ def test_empty_store_says_how_to_start(tmp_path: Path) -> None:
     with BaselineStore(db):
         pass
     page = render_page(load_board(db))
-    assert "Nothing recorded yet" in page
+    assert "Nothing to show yet" in page
     assert "cim proxy" in page
-    assert "Record is safe" not in page
+    assert "history is intact" not in page
 
 
 def test_broken_chain_is_named(tmp_path: Path) -> None:
@@ -140,8 +140,9 @@ def test_broken_chain_is_named(tmp_path: Path) -> None:
     assert board.chain_ok is False
     assert board.broken_at == 1
     page = render_page(board)
-    assert "Record was changed" in page
-    assert "Record is safe" not in page
+    assert "Don’t rely on this page right now" in page
+    assert "history does not add up at entry 1" in page
+    assert "history is intact" not in page
 
 
 def test_cli_prints_the_page_once(tmp_path: Path) -> None:
@@ -151,7 +152,7 @@ def test_cli_prints_the_page_once(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert "send_email: added parameter bcc (string)" in result.stdout
     assert "learning 1 of 30" in result.stdout
-    assert "Something new showed up" in result.stdout
+    assert "1 thing needs a look" in result.stdout
     assert "1500 µs" in result.stdout
 
 
@@ -196,8 +197,8 @@ def test_http_serves_readonly_by_default(tmp_path: Path) -> None:
     assert feed_status == 200
     assert missing == 404
     assert write_code == 404
-    assert "Record is safe" in body
-    assert "Something new showed up" in body
+    assert "history is intact" in body
+    assert "1 thing needs a look" in body
     assert 'id="call-normal"' not in body
     assert 'id="call-connect"' not in body
     assert 'id="call-clear"' not in body
@@ -349,10 +350,9 @@ def test_tamper_breaks_the_next_fingerprint(tmp_path: Path) -> None:
     assert board.chain_ok is False
     assert board.broken_at == 2
     page = render_page(board, connected=False, demo=True)
-    assert "An old log was changed." in page
+    assert "Don’t rely on this page right now" in page
     assert "MCP disconnected." in page
-    assert "rest of the chain cannot be trusted" in page
-    assert "Later entries no longer match the line" in page
+    assert "the entries after it can’t be trusted either" in page
     assert "Change a past log" in page
     assert "Clear and start again" in page
 
@@ -370,6 +370,6 @@ def test_clear_wipes_the_demo(tmp_path: Path) -> None:
     assert board.tools == ()
     assert board.alerts == ()
     assert read_connected(db) is False
-    page = render_page(board, connected=False)
+    page = render_page(board, connected=False, demo=True)
     assert "Not connected. Connect an MCP to begin." in page
-    assert "Nothing recorded yet" in page
+    assert "Nothing to show yet" in page

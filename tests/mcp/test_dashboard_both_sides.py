@@ -110,20 +110,24 @@ def test_attack_stores_visible_on_dashboard(tmp_path: Path) -> None:
     assert board_a1.changes, "A1 rug-pull should show schema changes on the board"
     assert board_a2.alerts or board_a2.patterns, "A2 should leave alert/pattern evidence"
     page = render_page(board_a2)
-    assert "Record is safe" in page or "Something new" in page or "alert" in page.lower()
+    assert "behaved unusually" in page
 
 
 def test_a_behaviour_alert_never_claims_a_disconnect(tmp_path: Path) -> None:
-    """FYP I disconnects nothing (ADR-008): the warning names the drift, not a disconnect."""
+    """FYP I disconnects nothing (ADR-008): the card names the drift, not a disconnect."""
     db = tmp_path / "a2.sqlite"
     assert run_a2(tmp_path / "a2", db=db).passed
     page = render_page(load_board(db))
-    assert "Strange behaviour detected." in page
-    assert "disconnected" not in page.split('<div id="warnings">', 1)[1].split("</div>", 1)[0]
-    assert "Behaviour alert: " in page  # the Changes row says what it is
+    look = page.split('id="look"', 1)[1].split('id="tools"', 1)[0]
+    assert "behaved unusually" in look
+    assert "an address on the internet, which is not usual for it" in look
+    assert "A warning alone does not stop anything" in look.replace("\n", " ")
+    assert "CIM stopped" not in look
+    assert "disconnected" not in look
+    assert "Behaviour alert: " in page  # the technical table says what it is
 
 
-def test_both_panels_come_first_and_a_long_tool_list_is_folded(tmp_path: Path) -> None:
+def test_both_sides_are_on_the_home_page_and_a_long_tool_list_is_folded(tmp_path: Path) -> None:
     """A shared store with a 150-tool server still shows Skills on first sight (T-18)."""
     db = _mcp_and_skills_store(tmp_path)
     many = [
@@ -134,11 +138,9 @@ def test_both_panels_come_first_and_a_long_tool_list_is_folded(tmp_path: Path) -
         sink = StoreSink(store, ProxyConfig(db=db, server_id="big"), now=lambda: TS)
         sink.apply(ToolsSnapshot(tools=many))
     page = render_page(load_board(db))
-    # Both panels come right after the verdict and the summary tiles, before any table.
-    assert page.index('id="verdict"') < page.index('id="mcp-panel"')
-    assert page.index('id="skills-panel"') < page.index('id="home"')
-    assert page.index('id="mcp-panel"') < page.index('id="home"')
-    assert "151 tools: show the list" in page
-    assert "and 144 more" in page  # the MCP panel lists six names, then a count
-    # The store has a call: the first paint of the activity legend must not deny it.
-    assert 'id="print-legend">No calls yet' not in page
+    # The answer comes first, then a row for each side, before any list or table.
+    top = page.split('id="look"', 1)[0]
+    assert "<strong>151 tools from 2 providers</strong>" in top
+    assert "<strong>1 skill</strong>" in top
+    assert page.index('id="skills"') < page.index('id="technical"')
+    assert "Show 125 more tools" in page

@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from cim.common.runtime import read_sessions, read_watch_state
 from cim.common.store import BaselineStore
 from cim.mcp.envelope import ToolEnvelope, envelopes
+from cim.mcp.journal import waiting
+from cim.mcp.summary import BLOCKED_CODE, summarise
 from cim.skills.board import SkillsBoard, rail_label, skills_board
 from cim.skills.board import as_dict as skills_dict
 
+HELD_REASONS = frozenset({"changed", "new"})  # what `cim mcp-approve` can let through
+UPDATE_CODE = "mcp_version_waiting"  # a new version waits, the approved one still runs
 _CALL_LIMIT = 40
 _LINK_LIMIT = 18
 
@@ -42,6 +47,13 @@ class SchemaChange:
     server_id: str
     tool: str
     detail: str
+    settled: bool = False  # a later approval covers it
+
+
+@dataclass(frozen=True)
+class Approval:
+    ts: str
+    server_id: str
 
 
 @dataclass(frozen=True)
@@ -54,12 +66,39 @@ class ToolCall:
 
 
 @dataclass(frozen=True)
+class DriftedFeature:
+    """One feature named by a behaviour alert (contract 1.1, `DriftFeature`)."""
+
+    feature: str
+    how: str
+    values: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class FrameAlert:
     ts: str
     code: str
     detail: str
     input_change: str = ""
     output_change: str = ""
+    server_id: str = ""
+    tool: str = ""
+    reason: str = ""
+    direction: str = ""
+    component: str = ""  # the CIM part a monitor alert is about
+    settled: bool = False  # a later approval covers it
+    features: tuple[DriftedFeature, ...] = ()
+
+
+@dataclass(frozen=True)
+class Monitor:
+    """Whether CIM itself is running for this store. Runtime state, not evidence."""
+
+    watching: bool = False  # the supervisor or a wrapper session is running now
+    stopped: bool = False  # the supervisor ran for this store, and its process is gone
+    parts_down: tuple[str, ...] = ()  # supervised parts that are not running
+    sessions: tuple[str, ...] = ()  # what the running wrapper sessions are about
+    unsaved: int = 0  # MCP records left in a stopped session's journal (ADR-011)
 
 
 @dataclass(frozen=True)
@@ -80,6 +119,12 @@ class Board:
     servers: tuple[str, ...]
     empty: bool
     skills: SkillsBoard | None = None
+    monitor: Monitor = Monitor()
+    skill_features: dict[int, tuple[DriftedFeature, ...]] = field(default_factory=dict)
+    approvals: tuple[Approval, ...] = ()  # changed versions let through, oldest first
+    updates: tuple[str, ...] = ()  # providers with a new version the user has not approved
+    # (server, tool) -> calls seen while learning; `patterns` does not name the server.
+    seen: dict[tuple[str, str], int] = field(default_factory=dict)
 
 
 def load_board(db: Path) -> Board:
@@ -95,10 +140,27 @@ def load_board(db: Path) -> Board:
     alerts: list[FrameAlert] = []
     links_all: list[ChainLink] = []
     servers: list[str] = []
+    updates: dict[str, str] = {}
+    approvals: list[Approval] = []
+    held: dict[tuple[str, str], dict[str, Any]] = {}
+    skill_features: dict[int, tuple[DriftedFeature, ...]] = {}
     for record in records:
         payload = _object(record.payload)
         if payload is None:
             continue
+        if _approves(payload, held):
+            server = _text(payload.get("server_id"))
+            approvals.append(Approval(record.ts, server))
+            if payload.get("record") == "pin":  # the whole tool list, as it is now
+                changes = [
+                    replace(c, settled=True) if c.server_id == server else c for c in changes
+                ]
+            alerts = [
+                replace(a, settled=True)
+                if a.server_id == server and a.code == BLOCKED_CODE and a.reason in HELD_REASONS
+                else a
+                for a in alerts
+            ]
         skill_link = rail_label(record.kind, payload)
         if skill_link is not None:
             # Skills record: fingerprint rail only; skills section builds from all records.
@@ -106,6 +168,8 @@ def load_board(db: Path) -> Board:
             if mark == "baseline":
                 mark = "pin"
             links_all.append(ChainLink(record.id, mark, label, record.ts))
+            if record.kind == "alert":
+                skill_features[record.id] = _features(payload)
             continue
         if payload.get("code") == "mcp_pin":
             _remember_server(servers, payload.get("server_id"))
@@ -118,6 +182,12 @@ def load_board(db: Path) -> Board:
         server_id = payload.get("server_id")
         _remember_server(servers, server_id)
         if record.kind == "artefact" and payload.get("tool_id") is None:
+            if payload.get("record") == "version" and (
+                payload.get("how") == "approved"
+                or payload.get("digest") == updates.get(_text(server_id))
+            ):
+                # The user approved what was there, or went back to it: nothing waits now.
+                updates.pop(_text(server_id), None)
             parsed = _pinned_tools(payload, params_by_server, schemas_by_server)
             if parsed is not None and isinstance(server_id, str):
                 tools_by_server[server_id] = parsed
@@ -148,6 +218,8 @@ def load_board(db: Path) -> Board:
             links_all.append(ChainLink(record.id, "call", tool, record.ts))
         elif record.kind == "alert":
             detail = _alert_detail(payload)
+            if payload.get("code") == UPDATE_CODE:
+                updates[_text(server_id)] = _text(payload.get("version"))
             alerts.append(
                 FrameAlert(
                     ts=record.ts,
@@ -155,6 +227,12 @@ def load_board(db: Path) -> Board:
                     detail=detail,
                     input_change=_text(payload.get("input_change")),
                     output_change=_text(payload.get("output_change")),
+                    server_id=_text(server_id),
+                    tool=_text(payload.get("tool_id")),
+                    reason=_text(payload.get("reason")),
+                    direction=_text(payload.get("direction")),
+                    component=_text(payload.get("component")),
+                    features=_features(payload),
                 )
             )
             links_all.append(ChainLink(record.id, "alert", detail, record.ts))
@@ -171,9 +249,14 @@ def load_board(db: Path) -> Board:
             for tool in tools_by_server.get(server_id, [])
         ]
     patterns: list[ToolEnvelope] = []
+    seen: dict[tuple[str, str], int] = {}
     if _has_envelope(db):
         for server_id in servers:
-            patterns.extend(envelopes(db, server_id))
+            found = envelopes(db, server_id)
+            patterns.extend(found)
+            seen.update({(server_id, item.tool): item.observations for item in found})
+    still_held = summarise(records).waiting
+    alerts = [replace(a, settled=False) if a.server_id in still_held else a for a in alerts]
     tools = tuple(tool for server_id in servers for tool in tools_by_server.get(server_id, []))
     skills = skills_board(records)
     return Board(
@@ -191,6 +274,32 @@ def load_board(db: Path) -> Board:
         servers=tuple(servers),
         empty=chain.count == 0 and not patterns and not skills.skills,
         skills=skills,
+        monitor=read_monitor(db),
+        skill_features=skill_features,
+        seen=seen,
+        updates=tuple(updates),
+        approvals=tuple(approvals),
+    )
+
+
+def read_monitor(db: Path) -> Monitor:
+    """What the files beside the store say about CIM's own processes."""
+    watch = read_watch_state(db)
+    sessions = [item for item in read_sessions(db) if item.running]
+    running = watch is not None and watch.running
+    down: list[str] = []
+    if watch is not None and running:
+        down = [
+            str(child.get("name", "unknown"))
+            for child in watch.children
+            if child.get("state") != "running"
+        ]
+    return Monitor(
+        watching=running or bool(sessions),
+        stopped=watch is not None and not running,
+        parts_down=tuple(down),
+        sessions=tuple(sorted({item.subject for item in sessions if item.subject})),
+        unsaved=waiting(db),
     )
 
 
@@ -283,6 +392,8 @@ def as_dict(board: Board) -> dict[str, Any]:
                 "detail": alert.detail,
                 "input_change": alert.input_change,
                 "output_change": alert.output_change,
+                "server_id": alert.server_id,
+                "tool": alert.tool,
             }
             for alert in board.alerts
         ],
@@ -308,7 +419,32 @@ def as_dict(board: Board) -> dict[str, Any]:
             for link in board.links
         ],
         "skills": skills_dict(board.skills) if board.skills is not None else None,
+        "monitor": {
+            "watching": board.monitor.watching,
+            "stopped": board.monitor.stopped,
+            "parts_down": list(board.monitor.parts_down),
+            "sessions": list(board.monitor.sessions),
+            "unsaved": board.monitor.unsaved,
+        },
     }
+
+
+def _approves(payload: dict[str, Any], held: dict[tuple[str, str], dict[str, Any]]) -> bool:
+    """Whether this record is an answer to `cim mcp-approve` (ADR-012).
+
+    What a provider offers first is approved without asking. That is not an answer: only a
+    marked tool list, or something that was held before, counts. `held` is kept up to date.
+    """
+    if payload.get("record") == "pin":
+        return payload.get("approved") is True
+    entries = payload.get("entries")
+    if payload.get("record") != "offer" or not isinstance(entries, dict) or not entries:
+        return False
+    waited = held.setdefault((_text(payload.get("server_id")), _text(payload.get("part"))), {})
+    if payload.get("status") == "held":
+        waited.update(entries)
+        return False
+    return all(name in waited and waited[name] == value for name, value in entries.items())
 
 
 def _remember_server(servers: list[str], server_id: object) -> None:
@@ -385,6 +521,25 @@ def _pinned_tools(
             )
         )
     return tools
+
+
+def _features(payload: dict[str, Any]) -> tuple[DriftedFeature, ...]:
+    raw = payload.get("features")
+    if not isinstance(raw, list):
+        return ()
+    found: list[DriftedFeature] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        values = item.get("values")
+        found.append(
+            DriftedFeature(
+                feature=_text(item.get("feature")),
+                how=_text(item.get("how")),
+                values=tuple(str(value) for value in values) if isinstance(values, list) else (),
+            )
+        )
+    return tuple(found)
 
 
 def _alert_detail(payload: dict[str, Any]) -> str:

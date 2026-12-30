@@ -23,7 +23,7 @@ uv run cim dashboard --db logs/cursor-playwright.sqlite --port 8765
 ```
 
 3. Open http://127.0.0.1:8765
-4. In a Cursor chat, use Playwright tools until **one tool** has **more than 30** calls (warm-up). The page should show calls stacking and **Record is safe**.
+4. In a Cursor chat, use Playwright tools until **one tool** has **more than 30** calls (warm-up). The page should show calls stacking and **CIM’s history is intact**.
 5. Then make **one unusual call** for that tool (new argument shape, a new value class such as a private IP in an argument, a first error, or a much larger result). Confirm a behaviour warning on the dashboard.
 
 ## Checks

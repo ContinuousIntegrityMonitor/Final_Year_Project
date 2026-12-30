@@ -18,6 +18,19 @@ AI-drafted by Hamza's assistant, 29 December 2026; not yet verified by H or F.
 | 8 | Gateway missed some replies | Proven: compressed replies and Windows line ends | Gateway changed | Fixed, `33bc7d4` |
 | 9 | Honest list in pages lost its first page | Proven: pages were kept per session | Pages kept by the server's page marker | Fixed, `33bc7d4` |
 | 10 | Skills corpus test, now and then | Proven: a program was named while it was still starting | Suggested: wait for its real name | **Open, waiting for Fasih**; suggested patch in the stage 2 pull request |
+| 11 | A skills test after the dashboard redesign | Proven: it looked for the old wording | Test checks the same rule in the new wording | Fixed, on the dashboard branch |
+
+## 11. A skills test looked for the old dashboard (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/skills/test_skills_board.py::test_a_changed_skill_file_is_not_all_clear_on_the_dashboard` |
+| **Failed on** | Linux (cloud), branch `t34-dashboard-plain-words`, before any commit |
+| **Cause** | **Proven:** the test checked the HTML class names and the English text of the page that the redesign replaced |
+
+**What we did next.** The rule it protects is unchanged: an edited skill must never look all clear. The test now checks that rule in the new wording.
+
+**Proof that it works again.** The test passes, and it still fails if the edited skill is left out of the cards.
 
 ## 10. A program left running was recorded under the wrong name (29 December 2026)
 
