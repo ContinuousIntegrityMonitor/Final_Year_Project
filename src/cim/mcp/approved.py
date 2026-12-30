@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from cim.mcp.guard import entry_digest
+from cim.mcp.inventory import entry_digest
 
 Entries = dict[str, Any]
 

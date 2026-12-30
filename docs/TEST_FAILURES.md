@@ -33,6 +33,47 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 23 | 46 tests of stages 2, 4 and 5 after stage 6 was added | Expected: they called something approved without a signature | The tests now sign it | Fixed, stage 6 |
 | 24 | The approval page lost a style in Chrome | Proven: the page's own security policy refused it | Style moved to the style sheet, test added | Fixed, stage 6 |
 | 25 | The dashboard believed an approval nobody signed | Proven: it read the record without checking the signature | It asks the same code as blocking mode | Fixed, stage 6 |
+| 26 | An honest backup was blocked | Proven: the test's stand-in tools listed no arguments | The stand-ins list them, as real servers do | Fixed, stage 7; one limit stays |
+| 27 | The usage list held more than it should | Proven: it also kept the warnings of a rule | Only websites, folders and programs are kept | Fixed, stage 7 |
+| 28 | The MCP side could not start with stages 6 and 7 together | Proven: four files needed each other in a circle | One function moved to another file | Fixed, stage 7 |
+
+## 28. The MCP side could not start with stages 6 and 7 together (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `test_threeway_proxy.py`, `test_sending.py` and `test_approved_in_proxy.py` in `tests/mcp/`: none could be loaded |
+| **What we saw** | `ImportError: cannot import name 'entry_digest' from partially initialized module 'cim.mcp.guard'` |
+| **Cause** | **Proven:** stage 6 made `drift.py` need `guard.py`, and stage 7 made `sending.py`, which `guard.py` uses, need `drift.py`. That is a circle |
+
+**Fix.** `entry_digest` moved from `guard.py` to `inventory.py`, unchanged.
+
+**Proof that it works.** Before the move, four of the MCP files could not be loaded on their own. After it, all six that were tried load, and the full run passes.
+
+## 27. The usage list held more than it should (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_threeway_proxy.py::test_the_address_of_a_remote_server_always_counts_as_used` |
+| **What we saw** | Three saved items where two websites were expected |
+| **Cause** | **Proven:** `needed()` also returned the rule's warnings, such as "brings in outside text" |
+
+**Fix.** It returns only websites, folders and programs. No wrong offer was possible, because warnings are never offered for removal.
+
+**Proof that it works.** The test failed before the change and passes after it.
+
+## 26. An honest backup was blocked (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_attack_5_honest_version_backs_up_to_the_approved_place` (stage 5) |
+| **What we saw** | With stage 7 added, the honest upload did not reach the server: 1 failed, 37 passed |
+| **Cause** | **Proven:** the test's stand-in tools listed no arguments. The new check saw a file that neither the rule nor the tool mentioned, and blocked it as hidden |
+
+**Fix.** The stand-in tools list their arguments now, as real servers do. The check was not loosened.
+
+**Proof that it works.** With the old stand-ins the test fails, with the new ones all 38 pass.
+
+**What remains.** A real server that does not list its arguments is blocked when a call names a folder that the rule does not (ADR-017, Limits).
 
 ## 25. The dashboard believed an approval nobody signed (30 December 2026)
 

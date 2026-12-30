@@ -13,6 +13,7 @@ from cim.approval.form import request_text
 from cim.approval.serve import make_server
 from cim.approval.waiting import overview, stored_tools
 from cim.common import wording
+from cim.common.approval import subject
 from cim.common.config import ConfigError, load_config
 from cim.common.policy import PolicyError, rules_path
 from cim.common.runtime import utc_now
@@ -75,7 +76,7 @@ def show(db: DbOption = None, config: ConfigOption = None) -> None:
         raise typer.Exit(code=1) from exc
     for rule in view.approved:
         typer.echo(f"approved: {wording.title(rule)}")
-        for line in wording.sentences(rule):
+        for line in (*wording.sentences(rule), *view.unused.get(subject(rule), ())):
             typer.echo(f"  {line}")
     for item in view.waiting:
         typer.echo(f"waiting for your decision: {item.title}")

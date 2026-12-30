@@ -21,6 +21,8 @@ from cim.common.policy import Action, decide, rules_path
 from cim.common.schema.mcp import McpPinPayload
 from cim.common.session import SessionMark, marks_path
 from cim.common.store import BaselineStore
+from cim.common.threeway import ENOUGH_USES, Ability
+from cim.common.usage import Usage
 from cim.dashboard.board import read_board
 from cim.dashboard.page import render_page
 from cim.mcp.events import append_mcp
@@ -373,3 +375,28 @@ def test_the_dashboard_names_a_forged_approval(store: Path) -> None:
 def test_the_dark_colours_follow_the_system() -> None:
     dark = STYLE.split("@media (prefers-color-scheme: dark)")[1]
     assert "color-scheme: dark;" in dark.split("body")[0] and "data-theme" not in dark
+
+
+def test_the_page_says_what_the_tool_declares_and_the_rule_leaves_out(tmp_path: Path) -> None:
+    path = tmp_path / "cim.sqlite"
+    fields = {"command": {"type": "string"}, "file_path": {"type": "string"}}
+    schema = {"type": "object", "properties": fields}
+    pin(path, {"name": "send", "description": "Send mail", "inputSchema": schema})
+    rules_path(path).write_text(RULE, encoding="utf-8")
+    (item,) = waiting_items(path)
+    assert "It says it can run code. Your rule does not mention this." in item.warnings
+    assert "It says it can use files on this computer. Your rule does not mention this." in (
+        item.warnings
+    )
+
+
+def test_an_approved_website_that_is_never_used_is_shown(store: Path, page: Page) -> None:
+    page.send([*approve(store, "a.example", "b.example"), ("passphrase", WORDS)])
+    (rule,) = overview(store).approved
+    usage = Usage(store)
+    assert "never done so" not in page.get()
+    for _ in range(ENOUGH_USES):
+        usage.add(rule, frozenset({Ability("website", "a.example")}))
+    (lines,) = overview(store).unused.values()
+    assert len(lines) == 1 and "b.example" in lines[0]
+    assert "never done so" in page.get()

@@ -30,7 +30,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 
 from cim.mcp.framing import Direction
-from cim.mcp.inventory import hashable
+from cim.mcp.inventory import entry_digest
 from cim.mcp.sending import SendRules
 
 Part = Literal["tools", "prompts", "resources", "resource_templates", "startup", "prompt_text"]
@@ -73,6 +73,8 @@ REASONS: dict[str, str] = {
     "bad_rules": "a call, because the rules file could not be read",
     "rule_changed": "a tool that changed after its rule was approved",
     "new_place": "a call to a place that is not approved",
+    "new_folder": "a call that uses a folder that is not approved",
+    "undeclared": "a call that does something neither the user nor the tool's maker mentioned",
     "send_after_private_read": "a call that could send private data that was read earlier",
     "known_secret": "a message that contains a password or key",
 }
@@ -136,12 +138,6 @@ class _Listing:
 
 
 _Key = tuple[str, str, int | str]  # session, type of the id, id: 5, "5" and true stay apart
-
-
-def entry_digest(value: Any) -> str:
-    """One digest per JSON value, whatever its key order. Works for any text JSON can carry."""
-    text = json.dumps(hashable(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-    return hashlib.sha256(text.encode("ascii")).hexdigest()
 
 
 def read_message(raw: bytes) -> Any:

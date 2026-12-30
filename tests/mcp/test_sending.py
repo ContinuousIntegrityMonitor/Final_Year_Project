@@ -31,7 +31,9 @@ from signing import approve_file
 KEY = "zq7RkT2mWv9LpX4sBn8YcJ6dHf3GaE5u"  # made up, gitleaks:allow
 RECORD = "Ali Raza, bed 4, asthma"
 NAMES = ("get_record", "search", "fetch", "send_mail", "upload", "read_file", "write_file", "run")
-TOOLS = [{"name": name, "inputSchema": {"type": "object"}} for name in NAMES]
+FIELDS = ("id", "query", "url", "to", "body", "file", "path", "text", "command")
+SCHEMA = {"type": "object", "properties": {field: {"type": "string"} for field in FIELDS}}
+TOOLS = [{"name": name, "inputSchema": SCHEMA} for name in NAMES]
 RULES = """
 private_paths = ["*/patients/*"]
 
