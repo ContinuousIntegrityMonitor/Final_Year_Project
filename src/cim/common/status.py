@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from cim.common.approval import ApprovalError, Approvals, read_approvals
 from cim.common.runtime import Session, WatchState, read_sessions, read_watch_state
 from cim.common.store import BaselineStore, StoredArtefact, StoredRecord
 from cim.mcp.journal import waiting
@@ -112,7 +113,11 @@ def load_status(db: Path) -> Status:
         chain = store.verify_chain()
         records = store.read_records()
     skills = skills_board(records)
-    mcp = summarise(records)
+    try:
+        approvals = read_approvals(db)
+    except ApprovalError:  # then no approval counts, and what was approved shows as waiting
+        approvals = Approvals()
+    mcp = summarise(records, approvals)
     findings = _skill_findings(skills, records) + _mcp_findings(mcp)
     codes = [_code(record) for record in records if record.kind == "alert"]
     return Status(

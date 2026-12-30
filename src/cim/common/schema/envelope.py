@@ -8,6 +8,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from cim.common.schema.alerts import ALERT_PAYLOADS
+from cim.common.schema.approval import parse_approval
 from cim.common.schema.canonical import canonical_json
 from cim.common.schema.mcp import (
     McpArtefactPayload,
@@ -111,7 +112,9 @@ class Event(BaseModel):
         elif self.artefact.type in ("mcp_server", "mcp_tool") and self.kind in _MCP_PAYLOADS:
             self._check_mcp()
         elif self.artefact.type == "monitor":
-            raise ValueError("a monitor artefact carries alerts only")
+            if self.kind != "artefact" or self.artefact.component != "approvals":
+                raise ValueError("a monitor artefact carries alerts only")
+            parse_approval(self.payload)  # v1.3: the user's signed answers (ADR-016)
         return self
 
     def _check_mcp(self) -> None:

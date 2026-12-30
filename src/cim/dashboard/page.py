@@ -82,7 +82,7 @@ def render_page(
         f'<body data-demo-token="{_e(demo_token) if demo else ""}"{" data-live" if live else ""}>',
         '<a class="skip" href="#main">Skip to the page</a>',
         '<div class="shell">',
-        _rail(cards),
+        _rail(len(cards) + len(board.rules.waiting)),
         '<main id="main" tabindex="-1">',
         f'<div id="offline" role="alert" hidden>{_OFFLINE}</div>',
         _part("alarm", _alarm(board)),
@@ -134,8 +134,8 @@ def _state(state: str, text: str, tag: str = "span") -> str:
     return f'<{tag} class="state {state}">{_icon(state)}<span>{_e(text)}</span></{tag}>'
 
 
-def _rail(cards: list[words.Attention]) -> str:
-    number = f'<b aria-label="{len(cards)} to look at">{len(cards)}</b>' if cards else ""
+def _rail(waiting: int) -> str:
+    number = f'<b aria-label="{waiting} to look at">{waiting}</b>' if waiting else ""
     main = _part(
         "rail-main",
         '<ul><li><a href="#home">Home</a></li>'
@@ -195,7 +195,7 @@ def _home(board: Board, cards: list[words.Attention]) -> str:
 
 def _where(board: Board, cards: list[words.Attention]) -> str:
     """What is where, one row each, with the problem on the row it belongs to."""
-    if board.empty and not cards:
+    if board.empty and not cards and not board.rules.waiting:
         return ""
     providers, skills = words.providers(board), words.skills(board)
     tools = [thing for item in providers for thing in item.tools]
@@ -228,6 +228,14 @@ def _where(board: Board, cards: list[words.Attention]) -> str:
         for link, title, about, state in rows
     )
     body = f'<ul class="rows where">{listed}</ul>'
+    if board.rules.waiting:
+        body += '<h2>Waiting for your decision</h2><ul class="rows">'
+        body += "".join(
+            f'<li><a href="#waiting">{_e(rule.title)}</a></li>'
+            for rule in board.rules.waiting[:LATEST_SHOWN]
+        )
+        more = len(board.rules.waiting) - LATEST_SHOWN
+        body += f'<li><a href="#waiting">And {more} more</a></li></ul>' if more > 0 else "</ul>"
     if cards:
         items = "".join(
             f'<li><a href="#issue-{_key(card.key)}">{_e(card.title)}</a></li>'
@@ -263,7 +271,8 @@ def _summed(cards: list[words.Attention], kind: str, things: list[words.Thing]) 
 
 
 def _look(board: Board, cards: list[words.Attention]) -> str:
-    if not cards:
+    waiting = _waiting(board)
+    if not cards and not waiting:
         text = (
             "Nothing right now. When a tool or skill is changed or behaves unusually, it shows up "
             "here with what happened and what you can do."
@@ -275,8 +284,33 @@ def _look(board: Board, cards: list[words.Attention]) -> str:
         "Read what happened and decide what to do. A warning alone does not stop anything. Where "
         "CIM did stop something, it says so."
     )
-    body = "".join(_issue(card) for card in cards)
+    body = waiting + "".join(_issue(card) for card in cards)
     return _part("issues", f'{_heading("Needs a look", lead)}<div class="issues">{body}</div>')
+
+
+def _waiting(board: Board) -> str:
+    """The rules `cim rules review` asks about. Deciding happens there, never on this page."""
+    if not board.rules.waiting:
+        return ""
+    items = []
+    for rule in board.rules.waiting:
+        warnings = "".join(f"<li>{_state('attention', warning)}</li>" for warning in rule.warnings)
+        parts = [("What it allows", _lines(list(rule.sentences)))]
+        if rule.changes:
+            parts.append(("What is different from your rule now", _lines(list(rule.changes))))
+        if warnings:
+            parts.append(("Think about this first", f"<ul>{warnings}</ul>"))
+        if rule.covered:
+            parts.append(("Until you decide", "The rule you approved earlier stays in force."))
+        shown = "".join(f"<dt>{name}</dt><dd>{text}</dd>" for name, text in parts)
+        items.append(f"<li><h3>{_e(rule.title)}</h3><dl>{shown}</dl></li>")
+    return (
+        '<article class="issue" id="waiting"><header>'
+        '<h2 tabindex="-1">Waiting for your decision</h2></header>'
+        "<p>You decide in a separate window, so that your assistant can’t decide for you. Open a "
+        "terminal yourself, type <code>cim rules review</code> and press Enter. Don’t ask your "
+        f'assistant to do it.</p><ul class="rows waiting">{"".join(items)}</ul></article>'
+    )
 
 
 def _issue(card: words.Attention) -> str:

@@ -17,15 +17,14 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from cim.common.approval import ApprovedRules
 from cim.common.policy import (
     PRIVATE_PATHS,
     Action,
     PolicyError,
     decide,
     find_rule,
-    load_policy,
     private_match,
-    rules_path,
 )
 from cim.common.runtime import run_dir
 from cim.common.schema.policy import Policy, Role, Rule
@@ -41,7 +40,7 @@ REASONS = {
     "send_after_private_read": (
         "private data was read earlier in this session, and this could send it out"
     ),
-    "protected": "it would change CIM's own records, rules or settings",
+    "protected": "it would change CIM's own records or settings",
     "mark_failed": "CIM could not note that private data is being read",
     "not_understood": "CIM could not read the agent's message",
     "check_failed": "CIM's own check failed",
@@ -87,7 +86,7 @@ def check(step: Step, store: Path) -> Answer:
     carried = CarriedFiles(store)
     marked_by: str | None = None
     try:
-        policy = load_policy(rules_path(store))
+        policy = ApprovedRules(store).policy()
     except PolicyError:
         # The user's private folders are not known, so any read could be one of them.
         policy, marked_by = Policy(), "rules unreadable"
@@ -255,7 +254,7 @@ def _guarded(store: Path) -> Iterator[str]:
     yield f"{full}-wal"
     yield f"{full}-shm"
     yield str(run_dir(full))
-    yield str(rules_path(full))
+    # Not the rules file: the agent is asked to fill it in, and it is only a proposal (ADR-016).
 
 
 def _under(path: str, guarded: Iterable[str]) -> bool:

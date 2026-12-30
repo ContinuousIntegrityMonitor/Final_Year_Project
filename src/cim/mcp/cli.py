@@ -25,9 +25,12 @@ from typing import Annotated, Any, Literal
 
 import typer
 
+from cim.common.approval import ApprovalError, Signer, read_approvals
 from cim.common.config import CimConfig, ConfigError, load_config
+from cim.common.runtime import utc_now
 from cim.common.store import BaselineStore
 from cim.mcp.approvals import Offer, StoreApprovals
+from cim.mcp.approved import in_force
 from cim.mcp.drift import diff_tools, pinned_tools, record_sweep, server_artefact, write_pin
 from cim.mcp.envelope import envelopes
 from cim.mcp.http_gateway import load_gateway_config, run_gateway
@@ -226,7 +229,7 @@ def approved_entries(db: Path, server_id: str, part: str) -> dict[str, Any]:
         if part == "tools":
             tools = pinned_tools(store, server_id) or []
             return {str(tool.get("name")): tool for tool in tools}
-        found: dict[str, Any] = {}
+        said = []
         for record in store.read_records():
             if record.kind != "artefact":
                 continue
@@ -237,10 +240,8 @@ def approved_entries(db: Path, server_id: str, part: str) -> dict[str, Any]:
                 and payload.get("part") == part
                 and payload.get("status") == "approved"
             ):
-                # Prompt texts are approved one at a time, every other part as a whole.
-                kept = found if part == "prompt_text" else {}
-                found = {**kept, **payload["entries"]}
-        return found
+                said.append(payload["entries"])
+    return in_force(part, said, read_approvals(db).signed_offers(server_id, part)) or {}
 
 
 def describe_offer(offer: Offer, approved: Mapping[str, Any]) -> list[str]:
@@ -276,20 +277,27 @@ def review_offers(
     *,
     say: Callable[[str], None],
     ask: Callable[[str], bool],
+    sign: Callable[[], Signer],
 ) -> int:
-    """Show each waiting version and approve the ones the user agrees to. Returns the exit code."""
+    """Show each waiting version and approve the ones the user agrees to. Returns the exit code.
+
+    `sign` asks for the passphrase. It is called once, after the first yes.
+    """
     offers = approvals.waiting()
     if not offers:
         say("nothing is waiting for approval")
         return 0
     left = 0
+    signer: Signer | None = None
     for offer in offers:
         for line in describe_offer(offer, approved(offer.part)):
             say(line)
         if not ask(f"Approve this {_PART_NAMES[offer.part]}?"):
             say("  not approved; it stays blocked")
             left += 1
-        elif approvals.approve(offer):
+            continue
+        signer = signer or sign()
+        if approvals.approve(offer, signer):
             say("  approved")
         else:
             say("  NOT approved: the server offered another version meanwhile; run this again")
@@ -306,8 +314,8 @@ def mcp_approve(
 ) -> None:
     """Look at what blocking mode holds back for a server, and approve it or not."""
     if not sys.stdin.isatty():
-        # An agent runs commands without a terminal. This is a hurdle, not a wall: a separate
-        # user for CIM is what really keeps an agent out.
+        # An agent can open a terminal of its own, so this only gives a clear message.
+        # The passphrase is what keeps an agent out (ADR-016).
         typer.echo("cim mcp-approve: run this yourself in a terminal; nothing changed", err=True)
         raise typer.Exit(code=2)
     try:
@@ -330,12 +338,24 @@ def mcp_approve(
     approvals = StoreApprovals(
         settings.db, server, origins[0], lambda: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
-    code = review_offers(
-        approvals,
-        lambda part: approved_entries(settings.db, server, part),
-        say=typer.echo,
-        ask=lambda question: typer.confirm(question, default=False),
-    )
+
+    def sign() -> Signer:
+        words = typer.prompt("Your CIM passphrase", hide_input=True)
+        return Signer(settings.db, words, utc_now)
+
+    try:
+        if read_approvals(settings.db).approver is None:
+            raise ApprovalError("set your passphrase first, with: cim rules review")
+        code = review_offers(
+            approvals,
+            lambda part: approved_entries(settings.db, server, part),
+            say=typer.echo,
+            ask=lambda question: typer.confirm(question, default=False),
+            sign=sign,
+        )
+    except ApprovalError as exc:
+        typer.echo(f"cim mcp-approve: {exc}; nothing changed", err=True)
+        raise typer.Exit(code=2) from exc
     raise typer.Exit(code=code)
 
 

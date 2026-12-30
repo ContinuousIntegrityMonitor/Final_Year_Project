@@ -26,6 +26,43 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 16 | An approved website was refused after a private read | Proven: stages 3 and 4 did not match | A fully understood `curl` counts as sending | Fixed, in stage 4 |
 | 17 | No skill could be loaded after a private read | Proven: the hook did not know the `Skill` tool | Loading is allowed, its commands are checked | Fixed, in stage 4 |
 | 18 | A key read with `Monitor` did not mark the session | Proven: it was not treated as a command | It is now read like any command | Fixed, in stage 4 |
+| 19 | A key split over two fields was not found | Proven: a field name ended up between the halves | Values are joined first | Fixed, in stage 5 |
+| 20 | A resource name was taken for a computer's address | Proven: every name was read as a place | It must look like an address | Fixed, in stage 5 |
+| 21 | The secret scan took a made-up key for a real one | Proven: the tests need such a value | The lines carry the scanner's mark | Fixed, in stage 5 |
+| 22 | A test expected CIM to allow packing a private file | Proven: wrong test | Tests check both cases | Fixed, in stage 5 |
+| 23 | 46 tests of stages 2, 4 and 5 after stage 6 was added | Expected: they called something approved without a signature | The tests now sign it | Fixed, stage 6 |
+| 24 | The approval page lost a style in Chrome | Proven: the page's own security policy refused it | Style moved to the style sheet, test added | Fixed, stage 6 |
+| 25 | The dashboard believed an approval nobody signed | Proven: it read the record without checking the signature | It asks the same code as blocking mode | Fixed, stage 6 |
+
+## 25. The dashboard believed an approval nobody signed (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_dashboard_words.py::test_an_approved_version_no_longer_needs_a_look` |
+| **Failed on** | Linux (cloud), when stage 6 was joined with the new dashboard. No earlier version on GitHub has both |
+| **Cause** | **Proven:** the dashboard took a changed tool off "Needs a look" as soon as a record said "approved". Any program on the computer can add such a record |
+
+**What we did next.** The test failed only because `approve` now needs the user's signature. Reading why showed the real fault. The dashboard now counts a version as approved only when the user signed it, like blocking mode and `cim status`.
+
+**Proof that it works.** A new case, `forged`, adds the record without a signature: the tool stays under "Needs a look". With the check switched off on purpose, that case fails.
+
+## 24. The approval page lost a style in Chrome (29 December 2026)
+
+Found by looking at the page in Chrome. No test had noticed it.
+
+**Why it happened (proven).** The page forbids styles inside a tag, so that text from a tool can never change how the page looks. One heading had such a style.
+
+**Fix and proof.** The style is in the style sheet now, a test checks that none comes back, and Chrome reports nothing in light and dark.
+
+## 23. 46 tests failed when stage 6 was added (29 December 2026)
+
+**Why it happened.** Expected. Those tests wrote a rule into the rules file, or approved a changed tool, and took that as the user's yes. Since stage 6 only the user's signature counts (ADR-016).
+
+**What we did next.** The tests sign what they call approved, with `tests/signing.py`. Several also check that the same thing without a signature has no effect. One test tries the attack itself: a program opens its own terminal and answers "y". It must fail, and it does.
+
+**Can the tests fail?** With the signature check switched off on purpose, two tests failed at once: a rule signed with another key, and a signed rule that was changed afterwards.
+
+**Smaller ones, same day, all in the tests themselves:** a test file older than the code it tests (1 test), a wrong call in a test's set-up (18 tests), an old sentence (1 test) and one exact colour (1 test). Each was corrected and passes.
 
 ## 22. A test expected CIM to allow packing a private file (29 December 2026)
 

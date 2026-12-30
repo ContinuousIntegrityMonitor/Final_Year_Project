@@ -50,5 +50,5 @@ A split attack reads private data in one place and sends it from another. Each h
 - `fixed_places` is a promise by the user. CIM does not check it; only the sandbox (stage 8) can.
 - On Windows a network path (`\\host\share`) counts as private without being opened. Work on a network drive, or on WSL files from Windows, therefore marks the session.
 - Known secret values are not in the format. They must not be written to this file.
-- The rules file does not yet prove that the user approved it. That is stage 6.
+- The rules file does not prove that the user approved it. Since stage 6 it is only a proposal, and callers use the signed rules instead ([ADR-016](ADR-016-only-the-user-approves.md)).
 - A mark is not in the hash-chained evidence store. A record of it needs a new contract version.

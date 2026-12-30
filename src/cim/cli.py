@@ -34,6 +34,7 @@ from typing import Annotated
 import typer
 
 from cim import __version__
+from cim.approval import cli as approval_cli
 from cim.common import status as monitor_status
 from cim.common import watchdog
 from cim.common.config import CimConfig, ConfigError, load_config, starter_toml
@@ -84,6 +85,7 @@ def main() -> None:
     """CIM command group."""
 
 
+approval_cli.register(app)
 mcp_cli.register(app)
 skills_cli.register(app)
 

@@ -15,6 +15,7 @@ import pytest
 from test_sending import KEY, RECORD, Session, _own_home  # noqa: F401 - the fixture is used
 
 from cim.common.policy import rules_path
+from signing import approve_file
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the hook tests use sh paths")
 
@@ -53,6 +54,7 @@ def _approve_zip(chat: Session) -> None:
     with rules_path(chat.db).open("a", encoding="utf-8") as rules:
         rules.write('\n[[rules]]\nkind = "agent"\nname = "command"\n')
         rules.write('roles = ["runs_code"]\nprograms = ["zip"]\n')
+    approve_file(chat.db)
 
 
 @pytest.fixture

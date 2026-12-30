@@ -454,6 +454,40 @@ def _cim_cards(board: Board) -> list[Attention]:
                 technical=[f"cim watch: {name} is not running" for name in monitor.parts_down],
             )
         )
+    rules = board.rules
+    if rules.problem:
+        cards.append(
+            Attention(
+                key="cim-rules",
+                kind="cim",
+                title="CIM can’t trust your rules right now",
+                where="CIM itself",
+                last_ts="",
+                happened=["The file with your rules, or your saved answers, can’t be used."],
+                meaning="It can be a typing mistake in the file. Someone may also have changed it.",
+                advice="Ask the person who set up CIM to look at it. Until then, don’t count on "
+                "your rules.",
+                technical=[rules.problem],
+            )
+        )
+    if rules.refused:
+        cards.append(
+            Attention(
+                key="cim-refused",
+                kind="cim",
+                title="CIM ignored an approval that did not come from you",
+                where="CIM itself",
+                last_ts="",
+                happened=[
+                    f"{count(rules.refused, 'saved approval')} did not carry the mark of your "
+                    "passphrase."
+                ],
+                meaning="A program may have tried to approve something in your name. CIM does not "
+                "use such an approval.",
+                advice="Ask someone you trust with computers to find out what wrote it.",
+                technical=["Details: cim rules show"],
+            )
+        )
     skill_alerts = board.skills.alerts if board.skills is not None else ()
     gaps: list[FrameAlert | SkillAlert] = [
         *(a for a in board.alerts if a.code in MONITOR_CODES | MISSED_CODES),
@@ -573,7 +607,8 @@ def _description(schema: str) -> str:
 
 def summary(board: Board, cards: list[Attention]) -> Summary:
     """The first thing on the page: one answer to "is everything all right?"."""
-    if board.empty and not cards:
+    waiting = len(board.rules.waiting)
+    if board.empty and not cards and not waiting:
         return Summary(
             "empty",
             "Nothing to show yet",
@@ -590,11 +625,21 @@ def summary(board: Board, cards: list[Attention]) -> Summary:
         )
     if cards:
         verb = "needs" if len(cards) == 1 else "need"
+        also = (
+            f", and {count(waiting, 'rule')} {_waits(waiting)} for your decision" if waiting else ""
+        )
         return Summary(
             "attention",
-            f"{count(len(cards), 'thing')} {verb} a look",
+            f"{count(len(cards), 'thing')} {verb} a look{also}",
             "This does not have to mean something is wrong. Read what happened and check "
             "whether you expected it.",
+        )
+    if waiting:
+        return Summary(
+            "attention",
+            f"{count(waiting, 'rule')} {_waits(waiting)} for your decision",
+            "Nothing else needs a look. A rule says what a tool or skill may do, and it only "
+            "counts after you approve it.",
         )
     things = [thing for item in providers(board) for thing in item.tools] + skills(board)
     learning = sum(1 for thing in things if thing.state == "learning")
@@ -610,6 +655,10 @@ def summary(board: Board, cards: list[Attention]) -> Summary:
         "Everything looks normal",
         "Your tools and skills are unchanged and behave the way they usually do.",
     )
+
+
+def _waits(number: int) -> str:
+    return "waits" if number == 1 else "wait"
 
 
 def happenings(board: Board) -> list[Happening]:
