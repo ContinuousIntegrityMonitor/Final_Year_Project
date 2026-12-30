@@ -26,6 +26,10 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 16 | An approved website was refused after a private read | Proven: stages 3 and 4 did not match | A fully understood `curl` counts as sending | Fixed, in stage 4 |
 | 17 | No skill could be loaded after a private read | Proven: the hook did not know the `Skill` tool | Loading is allowed, its commands are checked | Fixed, in stage 4 |
 | 18 | A key read with `Monitor` did not mark the session | Proven: it was not treated as a command | It is now read like any command | Fixed, in stage 4 |
+| 40 | One of four writers got too few turns, on GitHub | Proven: a writer that has just saved can take the lock again at once | Writers now queue for their turn | Fixed on the stage 2 branch |
+| 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
+| 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
+| 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 
 ## 18. A key read with `Monitor` did not mark the session (30 December 2026)
 
@@ -115,6 +119,39 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 **What we did next.** The rule it protects is unchanged: an edited skill must never look all clear. The test now checks that rule in the new wording.
 
 **Proof that it works again.** The test passes, and it still fails if the edited skill is left out of the cards.
+
+## 40 to 43. Four timing tests that fail when saving is slow or the machine is fast (30 December 2026)
+
+Numbers 11 to 39 are left for the later branches.
+
+**Measured on Hamza's laptop** (Linux in WSL2, Docker, stage 4 commit `e9ceb33`): one save takes about 40 ms, and up to 212 ms. Our own clearing of Linux's file cache is **not** the cause: without it saves took 36 to 39 ms, with it 38 to 45 ms. In the cloud the same tests were run with every save slowed down; a busy processor alone did not make the watcher test fail there.
+
+### 40. A writer did not get its turn
+
+- **Test:** `tests/common/test_store.py::test_a_writer_gets_its_turn_between_writers_that_never_pause`. Failed on GitHub, `c370fa3` (PR #95): `assert 1 >= 3`. Its store code is that of stage 2.
+- **Why:** entry 5 made writers look for the lock often. But a writer that has just saved can ask again at once, before the others look. The shorter that gap, the more often they miss it.
+- **What we did:** a writer that waits next holds a second lock, on the small file `<store>.turn`. One that has just saved must get that first, so it cannot jump ahead. If the file cannot be used, writers wait as before.
+- **Proof:** `test_a_writer_that_has_just_saved_cannot_jump_the_queue` checks the order ten times and does not depend on speed. In the cloud, four writers that never pause: the longest wait went from 4.95 to 0.93 s (lock held 60 ms) and from 6.87 to 1.33 s (100 ms).
+
+### 41. A healthy skills watcher was reported as hung
+
+- **Test:** `tests/sys/test_t13_pipeline.py::test_the_pipeline_end_to_end`: `assert (1, 0) == (0, 0)`. Seen in the full run and again alone.
+- **The event:** `collector_restarted`, component `skills-watcher`, reason `hung`, 1 restart.
+- **Why:** the watcher gives no heartbeat while it scans. `cim watch` stops a watcher that has been silent for three heartbeats. In the test that is 3 seconds.
+- **For users:** the default heartbeat is 10 s, so a scan has to take more than 30 s. That is unlikely with a few skills, but possible with many skills or a very slow disk. The watcher is then restarted, scans again and is stopped again, until `cim watch` gives up on it.
+- **Suggested fix:** a heartbeat between two skills during a scan. A scan that is really stuck on one skill would still be noticed. The scan is in the skills code, so this needs Fasih.
+
+### 42. The skills watcher heartbeat test
+
+- **Test:** `tests/common/test_watchdog.py::test_the_skills_watcher_beats_from_its_own_loop`, mostly `assert 2 <= 1`, sometimes too few heartbeats.
+- **Why:** the second scan starts 0.6 s after the first one **ends**, and the test stops after 0.9 s. A first scan of about 0.3 s is already too slow, and it took 0.17 to 0.81 s here. With every save 40 ms slower it failed 3 of 3 times in the cloud. CIM itself does nothing wrong.
+- **Suggested to Fasih:** wait until the second scan has happened, with a generous limit, instead of a fixed 0.9 s.
+
+### 43. The test of the added delay
+
+- **Test:** `tests/mcp/test_blocking_proxy.py::test_added_delay_p95_under_50ms`: `TimeoutExpired` after 30 s.
+- **Why:** after the last call the proxy still saves what is waiting. That took 7.7 to 25.7 s here, and the test allows 30 s. The delay that the test is about was 0.8 to 1.2 ms (limit 50 ms). No call is lost if the proxy is stopped early (ADR-011).
+- **Suggested fix:** give the shutdown more time and leave the 50 ms limit as it is.
 
 ## 10. A program left running was recorded under the wrong name (29 December 2026)
 
