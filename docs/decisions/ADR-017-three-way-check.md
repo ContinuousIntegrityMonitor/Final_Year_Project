@@ -54,4 +54,5 @@ The shared rules (ADR-013) know only what the user approved. They cannot tell a 
 - A relative path is not checked, because only the server knows where it starts.
 - A hidden folder is noticed only in an argument whose name says that it is a file or folder.
 - A server whose tools do not list their arguments is blocked when a call names a folder that its rule does not.
+- An offer can be wrong when a use was not counted: one that cannot be saved within 0.25 seconds is saved with a later use, and is lost if the program ends first. So the page says "CIM has not seen it do so", not "never".
 - An offer may name the last website of a rule with `fixed_places`. Removing it must also remove `fixed_places`, or the rules file is refused.
