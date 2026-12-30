@@ -77,7 +77,7 @@ def drift_alert(**extra: Any) -> dict[str, Any]:
 
 
 def test_versions() -> None:
-    assert CONTRACT_VERSION == "1.3.0"
+    assert CONTRACT_VERSION == "1.4.0"
     assert SCHEMA_VERSION == 1  # additions only: the event shape a 1.0 reader expects is unchanged
 
 

@@ -89,6 +89,20 @@ class McpOfferPayload(_Strict):
     entries: dict[str, Any]
 
 
+class McpVersionPayload(_Strict):
+    """kind = 'artefact', record = 'version': the user chose the files a local server runs.
+
+    It counts only with the user's signature under its digest (`offer_answer`, part `files`).
+    The files are in `<store>.versions/`, under `digest`.
+    """
+
+    record: Literal["version"]
+    server_id: str
+    digest: str = Field(pattern=SHA256)
+    command: list[str] = Field(min_length=1)
+    how: Literal["approved", "rolled_back"]
+
+
 class McpIntegrityPayload(_Strict):
     """kind = 'integrity': a change to a server install or tool descriptor."""
 

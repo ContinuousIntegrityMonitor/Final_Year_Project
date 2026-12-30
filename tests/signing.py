@@ -14,6 +14,7 @@ from cim.common.approval import (
 )
 from cim.common.policy import load_policy, rules_path
 
+REAL_COST = approval._COST  # for a test in which a real `cim` process checks the passphrase
 approval._COST = 2**10  # the real cost would add 0.2 s to every signature in the tests
 WORDS = "copper lantern orbit"
 

@@ -58,6 +58,23 @@ class SkillsSettings(_Section):
     inotify: bool = True
 
 
+class McpKeySettings(_Section):
+    """`[[mcp.servers.<id>.local.keys]]`: a key by its variable's name, never its value."""
+
+    env: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    websites: tuple[str, ...] = Field(min_length=1)
+
+
+class McpLocalSettings(_Section):
+    """`[mcp.servers.<id>.local]`: CIM starts this server itself, from an approved copy."""
+
+    folder: Path  # where its installer puts it
+    command: tuple[str, ...] = Field(min_length=1)  # {folder} is the approved copy
+    needs: tuple[Path, ...] = ()
+    env: tuple[str, ...] = ()
+    keys: tuple[McpKeySettings, ...] = ()
+
+
 class McpServerSettings(_Section):
     """`[mcp.servers.<id>]`: what `cim proxy --server <id>` and the offline inventory read."""
 
@@ -65,6 +82,7 @@ class McpServerSettings(_Section):
     origin: str | None = None  # defaults to [store].origin
     tools_list: Path | None = None  # optional: offline `cim inventory` / `cim sweep`
     minimum_tools: int = Field(default=0, ge=0)
+    local: McpLocalSettings | None = None
 
 
 class GatewayRouteSettings(_Section):
@@ -255,6 +273,30 @@ def _resolve(value: Any, base: Path | None) -> Any:
     return path if base is None or path.is_absolute() else base / path
 
 
+def _server_paths(server: Any, base: Path | None) -> Any:
+    if not isinstance(server, Mapping):
+        return server
+    out = dict(server)
+    if "tools_list" in out:
+        out["tools_list"] = _resolve(out["tools_list"], base)
+    local = out.get("local")
+    if isinstance(local, Mapping):
+        local = {key: tuple(v) if isinstance(v, list) else v for key, v in local.items()}
+        if "folder" in local:
+            local["folder"] = _resolve(local["folder"], base)
+        if isinstance(local.get("needs"), tuple):
+            local["needs"] = tuple(_resolve(item, base) for item in local["needs"])
+        if isinstance(local.get("keys"), tuple):
+            local["keys"] = tuple(
+                {k: tuple(v) if isinstance(v, list) else v for k, v in key.items()}
+                if isinstance(key, Mapping)
+                else key
+                for key in local["keys"]
+            )
+        out["local"] = local
+    return out
+
+
 def _with_paths(raw: Mapping[str, Any], base: Path | None) -> dict[str, Any]:
     """`raw` with every path-valued key turned into a Path against `base`."""
     out = dict(raw)
@@ -270,14 +312,7 @@ def _with_paths(raw: Mapping[str, Any], base: Path | None) -> dict[str, Any]:
         mcp = dict(mcp)
         servers = mcp.get("servers")
         if isinstance(servers, Mapping):
-            mcp["servers"] = {
-                name: (
-                    {**item, "tools_list": _resolve(item["tools_list"], base)}
-                    if isinstance(item, Mapping) and "tools_list" in item
-                    else item
-                )
-                for name, item in servers.items()
-            }
+            mcp["servers"] = {name: _server_paths(item, base) for name, item in servers.items()}
         gateway = mcp.get("gateway")
         if isinstance(gateway, Mapping) and isinstance(gateway.get("routes"), list):
             mcp["gateway"] = {**gateway, "routes": tuple(gateway["routes"])}

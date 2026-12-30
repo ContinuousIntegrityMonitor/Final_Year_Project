@@ -77,7 +77,8 @@ def sentences(rule: Rule) -> list[str]:
         lines.append(PROMISE)
     if rule.folders:
         check = (
-            "CIM checks the folders that a call names, not what the provider does by itself."
+            "CIM checks the folders that a call names. What the provider does by itself is "
+            "limited only when CIM starts it in a sandbox."
             if rule.kind == "mcp"
             else "CIM does not check this yet."
         )

@@ -71,6 +71,15 @@ Additions only. They sit under a `monitor` artefact with component `approvals` a
 
 A record can have the right shape and still not count: `cim.common.approval` checks the signature and the number.
 
+### 1.4.0: updates and rollback (stage 8, [ADR-018](decisions/ADR-018-updates-rollback-sandbox.md); needs Fasih's review)
+
+| Field or payload | Why | Where |
+|---|---|---|
+| `McpVersionPayload` (`record: "version"`): `server_id`, `digest`, `command`, `how` (`approved` or `rolled_back`) | The files and command of a local server that the user approved | `mcp.py` |
+| `part: "files"` in `offer_answer` | The user's signature under that digest. Without it the record does not count | `approval.py` |
+
+Additions only. The alert code `mcp_version_waiting` (`server_id`, `reason`, `version`) is not in `ALERT_PAYLOADS` yet.
+
 ## 3. What each side does to adopt it (later PRs)
 
 | Side | Change | When |

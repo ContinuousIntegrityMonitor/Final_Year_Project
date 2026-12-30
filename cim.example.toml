@@ -56,3 +56,14 @@ threshold_milli = 4000                  # z >= 4.0 for numeric features
 heartbeat_s = 10                        # a child silent for 3 intervals is treated as hung
 backoff_max_s = 60                      # restart backoff 1, 2, 4 ... up to this
 max_restarts = 5                        # in 10 minutes; then give up on that child
+
+# CIM starts this local server itself: from the copy you approved, inside a sandbox.
+# See new versions and approve one with `cim mcp-version notes`; go back with `cim mcp-rollback`.
+# [mcp.servers.notes.local]
+# folder = "/opt/servers/notes"                    # where you install it
+# command = ["node", "{folder}/dist/index.js"]     # {folder} is the approved copy
+# needs = []                                       # more folders it cannot start without
+# env = ["NOTES_MODE"]                             # variables it may see
+# [[mcp.servers.notes.local.keys]]                 # it sees a placeholder, never the key
+# env = "NOTES_API_KEY"
+# websites = ["api.notes.example.com"]
