@@ -27,6 +27,56 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 17 | No skill could be loaded after a private read | Proven: the hook did not know the `Skill` tool | Loading is allowed, its commands are checked | Fixed, in stage 4 |
 | 18 | A key read with `Monitor` did not mark the session | Proven: it was not treated as a command | It is now read like any command | Fixed, in stage 4 |
 
+## 22. A test expected CIM to allow packing a private file (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | Two tests of attack 5 in `tests/mcp/test_hook_and_proxy.py`, first run after joining stages 2 to 5 |
+| **Cause** | **Proven:** the test was wrong, not CIM. `zip` is a program CIM does not know, so in one command it could read the key and send it. The agent hook holds that unless the user approved the program |
+
+**What we did next.** The behaviour stays. The tests now check both cases: held without an approval, and allowed when a rule lists `zip`. In the second case the packed file still cannot be sent to a place that is not approved.
+
+**Proof that it works.** All tests in the file pass. The only difference between "held" and "allowed" is the rule.
+
+**What remains.** Honest packing of private files needs an approval once. Count this in the evaluation of honest work.
+
+## 21. The secret scan took a made-up key for a real one (29 December 2026)
+
+| | |
+|---|---|
+| **Check** | `gitleaks`, which GitHub also runs: 2 findings, rule `generic-api-key` |
+| **Cause** | **Proven:** the tests need a value that looks like a key, in `test_known.py` and `test_sending.py` |
+
+**What we did next.** Both lines carry the scanner's own mark, `gitleaks:allow`. The value was made up and opens nothing.
+
+**Proof that it works.** The same scan now reports no leaks in `src` and `tests`.
+
+## 20. A resource name was taken for a computer's address (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_other_requests_need_the_rule_of_the_server`, 3 of 3 variants |
+| **Cause** | **Proven:** `notes://1` names an entry inside a server, but CIM read `1` as a computer's address. Honest reading of a resource was held as "a place that is not approved" |
+
+**What we did next.** Outside web addresses, a name now counts as a place only when it looks like a real address, with a dot or a colon in it (`find_places`).
+
+**Proof that it works.** With the fix switched off, the tests fail again; with it on, they pass.
+
+**What remains.** A one-word computer name behind an unusual scheme, such as `ssh://backup`, is not seen as a place. After a private read such a call is still held, because its place is not known.
+
+## 19. A key split over two fields was not found (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_known.py::test_a_key_split_over_two_fields_is_found` |
+| **Cause** | **Proven:** all texts of a call are joined before the search, and the name of the second field ended up between the two halves of the key |
+
+**What we did next.** All values are now joined first, and the field names come after them.
+
+**Proof that it works.** With the fix switched off, the test fails again; with it on, it passes.
+
+**What remains.** Halves sent in the wrong order, or in two separate calls, are not found this way. After a private read, the session mark holds them when the place is not approved.
+
 ## 18. A key read with `Monitor` did not mark the session (30 December 2026)
 
 | | |

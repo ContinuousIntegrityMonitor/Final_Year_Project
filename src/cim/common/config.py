@@ -104,7 +104,7 @@ class McpSettings(_Section):
     servers: Mapping[str, McpServerSettings] = Field(default_factory=dict)
     gateway: GatewaySettings | None = None
     # watch: record and alert. block: check every message before it is passed on (T-29).
-    mode: Literal["watch", "block"] = "watch"
+    mode: Literal["watch", "block", "enforce"] = "watch"
 
     @field_validator("servers")
     @classmethod

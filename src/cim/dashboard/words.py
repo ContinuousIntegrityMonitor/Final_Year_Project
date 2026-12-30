@@ -57,6 +57,12 @@ _STOPPED = {
     "server_asks": "A request from the provider to use your assistant or to question you.",
     "not_recorded": "A message that CIM could not save in its history.",
     "check_failed": "A message that CIM could not check.",
+    "no_rule": "The use of a tool that nobody has approved yet.",
+    "bad_rules": "The use of a tool, because CIM could not read the approved rules.",
+    "rule_changed": "The use of a tool that was changed after its rule was approved.",
+    "new_place": "Contact with a website or person that is not approved.",
+    "send_after_private_read": "Something that could have sent out private data read earlier.",
+    "known_secret": "A message with one of your passwords or keys in it.",
 }
 _PARTS = {"skills-watcher": "the part that watches your skills", "http-gateway": "the web gateway"}
 _PLACES = {

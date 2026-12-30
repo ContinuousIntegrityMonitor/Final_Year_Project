@@ -22,6 +22,7 @@ inotify = true                          # also sweep on file notifications
 # [mcp]
 # mode = "watch"                         # watch: record and alert, pass everything on
 #                                        # block: check each MCP message before it is passed on
+#                                        # enforce: block, and apply <store>.rules.toml
 #                                        # CIM_MCP_MODE and --mode beat this setting
 
 # One table per MCP server. `cim proxy --server hexstrike -- <server command>` reads it.
