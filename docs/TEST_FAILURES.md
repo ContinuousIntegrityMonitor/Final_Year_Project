@@ -40,6 +40,19 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
+| 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
+
+## 55. A test on Windows could not delete its own store (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_approval.py::test_a_running_process_notices_records_that_disappear` |
+| **Failed on** | Windows, commit `05ca428`: 234 passed, 1 failed, 1 skipped. Also when run alone |
+| **Cause** | **Proven:** `with sqlite3.connect(...)` saves but does not close. Windows cannot delete an open file, Linux can. A copy of the test that closes the database passed on the same laptop |
+
+**What we did next.** The test closes the database now. We then looked for the same mistake everywhere outside the skills code, with a check that reports every database left open during the tests. It was in three more places in the tests and twice in CIM itself, in `src/cim/mcp/envelope.py`. There Python closed the file by itself a moment later, so nothing was lost, but CIM should not depend on that. All are closed now.
+
+**Proof that it works.** The check names these places in the old code and none in the new code. The next Windows run has to confirm the test itself.
 
 ## 53c. No warning for a whole Windows drive (31 December 2026)
 
