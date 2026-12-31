@@ -55,10 +55,24 @@ def title(rule: Rule) -> str:
     return source(rule.kind, rule.name, rule.tool)
 
 
+# The names a rule uses for what the agent does by itself (`_BUILT_IN` in cim.hook.check).
+AGENT_STEPS = {
+    "read": "opening a file",
+    "search": "searching through files",
+    "write": "changing a file",
+    "command": "running a command",
+    "fetch": "opening a website",
+    "web_search": "searching the web",
+    "other": "using a tool that CIM does not know",
+}
+
+
 def source(kind: SubjectKind, name: str, tool: str | None) -> str:
     """One tool or skill by its name. An MCP server without a tool is a provider."""
     if kind == "skill":
         return f"Skill “{shown(name)}”"
+    if kind == "agent" and name in AGENT_STEPS:
+        return f"Your assistant: {AGENT_STEPS[name]}"
     if kind == "agent":
         return f"The agent's own tool “{shown(name)}”"
     if tool is None:

@@ -374,6 +374,7 @@ def test_an_unapproved_server_does_not_start(installed: tuple[Path, Path]) -> No
     said, problem = proxy(installed[0]).communicate(ASK, timeout=60)
     assert said == ""
     assert "no version was approved" in problem
+    assert not (installed[0].parent / "logs").exists()  # a failed start sets nothing up
 
 
 @linux_only
@@ -395,6 +396,9 @@ def test_a_sandbox_that_cannot_start_is_said_clearly(
     assert child.returncode == 126
     assert "the sandbox cannot start on this computer (apply-seccomp: setgroups" in problem
     assert not (folder / "ran").exists()
+    with BaselineStore(config.parent / "logs" / "store.sqlite") as store:
+        alert = json.loads(store.read_records()[-1].payload)
+    assert (alert["code"], alert["reason"]) == ("mcp_not_started", "no_sandbox")
 
 
 @needs_srt

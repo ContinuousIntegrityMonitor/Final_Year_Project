@@ -20,7 +20,7 @@ A local MCP server is a program with all of the user's rights. An update replace
 6. **The sandbox is `srt`.** It is built from the approved rules and starts closed: no websites, no home folder, no `/tmp`, no `/mnt`. A folder is writable only if a rule has the role `changes`. Private files inside an approved folder stay hidden. CIM finds them by the same rule as the proxy and the agent hook.
 7. **The server gets few environment variables,** not CIM's whole environment.
 8. **Keys are placeholders.** The server sees a made-up value. `srt` puts the real key in when the request goes to that key's website.
-9. **Every problem means no start:** no approval, no `srt`, a changed copy, a damaged store, unreadable rules.
+9. **Every problem means no start:** no approval, no `srt`, a changed copy, a damaged store, unreadable rules. CIM leaves the alert `mcp_not_started`, because most agents hide what a server prints when it fails. Without a store, or with a damaged one, it writes nothing.
 10. **CIM as its own Linux user** is optional. The agent may then start approved servers, but cannot approve, change the rules or read the keys.
 
 This applies only to servers with a `[mcp.servers.<id>.local]` section. Others start as before.

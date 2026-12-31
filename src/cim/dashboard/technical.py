@@ -8,6 +8,7 @@ from cim.dashboard.board import Board
 from cim.mcp.envelope import WARMUP, ToolEnvelope
 
 TOOLS_SHOWN = 12
+_ALERTS = {"mcp_behaviour_drift": "Behaviour alert"}
 
 
 def render(board: Board) -> str:
@@ -62,7 +63,7 @@ def _changes(board: Board) -> str:
             _cell(alert.ts, mono=True),
             _cell(alert.server_id),
             _cell(alert.tool),
-            _cell(f"Behaviour alert: {alert.detail}"),
+            _cell(f"{_ALERTS.get(alert.code, alert.code)}: {alert.detail}"),
         )
         for alert in board.alerts
     ]

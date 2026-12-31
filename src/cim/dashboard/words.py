@@ -16,8 +16,15 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Literal
 
+from cim.common import wording
 from cim.dashboard.board import (
     HELD_REASONS,
+    HELD_STEP_CODE,
+    NOT_STARTED_CODE,
+    PRIVATE_READ_CODE,
+    RULE_REASONS,
+    SEND_REASON,
+    STEP_REASONS,
     UPDATE_CODE,
     Board,
     DriftedFeature,
@@ -25,6 +32,7 @@ from cim.dashboard.board import (
     SchemaChange,
     ToolCall,
 )
+from cim.hook.payload import tool_kind
 from cim.mcp.envelope import WARMUP
 from cim.mcp.summary import BLOCKED_CODE
 from cim.skills.board import SkillAlert, SkillChange, SkillRow, SkillRun
@@ -41,6 +49,18 @@ NAME_LIMIT = 60
 TEXT_LIMIT = 200
 MONITOR_CODES = frozenset({"collector_restarted", "collector_failed"})
 MISSED_CODES = frozenset({"proxy_malformed_frame", "proxy_capture_failed", "skill_score_failed"})
+# Told on other cards, or only under Activity.
+_NOT_ABOUT_ONE_TOOL = (
+    MONITOR_CODES
+    | MISSED_CODES
+    | {
+        BLOCKED_CODE,
+        UPDATE_CODE,
+        NOT_STARTED_CODE,
+        HELD_STEP_CODE,
+        PRIVATE_READ_CODE,
+    }
+)
 # Why a message was stopped. The alert's own `detail` holds a name chosen by the provider, so it
 # is shown only in the technical details.
 _STOPPED = {
@@ -66,6 +86,33 @@ _STOPPED = {
     "send_after_private_read": "Something that could have sent out private data read earlier.",
     "known_secret": "A message with one of your passwords or keys in it.",
 }
+# Why a step that the assistant takes by itself was held (`REASONS` in cim.hook.check).
+_STEP_HELD = {
+    "no_rule": "nobody has approved it yet",
+    "changed": "it was changed after it was approved",
+    "new_place": "it would contact a website that is not approved",
+    "send_after_private_read": "it could have sent out private data that was read earlier",
+    "protected": "it would change CIM’s own records or settings",
+    "mark_failed": "CIM could not note that private data was being read",
+    "not_understood": "CIM could not understand what it was about to do",
+    "check_failed": "CIM’s own check failed",
+}
+# Why a provider did not start (`_note_not_started` in cim.mcp.local).
+_NOT_STARTED = {
+    "not_approved": "You have not approved its program files yet.",
+    "bad_copy": "The copy of its files that you approved was changed or is missing.",
+    "no_sandbox": "CIM could not set up the closed-off space it runs this provider in.",
+    "bad_rules": "CIM could not trust the approved rules, so it could not tell what to allow.",
+    "failed": "CIM could not prepare it.",
+}
+_START_AFRESH = (
+    "If you are finished with the private data, close that chat and open a new one. Then open a "
+    "terminal yourself, type cim rules review and choose to start afresh."
+)
+_ASK_FOR_RULE = (
+    "If you want this to be possible, ask the person who set up CIM for a rule. It counts only "
+    "after you approve it yourself. If you did not expect it, leave it stopped."
+)
 _PARTS = {"skills-watcher": "the part that watches your skills", "http-gateway": "the web gateway"}
 _PLACES = {
     "private_ip": "an address on your own network",
@@ -82,7 +129,7 @@ class Attention:
     """One card: everything that needs a look about one tool, one skill or CIM itself."""
 
     key: str
-    kind: Literal["tool", "skill", "cim"]
+    kind: Literal["tool", "skill", "agent", "cim"]
     title: str
     where: str
     last_ts: str
@@ -272,7 +319,13 @@ def _title(kind: str, name: str, changed: bool, unusual: bool, gone: bool) -> st
 
 def attention(board: Board) -> list[Attention]:
     """What needs a look, one card per tool or skill, CIM's own problems first, then newest."""
-    cards = _stopped_cards(board) + _tool_cards(board) + _skill_cards(board)
+    cards = (
+        _stopped_cards(board)
+        + _start_cards(board)
+        + _agent_card(board)
+        + _tool_cards(board)
+        + _skill_cards(board)
+    )
     cards.sort(key=lambda card: card.last_ts, reverse=True)
     return _cim_cards(board) + cards
 
@@ -286,12 +339,21 @@ def _stopped_cards(board: Board) -> list[Attention]:
     cards = []
     for server, alerts in stopped.items():
         waits = any(alert.reason in HELD_REASONS for alert in alerts)
-        advice = "You don’t have to undo anything. If it keeps happening, ask the person who set "
-        advice += "up this provider to check it."
+        reasons = {alert.reason for alert in alerts}
+        advice = []
         if waits:
-            advice = (
+            advice.append(
                 "If you did not expect an update, leave it stopped. If you did, ask the person "
                 "who set up CIM to check the new version and approve it."
+            )
+        if SEND_REASON in reasons:
+            advice.append(_START_AFRESH)
+        if reasons & RULE_REASONS:
+            advice.append(_ASK_FOR_RULE)
+        if not advice:
+            advice.append(
+                "You don’t have to undo anything. If it keeps happening, ask the person who set "
+                "up this provider to check it."
             )
         cards.append(
             Attention(
@@ -307,7 +369,7 @@ def _stopped_cards(board: Board) -> list[Attention]:
                 ),
                 meaning="What CIM stopped did not get through. It can be a fault or an update "
                 "nobody has approved yet, or an attempt to mislead your assistant.",
-                advice=advice,
+                advice=" ".join(advice),
                 technical=[
                     *(f"{a.ts}  {a.reason}  {a.detail}" for a in alerts),
                     *([f"See what waits: cim mcp-approve {clean(server)}"] if waits else []),
@@ -315,6 +377,97 @@ def _stopped_cards(board: Board) -> list[Attention]:
             )
         )
     return cards
+
+
+def _start_cards(board: Board) -> list[Attention]:
+    """One card per provider that CIM would not start."""
+    failed: dict[str, list[FrameAlert]] = {}
+    for alert in reversed(board.alerts):
+        if alert.code == NOT_STARTED_CODE and not alert.settled:
+            failed.setdefault(alert.server_id, []).append(alert)
+    cards = []
+    for server, alerts in failed.items():
+        advice = (
+            "Ask the person who set up CIM to solve this. Don’t start the provider without CIM."
+        )
+        if alerts[-1].reason == "not_approved":
+            advice = (
+                "If you want to use it, open a terminal yourself, type cim mcp-version and the "
+                "provider’s name, and look at what you approve. If you don’t know this provider, "
+                "ask the person who set up CIM first."
+            )
+        cards.append(
+            Attention(
+                key=f"start-{server}",
+                kind="tool",
+                title=f"CIM did not start the provider {quoted(server)}",
+                where="Tool provider",
+                last_ts=alerts[-1].ts,
+                happened=_unique(
+                    [_NOT_STARTED.get(a.reason, _NOT_STARTED["failed"]) for a in alerts]
+                ),
+                meaning="Your assistant can’t use this provider’s tools until this is solved. CIM "
+                "does not run a provider that it can’t check or keep closed off.",
+                advice=advice,
+                technical=[f"{a.ts}  {a.reason}  {a.detail}" for a in alerts],
+            )
+        )
+    return cards
+
+
+def _agent_card(board: Board) -> list[Attention]:
+    """One card for the assistant's own steps, such as opening a file or running a command."""
+    alerts = [a for a in reversed(board.alerts) if a.code == HELD_STEP_CODE and not a.settled]
+    if not alerts:
+        return []
+    happened = [
+        f"{'Not stopped' if a.happened else 'Stopped'}: {_step(a.tool)}, because "
+        f"{_STEP_HELD.get(a.reason, 'CIM did not allow it')}."
+        for a in alerts
+    ]
+    reasons = {alert.reason for alert in alerts}
+    watched = all(alert.happened for alert in alerts)
+    meaning = "Your assistant may have needed this for what you asked. It can also mean that "
+    meaning += "something misled it."
+    if any(alert.happened for alert in alerts):
+        meaning += (
+            " CIM was only set to watch, so what is marked “Not stopped” was not held back by it."
+        )
+    advice = []
+    if "protected" in reasons:
+        advice.append(
+            "If you did not ask your assistant to change CIM, close that chat and tell the person "
+            "who set up CIM."
+        )
+    if SEND_REASON in reasons:
+        advice.append(_START_AFRESH)
+    if reasons & STEP_REASONS:
+        advice.append(_ASK_FOR_RULE)
+    if not advice:
+        advice.append("If it keeps happening, ask the person who set up CIM to look at it.")
+    number = "a step" if len(alerts) == 1 else f"{len(alerts)} steps"
+    return [
+        Attention(
+            key="agent",
+            kind="agent",
+            title=f"CIM would have stopped {number} of your assistant"
+            if watched
+            else f"CIM stopped {number} of your assistant",
+            where="Your assistant",
+            last_ts=alerts[-1].ts,
+            happened=_unique(happened),
+            meaning=meaning,
+            advice=" ".join(advice),
+            technical=[f"{a.ts}  {clean(a.tool)}  {a.reason}" for a in alerts],
+        )
+    ]
+
+
+def _step(tool: str) -> str:
+    if not tool:
+        return "a step"
+    kind = tool_kind(tool)
+    return f"using {quoted(tool)}" if kind in ("other", "own") else wording.AGENT_STEPS[kind]
 
 
 def _tool_cards(board: Board) -> list[Attention]:
@@ -325,7 +478,7 @@ def _tool_cards(board: Board) -> list[Attention]:
         changes.setdefault((change.server_id, change.tool), []).append(change)
     alerts: dict[tuple[str, str], list[FrameAlert]] = {}
     for alert in reversed(board.alerts):
-        if alert.code not in MONITOR_CODES | MISSED_CODES | {BLOCKED_CODE, UPDATE_CODE}:
+        if alert.code not in _NOT_ABOUT_ONE_TOOL:
             alerts.setdefault((alert.server_id, alert.tool), []).append(alert)
     cards = []
     for key in dict.fromkeys([*changes, *alerts]):
@@ -470,6 +623,28 @@ def _cim_cards(board: Board) -> list[Attention]:
                 advice="Ask the person who set up CIM to look at it. Until then, don’t count on "
                 "your rules.",
                 technical=[rules.problem],
+            )
+        )
+    if rules.useless_paths:
+        cards.append(
+            Attention(
+                key="cim-unprotected",
+                kind="cim",
+                title="Some files you wanted to keep private are not protected",
+                where="CIM itself",
+                last_ts="",
+                happened=[
+                    f"No file on any computer fits {quoted(path)}." for path in rules.useless_paths
+                ],
+                meaning="This was written in your rules to keep files private, but it protects "
+                "nothing the way it is written. Your assistant can read those files like any "
+                "other.",
+                advice="Ask the person who set up CIM to write the full place of the folder. "
+                "Until then, don’t count on these files being private.",
+                technical=[
+                    *(f"private_paths: {path}" for path in rules.useless_paths),
+                    wording.USELESS_PATH,
+                ],
             )
         )
     if rules.refused:
@@ -663,6 +838,18 @@ def _waits(number: int) -> str:
     return "waits" if number == 1 else "wait"
 
 
+_APPROVED = {
+    "offer": "A new version of the provider {} was approved.",
+    "files": "You approved the program files of the provider {}.",
+    "rolled_back": "You went back to an earlier version of the provider {}.",
+}
+_DECIDED = {
+    "approve": "You approved a rule",
+    "block": "You said no to a rule",
+    "withdraw": "You took back a rule",
+}
+
+
 def happenings(board: Board) -> list[Happening]:
     """Recent activity from both sides, newest first, with repeats in a row counted."""
     lines: list[tuple[str, str, Literal["plain", "attention"]]] = []
@@ -672,8 +859,11 @@ def happenings(board: Board) -> list[Happening]:
         for c in board.changes
     ]
     lines += [
-        (a.ts, f"A new version of the provider {quoted(a.server_id)} was approved.", "plain")
-        for a in board.approvals
+        (a.ts, _APPROVED[a.kind].format(quoted(a.server_id)), "plain") for a in board.approvals
+    ]
+    lines += [
+        (d.ts, f"{_DECIDED.get(d.answer, 'You answered about a rule')}: {d.title}.", "plain")
+        for d in board.decisions
     ]
     for alert in board.alerts:
         if alert.code in MONITOR_CODES | MISSED_CODES:
@@ -681,6 +871,17 @@ def happenings(board: Board) -> list[Happening]:
         elif alert.code == UPDATE_CODE:
             text = f"An update is ready for the provider {quoted(alert.server_id)}."
             lines.append((alert.ts, text, "plain"))
+        elif alert.code == PRIVATE_READ_CODE:
+            text = "Your assistant read private data, so CIM became careful about sending."
+            lines.append((alert.ts, text, "plain"))
+        elif alert.code == HELD_STEP_CODE:
+            verb = "would have stopped" if alert.happened else "stopped"
+            lines.append(
+                (alert.ts, f"CIM {verb} your assistant: {_step(alert.tool)}.", "attention")
+            )
+        elif alert.code == NOT_STARTED_CODE:
+            text = f"CIM did not start the provider {quoted(alert.server_id)}."
+            lines.append((alert.ts, text, "attention"))
         elif alert.code == BLOCKED_CODE:
             text = f"CIM stopped a message with the provider {quoted(alert.server_id)}."
             lines.append((alert.ts, text, "attention"))

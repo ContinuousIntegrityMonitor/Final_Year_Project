@@ -60,6 +60,15 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
+| 57 | The dashboard did not say what a held step was | Proven: it read the wrong field of the alert | It reads the field the agent hook writes | Fixed, on the dashboard branch |
+
+## 57. The dashboard did not say what a held step was (31 December 2026)
+
+Three new tests in `tests/mcp/test_dashboard_rules.py` failed on their first run, before the code was committed.
+
+**Cause, proven.** The page looked for the tool's name in `tool_id`, as MCP alerts have it. The agent hook writes it in `tool`. So a card said "a step" instead of "opening a website", and the user's answer to a rule did not take the card away.
+
+**Fix.** The page reads both fields. All tests of that file pass.
 
 ## 56. The sandbox left some private files open (31 December 2026)
 

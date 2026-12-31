@@ -71,6 +71,11 @@ _CURSOR_WHEN: dict[str, When] = {
 _MENTION = re.compile(r"(?:^|\s)@(\"[^\"]+\"|\S+)")
 
 
+def tool_kind(name: str) -> Tool:
+    """What the agent's own tool does, by the agent's word for it."""
+    return _TOOLS.get(name.lower(), "other")
+
+
 class PayloadError(ValueError):
     """The agent sent something this module does not understand."""
 
@@ -122,7 +127,7 @@ def parse(raw: bytes, agent: Agent) -> Step:
 def _tool_step(when: When, name: str, cwd: str, given: Mapping[str, Any], output: str) -> Step:
     if name.startswith(("mcp__", "MCP:")):
         return Step(when, "mcp", name, cwd, output=output)
-    tool = _TOOLS.get(name.lower(), "other")
+    tool = tool_kind(name)
     if name == "Monitor" and "command" in given:
         tool = "command"  # it runs in the background, but it is a command like any other
     paths = tuple(_text(given[key]) for key in _PATH_KEYS if _text(given.get(key)))
