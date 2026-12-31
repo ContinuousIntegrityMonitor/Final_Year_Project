@@ -35,6 +35,11 @@ PROMISE = (
     "CIM does not check this."
 )
 
+USELESS_PATH = (
+    "Write where the folder starts, such as ~/patients/* for one in your home folder, "
+    "or */patients/* for every folder with that name."
+)
+
 
 def shown(text: str) -> str:
     """The text with hidden, control and direction-changing characters written out."""

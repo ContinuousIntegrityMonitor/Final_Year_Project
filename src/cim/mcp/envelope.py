@@ -12,6 +12,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -123,9 +124,13 @@ class ToolEnvelope:
 def _connect(db: Path) -> sqlite3.Connection:
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db)
-    conn.row_factory = sqlite3.Row
-    conn.execute(_DDL)
-    conn.commit()
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute(_DDL)
+        conn.commit()
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -161,7 +166,7 @@ def record_features(
     outcome: str,
 ) -> None:
     """The same, for a caller that has only the shape of the arguments and not the values."""
-    with _connect(db) as conn:
+    with closing(_connect(db)) as conn, conn:
         conn.execute(
             """
             INSERT INTO envelope_obs
@@ -181,7 +186,7 @@ def record_features(
 
 def envelopes(db: Path, server_id: str, tool: str | None = None) -> list[ToolEnvelope]:
     """Features over the last 100 observations of each tool."""
-    with _connect(db) as conn:
+    with closing(_connect(db)) as conn:
         rows = conn.execute(
             """
             SELECT tool_id, argument_shape, value_classes, result_size, outcome
