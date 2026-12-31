@@ -37,12 +37,16 @@ This applies only to servers with a `[mcp.servers.<id>.local]` section. Others s
 
 ## Limits
 
-- **Linux and WSL2 only.** Tested on Ubuntu 24.04 in the cloud, not yet on WSL2 or either laptop. Ubuntu 24.04 and later can block it: a kernel setting, or the AppArmor profile `bwrap-userns-restrict`, which Ubuntu 26.04 installs and which takes from `srt` a right it needs. CIM then says that the sandbox cannot start, and does not run the server. Lifting either limit weakens the whole computer a little, so the user decides.
+- **Linux and WSL2 only.** Tested on Ubuntu 24.04 in the cloud and, on an earlier version, under WSL2 on Hamza's laptop. Ubuntu 24.04 and later can block it: a kernel setting, or the AppArmor profile `bwrap-userns-restrict`, which Ubuntu 26.04 installs and which takes from `srt` a right it needs. CIM then says that the sandbox cannot start, and does not run the server. Lifting either limit weakens the whole computer a little, so the user decides.
 - `srt` is a preview. Tested with 0.0.84; repeat the tests before using another version.
 - **An approved website can still receive stolen data.** It could also send a real key back in its reply.
 - All tools of a server share one sandbox, so one tool can use a website or folder approved for another.
 - Programs are not limited: `srt` cannot do it, so `programs` in a rule has no effect here.
-- A private file that appears in an approved folder **after** the server started is not hidden.
+- **Private files are looked up once, when the server starts.** Until its next start, the server can read:
+  - a private file or folder that is new in an approved folder;
+  - a private file that was hidden, once a program saves it by putting a new file in its place, as many editors do.
+
+  A private folder that was there at the start stays hidden, with everything new in it. The server cannot rename or move what is hidden. So keep private files in a private folder, or outside the approved folders. Closing this needs either a file system layer that checks every opening, or CIM looking again while the server runs and stopping it, which leaves a short gap.
 - A rule for every website (`*`) stops the start, because `srt` cannot open every website. Browser and fetch servers need a list of websites.
 - `npx`, `uvx` and `docker` fetch code at each start, so they are refused. Install the server into a folder instead.
 - `.git` and `__pycache__` are not copied. Python or Node themselves are not part of a version when they belong to the system.
