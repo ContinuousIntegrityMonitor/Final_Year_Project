@@ -53,6 +53,29 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is saved with the next use | Fixed, stage 7; one limit stays |
 | 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
+| 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
+| 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
+| 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
+| 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
+
+## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
+
+Found by reading the code after entry 53a, not by a failing test.
+
+| What the call named | What the three-way check did | Now |
+|---|---|---|
+| `file:///data/notes/%2e%2e/private/key` | Counted it as inside `/data/notes` | Seen as outside |
+| `file:/etc/passwd`, `$HOME/...`, `%USERPROFILE%\...` | Did not notice a folder at all | Seen as a folder |
+| `D:\work\a.txt` in a field for websites | Took it for a website called `d` | Seen as a folder |
+| `file:///C:/work/a.txt` on Windows | Read it as `/C:/work/a.txt`, so an approved folder was refused | Read as `C:/work/a.txt` |
+
+**Why it happened (proven).** Stage 5 and stage 7 each had their own way of reading a path. The one of stage 7 only removed `file://`.
+
+**Fix.** Both now use `as_paths` in `src/cim/mcp/declared.py`, the one of stage 5.
+
+**Proof that it works.** Three new tests in `tests/mcp/test_declared.py` cover each line of the table. They fail with the old code.
+
+**What was not affected.** The check for private files (stage 5) already read these forms, so a private file named this way was still noticed.
 
 ## 52. The sandbox could not start on GitHub's machine (30 December 2026)
 
@@ -252,6 +275,47 @@ Numbers 44 to 50 are left for the later branches.
 **Proof that it works.** With the old stand-ins the test fails, with the new ones all 38 pass.
 
 **What remains.** A real server that does not list its arguments is blocked when a call names a folder that the rule does not (ADR-017, Limits).
+
+## 53c. No warning for a whole Windows drive (31 December 2026)
+
+Found by reading stage 6 for the fault of entry 53a. No test had failed.
+
+**What was wrong (proven).** Before the user approves a rule, the page warns when a folder covers almost everything. On Windows it knew only drive `C:`. A rule for `D:\`, `C:\Users`, `%USERPROFILE%` or `C:\work\..` had no warning. The folder itself was always shown.
+
+**Fix and proof.** Any drive, network share, home folder, or folder that leads back to one now gives the warning. The new tests try 16 spellings, and four ordinary folders that must give none. The text for the agent now also says to write Windows paths with `/`, because the rules file cannot be read with single backslashes.
+
+## 53b. A test's network path was no network path on Windows (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_a_private_file_written_as_a_network_path_is_held`, first run on Windows: 38 passed, 1 failed |
+| **Cause** | **Proven:** the test was wrong, not CIM. It put a `/` in front of the home folder. On Linux that gives `//home/...`, which can also be read as a network address. On Windows it gave `/D:\...`, which names a file on the same PC, so nothing was sent anywhere and nothing had to be held |
+
+**What we did next.** The test now builds a path with two slashes on both systems. It also checks `//localhost/D$/...` and `\\localhost\D$\...`, the two real Windows spellings. The expected answer did not change.
+
+**Proof that it works.** All three spellings are held on Linux. For Windows we read the code: `private_match` calls every path that starts with two slashes private, and `find_places` reads the first name in it as a place.
+
+**What remains.** The rerun on Windows.
+
+## 53a. On Windows, a file's path was taken for a secret (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_known.py::test_values_come_from_variables_and_files`, first run on Windows: 67 passed, 1 failed, the same when repeated alone |
+| **Cause** | **Proven:** a variable such as `GOOGLE_APPLICATION_CREDENTIALS` often holds only the path of a file. CIM leaves such a value out when the file exists, but it knew only paths that start with `/`, `~` or `./`. So it protected `D:\...\.env` like a password. This was a false alarm, not a missed secret |
+
+**What we did next.** `known.py` now also knows drive letters, `.\`, `..\` and `../`. The file must still exist, so a real secret that only looks like a path stays protected. On Windows, CIM does not look up a network path such as `\\host\share`: looking would contact that computer, and the value can come from a downloaded project. It stays protected, which can cause a false alarm.
+
+We looked for the same mistake in the rest of stage 5 and found three gaps in `sending.py`, all closed:
+- `%userprofile%` in small letters, `%HOMEDRIVE%%HOMEPATH%` and PowerShell's `$env:USERPROFILE` were not read as the home folder.
+- A private path with a space in it, inside quotes in a command, was not recognised. Windows user names often have a space.
+- On Linux, `file:///C:/../` in front of a private path hid it.
+
+`places.py` had no such mistake.
+
+**Proof that it works.** The new tests run on Linux too. With the old code they fail; with the fix they pass.
+
+**What remains.** The rerun on Windows.
 
 ## 25. The dashboard believed an approval nobody signed (30 December 2026)
 

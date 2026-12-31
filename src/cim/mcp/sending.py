@@ -16,7 +16,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
 
 from cim.common.approval import ApprovedRules
 from cim.common.known import KnownSecrets, load_known
@@ -32,7 +31,7 @@ from cim.common.session import SessionMark
 from cim.common.store import BaselineStore
 from cim.common.threeway import UNKNOWN, Abilities, Ability, Judgement, judge, needed
 from cim.common.usage import Usage
-from cim.mcp.declared import declared_by, used_by_call
+from cim.mcp.declared import as_paths, declared_by, used_by_call
 from cim.mcp.drift import pinned_tools
 
 # These carry nothing the agent wrote. Any other request can, so it needs a rule.
@@ -55,6 +54,7 @@ _HOUSEKEEPING = frozenset(
 )
 _MAX_PATH = 4096
 _SEPARATORS = re.compile(r"""[\s"'`=;|&<>(),]+""")
+_QUOTES = re.compile(r"""["'`]""")
 
 VersionOf = Callable[[str | None], str | None]
 
@@ -188,19 +188,9 @@ def _private_path(policy: Policy, rule: Rule, given: Any) -> str | None:
         elif isinstance(item, str) and len(item) <= _MAX_PATH:
             tried = [item]
             if "runs_code" in rule.roles:
-                tried += _SEPARATORS.split(item)
-            for text in tried:
-                if (path := _as_path(text)) and (pattern := private_match(policy, path)):
+                # Split at quotes alone too: a quoted path can hold spaces.
+                tried += _SEPARATORS.split(item) + _QUOTES.split(item)
+            for path in (path for text in dict.fromkeys(tried) for path in as_paths(text)):
+                if pattern := private_match(policy, path):
                     return pattern
     return None
-
-
-def _as_path(text: str) -> str | None:
-    text = text.strip()
-    if text.lower().startswith("file:"):
-        text = unquote(re.sub(r"(?i)^file:(//(localhost)?(?=/))?", "", text))
-        text = re.sub(r"^/+(?=[A-Za-z]:)", "", text)
-    text = re.sub(r"^(\$HOME|\$\{HOME\}|%USERPROFILE%)(?=[/\\]|$)", "~", text)
-    if not text or "\0" in text or "\n" in text:
-        return None
-    return text

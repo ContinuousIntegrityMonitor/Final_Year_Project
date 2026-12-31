@@ -7,9 +7,11 @@ still declares that it changes things.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterator, Mapping
 from typing import Any
+from urllib.parse import unquote
 
 from cim.common.declared import declared_in_text, host_of
 from cim.common.threeway import ANY, Abilities, Ability, AbilityKind, with_implied
@@ -29,7 +31,14 @@ _FIELD_WORDS: dict[AbilityKind, frozenset[str]] = {
 _RECIPIENTS = frozenset("recipient recipients to cc bcc".split())
 _WEB_FORMATS = frozenset({"uri", "url", "hostname", "idn-hostname", "ipv4", "ipv6"})
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
-_LOCAL_PATH = re.compile(r"[/\\~]|[A-Za-z]:[/\\]|file://")
+_LOCAL_PATH = re.compile(r"[/\\~]|[A-Za-z]:[/\\]")
+# In a field for websites "/x" can be a page and "//x" a host, but these are always files.
+_NEVER_A_WEBSITE = re.compile(r"(?i)file:|~[/\\]|\\|[a-z]:[/\\]")
+_HOME = re.compile(
+    r"(?i)^(\$HOME|\$\{HOME\}|%USERPROFILE%|%HOMEDRIVE%%HOMEPATH%|"
+    r"\$env:USERPROFILE|\$\{env:USERPROFILE\})(?=[/\\]|$)"
+)
+_WINDOWS = os.name == "nt"
 
 
 def declared_by(tool: Mapping[str, Any]) -> Abilities:
@@ -55,12 +64,33 @@ def used_by_call(arguments: Any) -> Abilities:
     found: set[Ability] = set()
     for name, value in _values(arguments):
         kind = _field_kind(name)
-        if kind == "website" and not value.lower().startswith("file://"):
+        path = _as_path(value)
+        if kind == "website" and not any(map(_NEVER_A_WEBSITE.match, (value.strip(), path))):
             host = host_of(value)
             found.add(Ability("website", ANY if host is None else host))
-        elif kind in ("website", "folder") and _is_local(value):
-            found.add(Ability("folder", re.sub(r"^file://", "", value, flags=re.I)))
+        elif kind in ("website", "folder") and _is_local(path):
+            found.add(Ability("folder", path))
     return frozenset(found)
+
+
+def as_paths(text: str) -> Iterator[str]:
+    """The file paths this text can mean."""
+    text = text.strip()
+    if text.lower().startswith("file:"):
+        text = unquote(re.sub(r"(?i)^file:(//(localhost)?(?=/))?", "", text))
+    text = _HOME.sub("~", text)
+    if not text or "\0" in text or "\n" in text:
+        return
+    yield text
+    # "/C:/x" is how an address writes C:/x. On Linux it can be a folder, so both are tried.
+    if (drive := re.sub(r"^[/\\]+(?=[A-Za-z]:)", "", text)) != text:
+        yield drive
+
+
+def _as_path(text: str) -> str:
+    """The one path that this system would open. A text that holds no usable path stays as it is."""
+    paths = list(as_paths(text)) or [text]
+    return paths[-1] if _WINDOWS else paths[0]
 
 
 def _labels(annotations: Any) -> set[Ability]:

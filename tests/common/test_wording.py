@@ -53,6 +53,34 @@ def test_warnings(fields: dict[str, object], words: str) -> None:
     assert any(words in line for line in warnings(rule(**fields)))
 
 
+@pytest.mark.parametrize(
+    "folder",
+    [
+        "/",
+        "~",
+        "~/*",
+        "**",
+        "/home",
+        "c:",
+        "D:\\",
+        "d:/*",
+        "C:\\Users\\*",
+        "%USERPROFILE%\\",
+        "$HOME/",
+    ]
+    + ["\\\\?\\D:\\", "\\\\localhost\\C$\\", "D:\\work\\..", "~/notes/../..", "/tmp/../"],
+)
+def test_a_folder_that_covers_almost_everything_is_named(folder: str) -> None:
+    assert any("almost everything" in line for line in warnings(rule(folders=[folder])))
+
+
+@pytest.mark.parametrize(
+    "folder", ["~/notes", "D:\\work\\*", "/home/me/work", "C:\\Users\\me\\notes"]
+)
+def test_an_ordinary_folder_is_not(folder: str) -> None:
+    assert not any("almost everything" in line for line in warnings(rule(folders=[folder])))
+
+
 def test_a_simple_rule_has_no_warning() -> None:
     assert warnings(rule(roles=["reads_private", "sends"])) == []
 
