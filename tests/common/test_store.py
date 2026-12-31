@@ -508,3 +508,39 @@ def test_cli_catches_a_chain_that_was_cut_short(tmp_path: Path) -> None:
     moved = runner.invoke(app, [*args, "--expect-tip", tip])
     assert moved.exit_code == 1
     assert "not the expected" in moved.stdout
+
+
+def test_a_failed_commit_does_not_swallow_later_records(tmp_path: Path) -> None:
+    class FailsOnce:
+        def __init__(self, conn: sqlite3.Connection) -> None:
+            self.conn, self.failed = conn, False
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self.conn, name)
+
+        def commit(self) -> None:
+            if not self.failed:
+                self.failed = True
+                raise sqlite3.OperationalError("disk I/O error")
+            self.conn.commit()
+
+    path = tmp_path / "s.db"
+    with BaselineStore(path) as store:
+        real = store._conn
+        store._conn = FailsOnce(real)  # type: ignore[assignment]
+        with pytest.raises(sqlite3.OperationalError):
+            store.append_artefact("mcp_server", "lost", "here")
+        store.append_artefact("mcp_server", "kept", "here")
+        store._conn = real
+    with BaselineStore(path) as store:
+        assert [item.name for item in store.read_artefacts()] == ["kept"]
+
+
+def test_records_can_be_read_by_what_they_contain(tmp_path: Path) -> None:
+    with BaselineStore(tmp_path / "s.db") as store:
+        aid = store.append_artefact("mcp_server", "a", "here")
+        for text in ("50%_off", "50 off", "é"):
+            store.append_record(aid, "behaviour", {"t": text}, "2026-12-31T00:00:00Z")
+        assert len(store.read_records()) == 3
+        assert [r.id for r in store.read_records(containing=['"t":"50%_off"'])] == [1]
+        assert store.read_records(containing=["50", "é"]) == []

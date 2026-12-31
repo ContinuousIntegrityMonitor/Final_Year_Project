@@ -392,6 +392,12 @@ def _utc_now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# One step saves at most this many events and takes new ones for at most this long: other
+# programs that want to save wait until it ends.
+TOGETHER = 50
+STEP_S = 0.2
+
+
 class StoreSink:
     """Writes capture events to the baseline store. Owned by one thread (SQLite)."""
 
@@ -479,6 +485,14 @@ class StoreSink:
             except Exception as again:  # noqa: BLE001 — the store itself is failing
                 _log(f"could not record the failure either: {_safe_text(again)}")
                 return False
+
+    def remembered(self) -> tuple[int | None, dict[str, int], bool, bool]:
+        """What this sink knows of the store, to be put back when a transaction is undone."""
+        return self._server_aid, dict(self._tool_aids), self._known_loaded, self._session_written
+
+    def put_back(self, state: tuple[int | None, dict[str, int], bool, bool]) -> None:
+        self._server_aid, tool_aids, self._known_loaded, self._session_written = state
+        self._tool_aids = dict(tool_aids)
 
     def apply(self, event: CaptureEvent, ts: str | None = None) -> None:
         self._event_ts = ts
@@ -611,6 +625,7 @@ class StoreSink:
                 classes=event.classes,
                 result_size=event.response_size,
                 outcome=event.outcome,
+                store=self._store,
             )
             # T-16: score the row just written (finding 1). Fail-open on scorer faults.
             try:
@@ -928,16 +943,74 @@ def save_events(recorder: Recorder) -> None:
             save_leftovers(store)
         except Exception as exc:  # noqa: BLE001 — old records must not stop new ones
             _log(f"could not save an earlier session's records: {_safe_text(exc)}")
-        while (item := recorder.queue.get()) is not None:
-            try:
+        while items := _waiting_events(recorder.queue):
+            for item in items:
                 key = (item.source.server_id, item.session)
                 if key not in sinks:
                     sinks[key] = StoreSink(store, item.source, session_id=item.session)
-                recorder.saved(item, sinks[key].save(item.event, item.ts))
+            try:
+                rest = items
+                while count := _save_together(store, sinks, rest):
+                    for item in rest[:count]:
+                        recorder.saved(item, True)
+                    rest = rest[count:]
+                for item in rest:
+                    sink = sinks[item.source.server_id, item.session]
+                    recorder.saved(item, sink.save(item.event, item.ts))
             finally:
-                recorder.queue.task_done()
+                for _ in items:
+                    recorder.queue.task_done()
         recorder.queue.task_done()
     recorder.close()
+
+
+def _waiting_events(events: queue.Queue[QueuedEvent | None]) -> list[QueuedEvent]:
+    """Wait for an event, and take the ones behind it along. Empty when the session is over."""
+    found: list[QueuedEvent] = []
+    item = events.get()
+    while item is not None:
+        found.append(item)
+        if len(found) == TOGETHER:
+            return found
+        try:
+            item = events.get_nowait()
+        except queue.Empty:
+            return found
+    if found:
+        events.put(None)  # the end comes back once these are saved; nothing follows it
+        events.task_done()
+    return found
+
+
+def _save_together(
+    store: BaselineStore, sinks: dict[tuple[str, str], StoreSink], items: list[QueuedEvent]
+) -> int:
+    """Save events in one step: on a slow disk each step takes long, and a client that closes
+    gives CIM about two seconds. Returns how many were saved, from the front.
+
+    0 when one of them failed, or when there is only one. Then nothing is saved, and the caller
+    saves them one by one, so that only the bad one is replaced by an alert.
+    """
+    if len(items) < 2:
+        return 0
+    count = 0
+    before = {key: sink.remembered() for key, sink in sinks.items()}
+    try:
+        with store.transaction():
+            started = time.monotonic()
+            for item in items:
+                sinks[item.source.server_id, item.session].apply(item.event, item.ts)
+                if not store.in_transaction:
+                    raise RuntimeError("the store undid the step")
+                count += 1
+                if time.monotonic() - started >= STEP_S:
+                    break
+    except Exception as exc:  # noqa: BLE001
+        _log(f"saving {len(items)} events one by one: {_safe_text(exc)}")
+        for key, state in before.items():
+            sinks[key].put_back(state)
+        return 0
+    return count
 
 
 def save_leftovers(store: BaselineStore) -> int:
