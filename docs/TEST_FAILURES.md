@@ -39,6 +39,15 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
+| 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
+
+## 53c. No warning for a whole Windows drive (31 December 2026)
+
+Found by reading stage 6 for the fault of entry 53a. No test had failed.
+
+**What was wrong (proven).** Before the user approves a rule, the page warns when a folder covers almost everything. On Windows it knew only drive `C:`. A rule for `D:\`, `C:\Users`, `%USERPROFILE%` or `C:\work\..` had no warning. The folder itself was always shown.
+
+**Fix and proof.** Any drive, network share, home folder, or folder that leads back to one now gives the warning. The new tests try 16 spellings, and four ordinary folders that must give none. The text for the agent now also says to write Windows paths with `/`, because the rules file cannot be read with single backslashes.
 
 ## 53b. A test's network path was no network path on Windows (31 December 2026)
 

@@ -37,6 +37,7 @@ roles: every one of these that is true, also when it is only possible:
 websites: only the ones my sentence needs, such as api.example.com. No https:// and no path.
   Use "*" (any website) only if the tool is for browsing.
 folders, programs: only the ones my sentence needs.
+  In a Windows path write / and not \\, such as "C:/work".
 {tools}
 If my sentence does not say something, leave it out and tell me. Do not guess.
 You cannot approve the rule. I do that myself, with: cim rules review
