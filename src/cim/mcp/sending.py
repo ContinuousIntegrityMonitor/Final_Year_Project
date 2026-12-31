@@ -12,7 +12,7 @@ messages, so waiting for the reply would be too late.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -55,6 +55,11 @@ _HOUSEKEEPING = frozenset(
 )
 _MAX_PATH = 4096
 _SEPARATORS = re.compile(r"""[\s"'`=;|&<>(),]+""")
+_QUOTES = re.compile(r"""["'`]""")
+_HOME = re.compile(
+    r"(?i)^(\$HOME|\$\{HOME\}|%USERPROFILE%|%HOMEDRIVE%%HOMEPATH%|"
+    r"\$env:USERPROFILE|\$\{env:USERPROFILE\})(?=[/\\]|$)"
+)
 
 VersionOf = Callable[[str | None], str | None]
 
@@ -188,19 +193,23 @@ def _private_path(policy: Policy, rule: Rule, given: Any) -> str | None:
         elif isinstance(item, str) and len(item) <= _MAX_PATH:
             tried = [item]
             if "runs_code" in rule.roles:
-                tried += _SEPARATORS.split(item)
-            for text in tried:
-                if (path := _as_path(text)) and (pattern := private_match(policy, path)):
+                # Split at quotes alone too: a quoted path can hold spaces.
+                tried += _SEPARATORS.split(item) + _QUOTES.split(item)
+            for path in (path for text in dict.fromkeys(tried) for path in _as_paths(text)):
+                if pattern := private_match(policy, path):
                     return pattern
     return None
 
 
-def _as_path(text: str) -> str | None:
+def _as_paths(text: str) -> Iterator[str]:
+    """The file paths this text can mean."""
     text = text.strip()
     if text.lower().startswith("file:"):
         text = unquote(re.sub(r"(?i)^file:(//(localhost)?(?=/))?", "", text))
-        text = re.sub(r"^/+(?=[A-Za-z]:)", "", text)
-    text = re.sub(r"^(\$HOME|\$\{HOME\}|%USERPROFILE%)(?=[/\\]|$)", "~", text)
+    text = _HOME.sub("~", text)
     if not text or "\0" in text or "\n" in text:
-        return None
-    return text
+        return
+    yield text
+    # "/C:/x" is how an address writes C:/x. On Linux it can be a folder, so both are tried.
+    if (drive := re.sub(r"^[/\\]+(?=[A-Za-z]:)", "", text)) != text:
+        yield drive

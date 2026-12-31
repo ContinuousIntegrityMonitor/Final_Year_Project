@@ -7,6 +7,8 @@ to escape the text for HTML.
 
 from __future__ import annotations
 
+import posixpath
+import re
 from collections.abc import Sequence
 
 from cim.common.schema.policy import ANY_PLACE, Role, Rule, SubjectKind
@@ -18,7 +20,11 @@ _CAN: dict[Role, str] = {
     "changes": "change or delete things",
     "runs_code": "run programs on this computer",
 }
-_WHOLE_COMPUTER = frozenset({"/", "~", "~/", "*", "/*", "~/*", "c:", "c:/", "c:/*"})
+# A whole drive, network share or home folder, or the folder that holds all homes.
+_WHOLE_COMPUTER = re.compile(
+    r"\.|\.\.(/.*)?|//?|~|\$home|\$\{home\}|\$env:userprofile|%(userprofile|homepath|systemdrive)%"
+    r"|(//[?.]/)?([a-z]:)?(/users|/home)?|//[^/]+(/[^/]+)?"
+)
 _RUNS_ANYTHING = frozenset(
     "bash sh zsh fish dash cmd powershell pwsh python python3 py node deno bun ruby perl php"
     " env sudo xargs ssh docker npx uvx".split()
@@ -121,7 +127,7 @@ def warnings(rule: Rule) -> list[str]:
         if any(label.startswith("xn--") for label in site.split(".")):
             found.append(f"{shown(site)} uses special letters and can look like another website.")
     for folder in rule.folders:
-        if folder.replace("\\", "/").strip().casefold() in _WHOLE_COMPUTER:
+        if _covers_all(folder):
             found.append(f"The folder {shown(folder)} covers almost everything on this computer.")
     for program in rule.programs:
         base = program.replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe")
@@ -131,6 +137,12 @@ def warnings(rule: Rule) -> list[str]:
     if any(not name.isascii() or not name.isprintable() for name in names):
         found.append("A name here has unusual characters. It can look like another name.")
     return found
+
+
+def _covers_all(folder: str) -> bool:
+    """Both ways of writing a path count on every system: the rule can come from another one."""
+    path = folder.replace("\\", "/").strip().casefold().rstrip("*")
+    return _WHOLE_COMPUTER.fullmatch(posixpath.normpath(path)) is not None
 
 
 def changes(old: Rule, new: Rule) -> list[str]:

@@ -36,6 +36,7 @@ LAYERS = 3  # Base64 inside Base64 inside percent-encoding is still read
 DECODE_LIMIT = 256_000  # characters of a message that are decoded; the rest is only compared
 _BUDGET = 4_000_000  # characters produced by decoding, so a message cannot stall CIM
 _MAX_FILE = 1_000_000
+_WINDOWS = os.name == "nt"
 
 _MIN_NAMED = 8  # a value whose name says that it is a password or key
 _MIN_OTHER = 20
@@ -47,6 +48,8 @@ _SECRET_NAME = re.compile(
     r"^key$|_key$|_auth$|_pat$"
 )
 _SETTING = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][\w./:-]*)\s*=\s*(.*?)\s*$")
+_PATH = re.compile(r"[/\\~]|\.{1,2}[/\\]|[A-Za-z]:[/\\]")  # how a file's path can start
+_NETWORK = re.compile(r"[/\\]{2}")
 _NOT_TEXT = re.compile(r"[^0-9a-z]+")
 _BASE64 = re.compile(r"[A-Za-z0-9+/_-]{16,}")
 _HEX = re.compile(r"[0-9a-fA-F]{16,}")
@@ -140,7 +143,18 @@ def _in_file(text: str) -> Iterator[str]:
 def _usable(value: str, shortest: int) -> bool:
     if len(value) < shortest or len(set(value)) < 5:
         return False
-    return not (value.startswith(("/", "~", "./")) and os.path.exists(os.path.expanduser(value)))
+    return not _names_a_file(value)
+
+
+def _names_a_file(value: str) -> bool:
+    """Is this value only the path of a file or folder that exists?
+
+    On Windows a network path is not looked up: that would contact its host, and the value can
+    come from a downloaded project's .env. It stays protected, like any other value.
+    """
+    if not _PATH.match(value) or (_WINDOWS and _NETWORK.match(value)):
+        return False
+    return os.path.exists(os.path.expanduser(value))
 
 
 def _looks_random(value: str) -> bool:
