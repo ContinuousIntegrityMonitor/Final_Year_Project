@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -297,3 +298,96 @@ def test_journal_cost_per_call_is_small(tmp_path: Path) -> None:
         costs.append(time.perf_counter() - started)
     journal.close(keep=False)
     assert sorted(costs)[int(len(costs) * 0.95)] < 0.01  # 10 ms of the 50 ms budget
+
+
+def _save_at_once(db: Path, lines: list[bytes], monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Everything waits in the queue before the store thread starts. Returns the steps used."""
+    config = ProxyConfig(db=db, server_id="fake")
+    capture = proxy.Capture(time.monotonic_ns)
+    recorder = Recorder(db)
+    for line in lines:
+        recorder.observe_client(capture, config, "one", line)
+    recorder.drain(capture, config, "one")
+    recorder.queue.put(None)
+    steps: list[int] = []
+    begin = BaselineStore._begin
+
+    def counted(store: BaselineStore) -> None:
+        steps.append(1)
+        begin(store)
+
+    monkeypatch.setattr(BaselineStore, "_begin", counted)
+    proxy.save_events(recorder)
+    assert recorder.queue.unfinished_tasks == 0
+    return steps
+
+
+def test_waiting_events_are_saved_in_one_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A client that closes gives CIM two seconds, and on a slow disk each step takes long."""
+    db = tmp_path / "s.db"
+    steps = _save_at_once(db, [_call(n) for n in range(20)], monkeypatch)
+    assert [call["seq"] for call in _calls(db)] == sorted(call["seq"] for call in _calls(db))
+    assert len(_calls(db)) == 20
+    assert len(steps) <= 10  # one at a time they need more than 40
+    assert _files(db) == []
+
+
+def test_one_bad_event_does_not_cost_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "s.db"
+    apply = StoreSink._apply
+
+    def third_fails(sink: StoreSink, event: proxy.CaptureEvent) -> None:
+        apply(sink, event)
+        if isinstance(event, proxy.CallFeatures) and event.order == 3:
+            raise ValueError("made to fail")
+
+    monkeypatch.setattr(StoreSink, "_apply", third_fails)
+    _save_at_once(db, [_call(n) for n in range(6)], monkeypatch)
+    calls = [call["seq"] for call in _calls(db)]
+    assert len(calls) == len(set(calls)) == 6  # nothing twice after the first try was undone
+    failed = [a for a in _payloads(db, "alert") if a["code"] == "proxy_capture_failed"]
+    assert len(failed) == 1
+    assert _files(db) == []
+
+
+def test_a_long_queue_leaves_room_for_other_programs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "s.db"
+    steps = _save_at_once(db, [_call(n) for n in range(120)], monkeypatch)
+    assert len(_calls(db)) == 120
+    assert len(steps) >= 3
+
+
+def test_a_step_ends_in_time_for_other_programs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "s.db"
+    monkeypatch.setattr(proxy, "STEP_S", 0.0)
+    steps = _save_at_once(db, [_call(n) for n in range(10)], monkeypatch)
+    assert len(_calls(db)) == 10
+    assert len(steps) >= 10
+
+
+def test_nothing_is_lost_when_the_store_undoes_a_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SQLite does this itself on a full disk. A failed score is otherwise passed over."""
+    db = tmp_path / "s.db"
+    left = [4]
+
+    def fails_once(store: BaselineStore, **_: object) -> list[str]:
+        left[0] -= 1
+        if left[0] == 0:
+            store._conn.rollback()
+            raise sqlite3.OperationalError("database or disk is full")
+        return []
+
+    _save_at_once(db, [_call(0)], monkeypatch)  # the server and the tool are known from here on
+    monkeypatch.setattr(proxy, "score_latest", fails_once)
+    _save_at_once(db, [_call(n) for n in range(8)], monkeypatch)
+    assert sorted(call["seq"] for call in _calls(db)) == [1, *range(1, 9)]

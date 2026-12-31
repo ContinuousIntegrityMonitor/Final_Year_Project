@@ -16,6 +16,7 @@ import json
 from typing import Any, Literal
 
 from cim.common.schema.alerts import BehaviourAlertPayload, DriftFeature
+from cim.common.schema.canonical import canonical_json
 from cim.common.scorer import (
     SCORER_VERSION,
     FeatureRule,
@@ -107,10 +108,18 @@ def score_latest(
     return reasons
 
 
+def _mentions(server_id: str, tool: str) -> tuple[str, str]:
+    """How a stored payload names this tool: payloads are canonical JSON."""
+    return (
+        canonical_json({"server_id": server_id})[1:-1],
+        canonical_json({"tool_id": tool})[1:-1],
+    )
+
+
 def _observations(store: BaselineStore, server_id: str, tool: str) -> list[tuple[int, Observation]]:
     """Scorable behaviour rows for one tool, in chain order. Skips pre-1.1 payloads."""
     found: list[tuple[int, Observation]] = []
-    for row in store.read_records():
+    for row in store.read_records(containing=_mentions(server_id, tool)):
         if row.kind != "behaviour":
             continue
         try:
@@ -150,7 +159,7 @@ def _alerted_observation_ids(store: BaselineStore, server_id: str, tool: str) ->
     exclude the run, so a flaky error can join the baseline and stop repeating.
     """
     found: set[int] = set()
-    for row in store.read_records():
+    for row in store.read_records(containing=_mentions(server_id, tool)):
         if row.kind != "alert":
             continue
         try:
