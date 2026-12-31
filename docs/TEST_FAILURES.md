@@ -63,7 +63,7 @@ Found by reading the code after entry 53a, not by a failing test.
 
 **Fix.** Both now use `as_paths` in `src/cim/mcp/declared.py`, the one of stage 5.
 
-**Proof that it works.** Three new tests in `tests/mcp/test_declared.py` cover each line of the table. They fail with the old code.
+**Proof that it works.** Three new tests in `tests/mcp/test_declared.py` cover each line of the table. They fail with the old code. On Windows, on the laptop, all 39 tests of that file pass (commit `03e3bd4`).
 
 **What was not affected.** The check for private files (stage 5) already read these forms, so a private file named this way was still noticed.
 
@@ -81,7 +81,7 @@ Numbers 44 to 50 are left for the later branches.
 
 **Fix.** A use that cannot be saved is kept in memory and saved with the next one. A tool call now waits at most about 0.25 seconds for this, not 1.
 
-**Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_with_the_next_one` holds the lock on purpose, so it does not depend on speed. It fails with the old code. The test that failed now also counts the uses that were saved late.
+**Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_with_the_next_one` holds the lock on purpose, so it does not depend on speed. It fails with the old code. The test that failed now also counts the uses that were saved late. On Windows, on the same laptop, all 7 tests of this file pass (commit `03e3bd4`).
 
 **What remains.** If the program ends before the next use, that count is lost. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
 
