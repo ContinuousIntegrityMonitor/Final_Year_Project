@@ -179,7 +179,7 @@ The target is no leaks, and at least 9 of 10 honest tasks finish. The numbers of
 
 **Compared with a simple rival.** In test F3 a sandbox that allows only the user's own service gets the same totals as CIM: 10 of 70 leaks and 30 of 60 honest tasks. The finished tasks differ: CIM lets the shared summary and one search through, the sandbox lets the chart and the backup through. So these attacks alone do not show that CIM is better than a strict sandbox.
 
-**Repeated on 31 December 2026** with the later fixes of stages 5 to 8 in the code: F2, F3, F4, F6 and F7 each gave the same table as the day before. So those fixes changed none of these numbers.
+**Repeated on 31 December 2026** with the later fixes of stages 5 to 8 in the code: F2, F3, F4, F6 and F7 each gave the same table as the day before. They did so again later that day, after the sandbox fix of entry 56. So those fixes changed none of these numbers.
 
 **What we did next.** Nothing in CIM yet. An idea for stage 10: after a private read, run a script in the sandbox without a network instead of refusing it. The honest chart and the packing should then finish, and the sending script should fail. Not tried.
 
