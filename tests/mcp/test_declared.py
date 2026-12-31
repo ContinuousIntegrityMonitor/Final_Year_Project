@@ -10,7 +10,7 @@ import pytest
 
 from cim.common.policy import Action
 from cim.common.schema.policy import Policy, Rule
-from cim.common.threeway import ANY, Ability, before_first_use, judge
+from cim.common.threeway import ANY, Ability, before_first_use, covers, judge
 from cim.mcp.declared import MAX_FIELDS, declared_by, used_by_call
 from cim.mcp.inventory import load_tools_list
 
@@ -146,3 +146,36 @@ def test_a_field_past_the_limit_is_not_read_so_its_use_counts_as_hidden() -> Non
 def test_the_last_word_of_a_field_says_what_it_is() -> None:
     assert Ability("role", "runs_code") not in declared_by(_tool(script_path={"type": "string"}))
     assert used_by_call({"url_file": "/data/list.txt"}) == {Ability("folder", "/data/list.txt")}
+
+
+@pytest.mark.parametrize(
+    ("path", "folder"),
+    [
+        (r"D:\work\notes.txt", r"D:\work\notes.txt"),
+        ("D:/work/notes.txt", "D:/work/notes.txt"),
+        (r"\\files.example\share\notes.txt", r"\\files.example\share\notes.txt"),
+        (r"%USERPROFILE%\notes.txt", r"~\notes.txt"),
+        ("$HOME/notes.txt", "~/notes.txt"),
+        ("file:/etc/passwd", "/etc/passwd"),
+        ("file://localhost/etc/passwd", "/etc/passwd"),
+    ],
+)
+def test_a_path_is_seen_however_it_is_written(path: str, folder: str) -> None:
+    for field in ("path", "url"):
+        assert used_by_call({field: path}) == {Ability("folder", folder)}
+
+
+@pytest.mark.parametrize(("windows", "folder"), [(True, "C:/work/a b"), (False, "/C:/work/a b")])
+def test_a_file_address_is_read_as_this_system_reads_it(
+    monkeypatch: pytest.MonkeyPatch, windows: bool, folder: str
+) -> None:
+    monkeypatch.setattr("cim.mcp.declared._WINDOWS", windows)
+    assert used_by_call({"path": "file:///C:/work/a%20b"}) == {Ability("folder", folder)}
+
+
+def test_an_encoded_way_out_of_an_approved_folder_is_not_covered() -> None:
+    said = frozenset({Ability("folder", "/data/notes")})
+    (inside,) = used_by_call({"path": "file:///data/notes/a%20b.txt"})
+    (outside,) = used_by_call({"path": "file:///data/notes/%2e%2e/private/key"})
+    assert covers(said, inside)
+    assert not covers(said, outside)

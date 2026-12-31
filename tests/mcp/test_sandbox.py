@@ -41,6 +41,10 @@ needs_srt = pytest.mark.skipif(
     reason="srt, bubblewrap, socat and ripgrep are not all installed",
 )
 
+linux_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="the sandbox and the paths it opens are Linux's (ADR-018)"
+)
+
 
 def rule(**fields: object) -> Rule:
     return Rule.model_validate({"kind": "mcp", "name": "notes", "roles": (), **fields})
@@ -53,6 +57,7 @@ def program(tmp_path: Path) -> Program:
     return Program("notes", folder.resolve(), ("/usr/bin/python3", str(folder / "server.py")))
 
 
+@linux_only
 def test_without_rules_only_its_own_files_are_open(program: Program, tmp_path: Path) -> None:
     found = settings(Policy(), program, own_folder=tmp_path / "own")
     assert found["network"]["allowedDomains"] == []
@@ -60,6 +65,7 @@ def test_without_rules_only_its_own_files_are_open(program: Program, tmp_path: P
     assert found["filesystem"]["allowWrite"] == [str(tmp_path / "own")]
 
 
+@linux_only
 def test_only_a_rule_that_changes_things_opens_a_folder_for_writing(
     program: Program, tmp_path: Path
 ) -> None:
@@ -93,6 +99,7 @@ def test_every_website_is_refused(program: Program, tmp_path: Path) -> None:
         settings(policy, program, own_folder=tmp_path / "own")
 
 
+@linux_only
 def test_private_files_stay_hidden_unless_the_rule_names_their_folder(
     program: Program, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -108,6 +115,7 @@ def test_private_files_stay_hidden_unless_the_rule_names_their_folder(
     assert str(home / ".ssh") not in named["filesystem"]["denyRead"]
 
 
+@linux_only
 def test_a_key_needs_an_approved_website_and_a_value(program: Program, tmp_path: Path) -> None:
     with_key = Program(
         program.server_id,
@@ -344,6 +352,7 @@ def test_an_unapproved_server_does_not_start(installed: tuple[Path, Path]) -> No
     assert "no version was approved" in problem
 
 
+@linux_only
 def test_a_sandbox_that_cannot_start_is_said_clearly(
     installed: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
