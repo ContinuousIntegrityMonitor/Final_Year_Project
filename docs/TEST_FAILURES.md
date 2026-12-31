@@ -59,6 +59,27 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
+| 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
+
+## 56. The sandbox left some private files open (31 December 2026)
+
+Found while checking that the sandbox still hides private folders after entry 54, not by a failing test.
+
+| The user's private path, inside an approved folder | What a sandboxed server could read |
+|---|---|
+| `*/patients/*` | Every file in those folders |
+| `/data/*/secret.txt`, `/data/*.txt` | The files more than one folder deep |
+| `.env`, but the file is called `.ENV` | That file |
+
+The built-in private folders such as `~/.ssh` were hidden, and so were paths without `*` in the middle.
+
+**Why it happened (proven).** In CIM's rules `*` also crosses folders, and capital letters make no difference. Stage 8 handed the patterns to `srt`, which reads them in another way. The approval page (entry 54) now even suggests `*/patients/*`, so this mattered more.
+
+**Fix.** `private_inside` in `src/cim/common/policy.py` looks through the approved folders before the start and lists every private file and folder, by the same rule as `private_match`. `srt` gets that list and no patterns.
+
+**Proof that it works.** `test_the_sandbox_hides_what_the_rule_calls_private` compares the two for five patterns. It fails with the old code. The same comparison with a server in the real sandbox: six patterns, nine files each, no difference.
+
+**What remains.** As before, a private file that appears after the server started is not hidden (ADR-018, Limits). Looking through 84,000 files took about one second in the cloud.
 
 ## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
 
