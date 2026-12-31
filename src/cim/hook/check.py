@@ -24,6 +24,7 @@ from cim.common.policy import (
     decide,
     find_rule,
     load_policy,
+    on_every_drive,
     private_match,
     rules_path,
 )
@@ -202,8 +203,10 @@ def _folder_holds(policy: Policy, path: str, *, look_inside: bool) -> str | None
             names.append(pattern)
             continue
         fixed = re.split(r"[*?\[]", os.path.expanduser(pattern))[0]
+        if on_every_drive(pattern):
+            fixed = os.path.splitdrive(folder)[0] + fixed
         inside = os.path.realpath(fixed)
-        if os.path.exists(inside) and os.path.commonpath([folder, inside]) == folder:
+        if os.path.exists(inside) and _is_inside(folder, inside):
             return pattern
     if not look_inside:
         return None
@@ -217,6 +220,12 @@ def _folder_holds(policy: Policy, path: str, *, look_inside: bool) -> str | None
                 if fnmatchcase(file.casefold(), pattern.casefold()):
                     return pattern
     return None
+
+
+def _is_inside(folder: str, path: str) -> bool:
+    """Also right for two drives, where `os.path.commonpath` raises an error."""
+    folder, path = os.path.normcase(folder), os.path.normcase(path)
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
 def _touches_cim(step: Step, command: Command | None, store: Path, cwd: str) -> bool:

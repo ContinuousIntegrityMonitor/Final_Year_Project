@@ -32,6 +32,24 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
+| 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
+
+## 54. On Windows, a private folder rule without a drive protected nothing (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_a_quoted_private_path_with_spaces_is_held`, both variants, on Windows: 45 passed, 2 failed, the same 3 of 3 times alone |
+| **Cause** | **Proven:** CIM turned the path into `D:/data/patients/...`, while the rule said `/data/patients/ali khan/*`. The two never matched. This was a real gap: the rule protected nothing, and CIM did not say so |
+
+**What we did next.** On Windows, a private rule that starts with `/` or `\` and names no drive now protects that folder on every drive (`private_match`).
+
+The agent hook compares folders in its own code (`_folder_holds`, for a search through a whole folder), so we checked it too. It had the same gap and a second fault: with the project on `D:` and the user's `.ssh` folder on `C:`, the check broke off with an error. Going by the code, the hook then reports that its own check failed, for an honest search as well. Both are fixed.
+
+**Allowed folders stay strict.** The three-way check of stage 7 and the sandbox of stage 8 do not use this rule, so an allowed folder without a drive does not open that folder on every drive. The rules page only shows the paths and compares none.
+
+**Proof that it works.** The new tests use Windows' own path rules on Linux too. With the old code 4 of them fail in `test_policy.py` and 5 in `test_folders.py`; with the fix all pass.
+
+**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`.
 
 ## 53b. A test's network path was no network path on Windows (31 December 2026)
 
