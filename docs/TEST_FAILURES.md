@@ -52,6 +52,24 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is saved with the next use | Fixed, stage 7; one limit stays |
+| 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
+
+## 52. The sandbox could not start on GitHub's machine (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | Ten tests in `tests/mcp/test_sandbox.py`, in GitHub's check of pull request 100: 1,296 passed, 10 failed. The same tests pass in the cloud and passed on Hamza's laptop |
+| **What we saw** | `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted ...): Permission denied` in three tests, and an empty answer in the other seven |
+| **Cause** | **Suspected, not proven.** The sandbox `srt` makes a second user namespace inside the one of bubblewrap. Ubuntu's AppArmor profile `bwrap-userns-restrict` allows the first and takes every right from the second, which fits the message. Ubuntu 26.04 installs this profile and Ubuntu 24.04 does not (both packages were checked). We have not seen yet whether it is loaded on GitHub's machine |
+
+**What we did next.**
+
+1. **On GitHub's machine only:** `scripts/github_sandbox.sh` installs the tools, prints the Ubuntu version and the loaded profiles, and tries to start a sandbox. If that fails, it removes the profile and tries again. If it still fails, the step stops with the reason, before the tests. No test was skipped or made easier.
+2. **In CIM:** a user with the same limit saw only `srt`'s own words. Now CIM says that the sandbox cannot start on this computer, why, and that it does not run the server without it. The server never ran without its sandbox, before or after this change.
+
+**Proof for part 2.** `test_a_sandbox_that_cannot_start_is_said_clearly` uses an `srt` that fails in the same way. `test_a_server_that_fails_is_not_blamed_on_the_sandbox` shows that a server's own fault is not called a sandbox problem. With the new check switched off, the first one fails.
+
+**What remains.** Part 1 has not run on GitHub. Its output will prove the suspected cause or show another one; then this entry is corrected.
 
 ## 51. A use of a permission was not counted (30 December 2026)
 
