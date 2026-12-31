@@ -67,7 +67,7 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
-| 57 | The test kit could not end a hanging program on Windows | Proven: it used two system calls that exist only on Linux | Windows' own `taskkill` ends the program and what it started | Fixed, stage 9; **not yet tried on Windows** |
+| 57 | The test kit could not end a hanging program on Windows | Proven: it used two system calls that exist only on Linux | Windows' own `taskkill` ends the program and what it started | Fixed, stage 9; passed on Windows |
 | 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
 | 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; the laptop's repeat is still to come |
 
@@ -119,7 +119,9 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 **Fix.** On Windows, `taskkill /T /F` ends the program and everything it started. A new test, `test_what_a_hanging_program_started_is_ended_too`, checks the second half. It fails on Linux when only the program itself is ended.
 
-**What remains.** On Windows, a program that a finished run leaves behind is not found, because Windows looks it up through the program that started it. The Windows half still has to be tried on the laptop.
+**What remains.** On Windows, a program that a finished run leaves behind is not found, because Windows looks it up through the program that started it.
+
+**Proof that it works.** The kit's tests were repeated on Hamza's laptop on Windows with the fix, and they passed.
 
 ## 56. The sandbox left some private files open (31 December 2026)
 
