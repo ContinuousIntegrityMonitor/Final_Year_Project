@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -64,7 +65,7 @@ def test_nothing_is_approved_at_first_and_an_offer_does_not_change_that(
 ) -> None:
     offer = versions.offer(source, COMMAND)
     assert offer is not None
-    assert offer.added == ("lib/helper.py", "server.py")
+    assert offer.added == (os.path.join("lib", "helper.py"), "server.py")
     assert versions.approved() is None
 
 
@@ -256,6 +257,7 @@ def test_folders_that_change_by_themselves_are_neither_counted_nor_copied(
     assert versions.offer(source, COMMAND) is None
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="making links needs extra rights on Windows")
 def test_links_that_leave_the_folder(source: Path, tmp_path: Path) -> None:
     (source / "inside").symlink_to("lib/helper.py")
     (source / "python").symlink_to("/usr/bin/env")  # the system's own program
@@ -282,6 +284,7 @@ def test_a_pipe_is_refused_instead_of_waited_on(versions: Versions, source: Path
         versions.offer(source, COMMAND)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
 def test_the_executable_bit_counts(source: Path) -> None:
     before = scan(source)
     (source / "server.py").chmod(0o755)
