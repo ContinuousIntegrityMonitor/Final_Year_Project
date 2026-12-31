@@ -30,6 +30,27 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
+| 53 | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
+
+## 53. On Windows, a file's path was taken for a secret (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_known.py::test_values_come_from_variables_and_files`, first run on Windows: 67 passed, 1 failed, the same when repeated alone |
+| **Cause** | **Proven:** a variable such as `GOOGLE_APPLICATION_CREDENTIALS` often holds only the path of a file. CIM leaves such a value out when the file exists, but it knew only paths that start with `/`, `~` or `./`. So it protected `D:\...\.env` like a password. This was a false alarm, not a missed secret |
+
+**What we did next.** `known.py` now also knows drive letters, `.\`, `..\` and `../`. The file must still exist, so a real secret that only looks like a path stays protected. On Windows, CIM does not look up a network path such as `\\host\share`: looking would contact that computer, and the value can come from a downloaded project. It stays protected, which can cause a false alarm.
+
+We looked for the same mistake in the rest of stage 5 and found three gaps in `sending.py`, all closed:
+- `%userprofile%` in small letters, `%HOMEDRIVE%%HOMEPATH%` and PowerShell's `$env:USERPROFILE` were not read as the home folder.
+- A private path with a space in it, inside quotes in a command, was not recognised. Windows user names often have a space.
+- On Linux, `file:///C:/../` in front of a private path hid it.
+
+`places.py` had no such mistake. One test wrote a network path in a way that works only on Linux; it now works on both.
+
+**Proof that it works.** The new tests run on Linux too. With the old code they fail; with the fix they pass.
+
+**What remains.** The rerun on Windows.
 
 ## 22. A test expected CIM to allow packing a private file (29 December 2026)
 

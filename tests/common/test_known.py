@@ -100,6 +100,45 @@ def test_values_come_from_variables_and_files(tmp_path: Path) -> None:
     assert known.find(["production", "/home/someone", str(env_file)]) is None
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        r"D:\work\keys\service.json",
+        "D:/work/keys/service.json",
+        r".\keys\service.json",
+        r"..\keys\service.json",
+        "../keys/service.json",
+        r"~\keys\service.json",
+        "/work/keys/service.json",
+    ],
+)
+def test_only_the_path_of_an_existing_file_is_not_a_secret(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    env = {"SECRET_FILE": path}
+    monkeypatch.setattr("cim.common.known.os.path.exists", lambda _: True)
+    assert load_known(env, []).find(path) is None
+    monkeypatch.setattr("cim.common.known.os.path.exists", lambda _: False)
+    assert load_known(env, []).find(path) == "SECRET_FILE"  # a secret that looks like a path
+
+
+def test_a_value_that_is_no_path_stays_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("cim.common.known.os.path.exists", lambda _: True)
+    assert load_known({"MY_TOKEN": KEY}, []).find(KEY) == "MY_TOKEN"
+
+
+@pytest.mark.parametrize("path", [r"\\files.example\share\key.json", "//files.example/share/key"])
+def test_a_network_path_is_not_looked_up_on_windows(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    looked: list[object] = []
+    monkeypatch.setattr("cim.common.known._WINDOWS", True)
+    monkeypatch.setattr("cim.common.known.os.path.exists", lambda p: bool(looked.append(p)) or True)
+    known = load_known({"SECRET_FILE": path}, [])
+    assert looked == []  # looking would contact the host
+    assert known.find(path) == "SECRET_FILE"
+
+
 def test_a_large_message_does_not_stall() -> None:
     text = _b64("lorem ipsum dolor " * 60_000)
     started = time.monotonic()
