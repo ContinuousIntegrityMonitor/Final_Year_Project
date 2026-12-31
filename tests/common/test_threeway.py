@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ntpath
 from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -214,6 +216,23 @@ def test_a_link_out_of_an_approved_folder_is_not_covered(tmp_path: Path) -> None
         pytest.skip("this account cannot make links")
     said = frozenset({Ability("folder", str(approved))})
     assert not covers(said, Ability("folder", str(approved / "way-out" / "key.pem")))
+
+
+@pytest.mark.parametrize(
+    ("folder", "path", "expected"),
+    [
+        ("/data/notes", "D:/data/notes/a.txt", False),
+        ("/", "D:/data/notes/a.txt", False),
+        ("D:/data/notes", "E:/data/notes/a.txt", False),
+        ("D:/data/notes", r"d:\DATA\Notes\a.txt", True),
+        ("D:/data/notes", r"D:\data\notes\..\key.pem", False),
+    ],
+)
+def test_an_approved_folder_on_windows_is_on_one_drive_only(
+    monkeypatch: pytest.MonkeyPatch, folder: str, path: str, expected: bool
+) -> None:
+    monkeypatch.setattr("cim.common.threeway.os", SimpleNamespace(path=ntpath, sep="\\"))
+    assert covers({Ability("folder", folder)}, Ability("folder", path)) is expected
 
 
 @pytest.mark.parametrize(
