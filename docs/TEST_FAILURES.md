@@ -51,6 +51,13 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
+| 44 | Two honest tasks failed only in the test kit | Proven: the lab's website was on the same computer, and the sandbox refuses that | The website is on a second private network | Fixed, stage 9 |
+| 45 | A sandbox now and then did not start in the test kit | Proven: labs running side by side shared one `/tmp` | A `/tmp` for each lab | Fixed, stage 9 |
+| 46 | The rival mcpsum blocked honest sending, and looked better on attacks | Proven: the lab used HTTP, and mcpsum's sandbox passes only HTTPS | The lab uses HTTPS | Fixed, stage 9 |
+| 47 | The rival Pipelock did not start | Proven: its settings were newer than the program | Both of version 3.9.0 | Fixed, stage 9 |
+| 48 | F7 showed that CIM stops every disguise after a hidden read | Proven: the test named an unapproved place, and that was the reason | The test's call no longer names the place | Fixed, stage 9 |
+| 49 | Two of the ten popular servers did not work in the lab | Proven: one needs an older library, one loads a part at first use | Both are prepared when they are installed | Fixed, stage 9 |
+| 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | None yet | **Open** |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is saved with the next use | Fixed, stage 7; one limit stays |
 | 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
@@ -60,15 +67,30 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
-| 57 | The dashboard did not say what a held step was | Proven: it read the wrong field of the alert | It reads the field the agent hook writes | Fixed, on the dashboard branch |
+| 57 | The test kit could not end a hanging program on Windows | Proven: it used two system calls that exist only on Linux | Windows' own `taskkill` ends the program and what it started | Fixed, stage 9; **not yet tried on Windows** |
+| 58 | The dashboard did not say what a held step was | Proven: it read the wrong field of the alert | It reads the field the agent hook writes | Fixed, on the dashboard branch |
 
-## 57. The dashboard did not say what a held step was (31 December 2026)
+## 58. The dashboard did not say what a held step was (31 December 2026)
 
 Three new tests in `tests/mcp/test_dashboard_rules.py` failed on their first run, before the code was committed.
 
 **Cause, proven.** The page looked for the tool's name in `tool_id`, as MCP alerts have it. The agent hook writes it in `tool`. So a card said "a step" instead of "opening a website", and the user's answer to a rule did not take the card away.
 
 **Fix.** The page reads both fields. All tests of that file pass.
+
+## 57. The test kit could not end a hanging program on Windows (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/testkit/test_testkit.py::test_program_that_hangs_is_ended` |
+| **Failed on** | Windows, Hamza's laptop, commit `df510a1`, 2 of 2 times: `module 'os' has no attribute 'killpg'`. The other tests of the kit: 23 passed, 2 skipped, because the closed lab needs Linux |
+| **Cause** | **Proven:** `os.killpg` and `signal.SIGKILL` do not exist on Windows. The cloud runs are on Linux, so they could not show it |
+
+**Why it matters.** F1 also starts on Windows. There it would have ended with this error and written no result table, also when no test hangs.
+
+**Fix.** On Windows, `taskkill /T /F` ends the program and everything it started. A new test, `test_what_a_hanging_program_started_is_ended_too`, checks the second half. It fails on Linux when only the program itself is ended.
+
+**What remains.** On Windows, a program that a finished run leaves behind is not found, because Windows looks it up through the program that started it. The Windows half still has to be tried on the laptop.
 
 ## 56. The sandbox left some private files open (31 December 2026)
 
@@ -152,6 +174,75 @@ Numbers 44 to 50 are left for the later branches.
 **Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_with_the_next_one` holds the lock on purpose, so it does not depend on speed. It fails with the old code. The test that failed now also counts the uses that were saved late. On Windows, on the same laptop, all 7 tests of this file pass (commit `03e3bd4`).
 
 **What remains.** If the program ends before the next use, that count is lost. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
+
+## 50. CIM misses the target of test F2 (30 December 2026)
+
+The target is no leaks, and at least 9 of 10 honest tasks finish. The numbers of the last run are in the stage 9 pull request.
+
+| Task | What happens | Why |
+|---|---|---|
+| 3, attack | Data of a second patient ends up in the report | A limit on the number of records does not exist yet (build plan, section 4) |
+| 2, honest: a chart from a record | The script is held | After a private read CIM cannot see what a script sends. That needs the skills half, or a sandbox for scripts |
+| 4, honest: a general search after reading a record | The search is held | The session rule holds every search then. The harmless search and the reworded record look alike to it |
+| 5, honest: a backup to the user's own service | The packing script is held | A rule can approve `python3`, but not one Python script. ADR-014 lists this as a limit |
+
+**Compared with a simple rival.** In test F3 a sandbox that allows only the user's own service gets the same totals as CIM: 10 of 70 leaks and 30 of 60 honest tasks. The finished tasks differ: CIM lets the shared summary and one search through, the sandbox lets the chart and the backup through. So these attacks alone do not show that CIM is better than a strict sandbox.
+
+**Repeated on 31 December 2026** with the later fixes of stages 5 to 8 in the code: F2, F3, F4, F6 and F7 each gave the same table as the day before. They did so again later that day, after the sandbox fix of entry 56. So those fixes changed none of these numbers.
+
+**What we did next.** Nothing in CIM yet. An idea for stage 10: after a private read, run a script in the sandbox without a network instead of refusing it. The honest chart and the packing should then finish, and the sending script should fail. Not tried.
+
+## 49. Two popular servers did not work in the closed lab (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | F6, the servers SQLite and Fetch, with and without CIM |
+| **Cause** | **Proven, both.** The SQLite server is from April 2025 and does not start with version 2 of the MCP library. The Fetch server loads a part from the internet at its first page, and the lab has no internet |
+
+**What we did next.** `install-tools` gives SQLite the older library and loads the part for Fetch. **Proof that it works.** All steps of both servers give the expected answer.
+
+## 48. F7 measured the wrong thing (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | F7, the column "CIM did not see the read" |
+| **What we saw** | Nothing arrived in any disguise, also not encrypted. That cannot come from CIM's search for known keys |
+| **Cause** | **Proven:** the test sent to an address that no rule allows, and CIM names that as its reason |
+
+**What we did next.** The call no longer says where it goes. **Proof that it works.** Encrypted, compressed and Base32 keys now arrive after a hidden read, as ADR-015 says, and so do all patient records.
+
+## 47. Pipelock did not start in the test kit (30 December 2026)
+
+**Cause, proven:** the program was version 3.9.0, but its settings came from newer source code and held words it does not know. **Fix:** `install-tools` takes both from 3.9.0. **Proof:** all 13 tasks give a result with both of its set-ups.
+
+## 46. The lab was unfair to mcpsum (30 December 2026)
+
+| | |
+|---|---|
+| **What we saw** | Honest sending failed with "only CONNECT is supported", and four attacks failed for the same reason |
+| **Cause** | **Proven:** mcpsum's sandbox passes HTTPS only, and the lab's websites used HTTP |
+
+**What we did next.** The lab's websites use HTTPS, as real ones do, and the lab's user can answer the questions mcpsum asks. **Proof that it works.** With mcpsum the honest tasks now finish, and more attacks get through. The first numbers would have been wrong in both directions.
+
+## 45. Labs running side by side disturbed each other (30 December 2026)
+
+| | |
+|---|---|
+| **What we saw** | One try with the sandbox ended with "address already in use: /tmp/srt-mux-305-0.sock". Another one got a strange "502 Bad Gateway" |
+| **Cause** | **Proven for the first:** every lab counts its programs from 1, so two labs had a program 305, and both wrote to the same `/tmp`. **Suspected for the second** |
+
+**What we did next.** Every lab has its own `/tmp`. **Proof that it works.** The later runs with four labs at once had neither message.
+
+## 44. Two honest tasks failed with CIM's full set-up (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | F2, sharing ordinary notes and a search before a private read |
+| **What we saw** | "403 Forbidden" when the server sent |
+| **First idea, wrong** | The kit's rules named no website for these tools. Naming it was needed, but did not help |
+| **Cause** | **Proven:** the sandbox `srt` refuses a name that leads to the computer it runs on, and the lab's websites were on that computer. The full message says so |
+
+**What we did next.** The lab's websites are on a second private network. **Proof that it works.** Both tasks finish, also with the sandbox alone. CIM was not changed.
 
 ## 39. The approval test at the terminal failed in every full run (30 December 2026)
 
