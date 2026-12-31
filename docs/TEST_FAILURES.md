@@ -64,6 +64,21 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
 | 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
+| 56 | The test kit could not end a hanging program on Windows | Proven: it used two system calls that exist only on Linux | Windows' own `taskkill` ends the program and what it started | Fixed, stage 9; **not yet tried on Windows** |
+
+## 56. The test kit could not end a hanging program on Windows (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/testkit/test_testkit.py::test_program_that_hangs_is_ended` |
+| **Failed on** | Windows, Hamza's laptop, commit `df510a1`, 2 of 2 times: `module 'os' has no attribute 'killpg'`. The other tests of the kit: 23 passed, 2 skipped, because the closed lab needs Linux |
+| **Cause** | **Proven:** `os.killpg` and `signal.SIGKILL` do not exist on Windows. The cloud runs are on Linux, so they could not show it |
+
+**Why it matters.** F1 also starts on Windows. There it would have ended with this error and written no result table, also when no test hangs.
+
+**Fix.** On Windows, `taskkill /T /F` ends the program and everything it started. A new test, `test_what_a_hanging_program_started_is_ended_too`, checks the second half. It fails on Linux when only the program itself is ended.
+
+**What remains.** On Windows, a program that a finished run leaves behind is not found, because Windows looks it up through the program that started it. The Windows half still has to be tried on the laptop.
 
 ## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
 

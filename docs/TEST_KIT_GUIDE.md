@@ -4,7 +4,7 @@ For Fasih. The tests are the ones in section 6 of [`FYP2_BUILD_PLAN.md`](FYP2_BU
 
 ## 1. Set it up once (about 10 minutes, 2 GB of disk)
 
-You need Linux or WSL2, `uv`, `git`, Node.js with `npm`, and Rust (`cargo`) for one of the rivals.
+You need Linux or WSL2, `uv`, `git`, Node.js with `npm`, and Rust (`cargo`) for one of the rivals. F1 also starts on Windows, but tests that need Linux are skipped there, so that does not replace a run on Linux.
 
 ```bash
 sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep iproute2 util-linux curl

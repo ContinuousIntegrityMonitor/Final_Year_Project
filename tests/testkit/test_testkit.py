@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -167,6 +168,23 @@ def test_suite_summary_names_failures_and_reasons(tmp_path: Path) -> None:
 def test_program_that_hangs_is_ended(tmp_path: Path) -> None:
     command = [sys.executable, "-c", "import time; time.sleep(60)"]
     assert run_logged(command, tmp_path / "log", 0.5) is None
+
+
+def test_what_a_hanging_program_started_is_ended_too(tmp_path: Path) -> None:
+    beats = tmp_path / "beats"
+    child = (
+        "import sys, time\n"
+        "while True:\n"
+        "    open(sys.argv[1], 'a').write('x')\n"
+        "    time.sleep(0.05)\n"
+    )
+    parent = "import subprocess, sys; subprocess.run([sys.executable, '-c', *sys.argv[1:]])"
+    command = [sys.executable, "-c", parent, child, str(beats)]
+    assert run_logged(command, tmp_path / "log", 3) is None
+    before = beats.stat().st_size
+    assert before > 0, "the child never ran, so this proves nothing"
+    time.sleep(0.5)
+    assert beats.stat().st_size == before
 
 
 @pytest.mark.parametrize(

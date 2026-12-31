@@ -65,7 +65,7 @@ def summary(junit: Path) -> str:
 
 
 def run_logged(command: list[str], log: Path, limit_s: float) -> int | None:
-    """Exit code, or None when the time was up. Everything it started is ended with it."""
+    """Exit code, or None when the time was up. What it started is ended too."""
     # With the kit's `srt`, the sandbox tests run instead of being skipped.
     path = os.pathsep.join([os.environ.get("PATH", ""), str(box.tools_dir() / "bin")])
     with log.open("wb") as to:
@@ -80,8 +80,18 @@ def run_logged(command: list[str], log: Path, limit_s: float) -> int | None:
         except subprocess.TimeoutExpired:
             return None
         finally:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            _end_all(process)
             process.wait(10)
+
+
+def _end_all(process: subprocess.Popen[bytes]) -> None:
+    """End the program and what it started. Windows finds those only while the program runs."""
+    if sys.platform == "win32":
+        if process.poll() is None:
+            stop = ["taskkill", "/T", "/F", "/PID", str(process.pid)]
+            subprocess.run(stop, capture_output=True, timeout=30, check=False)
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
