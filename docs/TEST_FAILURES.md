@@ -40,6 +40,7 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
+| 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 
 ## 55. A test on Windows could not delete its own store (31 December 2026)
@@ -53,6 +54,23 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 **What we did next.** The test closes the database now. We then looked for the same mistake everywhere outside the skills code, with a check that reports every database left open during the tests. It was in three more places in the tests and twice in CIM itself, in `src/cim/mcp/envelope.py`. There Python closed the file by itself a moment later, so nothing was lost, but CIM should not depend on that. All are closed now.
 
 **Proof that it works.** The check names these places in the old code and none in the new code. The next Windows run has to confirm the test itself.
+
+## 54. On Windows, a private folder rule without a drive protected nothing (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_a_quoted_private_path_with_spaces_is_held`, both variants, on Windows: 45 passed, 2 failed, the same 3 of 3 times alone |
+| **Cause** | **Proven:** CIM turned the path into `D:/data/patients/...`, while the rule said `/data/patients/ali khan/*`. The two never matched. This was a real gap: the rule protected nothing, and CIM did not say so |
+
+**What we did next.** On Windows, a private rule that starts with `/` or `\` and names no drive now protects that folder on every drive (`private_match`).
+
+The agent hook compares folders in its own code (`_folder_holds`, for a search through a whole folder), so we checked it too. It had the same gap and a second fault: with the project on `D:` and the user's `.ssh` folder on `C:`, the check broke off with an error. Going by the code, the hook then reports that its own check failed, for an honest search as well. Both are fixed.
+
+**Allowed folders stay strict.** The three-way check of stage 7 and the sandbox of stage 8 do not use this rule, so an allowed folder without a drive does not open that folder on every drive. The rules page only shows the paths and compares none.
+
+**Proof that it works.** The new tests use Windows' own path rules on Linux too. With the old code 4 of them fail in `test_policy.py` and 5 in `test_folders.py`; with the fix all pass.
+
+**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`.
 
 ## 53c. No warning for a whole Windows drive (31 December 2026)
 

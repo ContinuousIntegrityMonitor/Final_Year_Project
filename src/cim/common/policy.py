@@ -19,6 +19,7 @@ The rules are in `<store>.rules.toml`, beside the store, where every CIM process
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -160,12 +161,22 @@ def private_match(policy: Policy, path: str | Path, *, cwd: Path | None = None) 
     for pattern in (*PRIVATE_PATHS, *policy.private_paths):
         wanted = _patterns(pattern)
         for name in names:
+            if on_every_drive(pattern):
+                name = re.sub(r"^[a-z]:", "", name)
             tail = name.rsplit("/", 1)[-1]
             # With a slash added, "~/.ssh/*" also covers the folder ~/.ssh itself.
             tried = (name, f"{name}/") if "/" in pattern.replace("\\", "/") else (tail,)
             if any(fnmatchcase(item, want) for item in tried for want in wanted):
                 return pattern
     return None
+
+
+def on_every_drive(pattern: str) -> bool:
+    """On Windows, "/data/*" names no drive, so it protects that folder on each of them.
+
+    This is only for private paths. An approved folder without a drive must not open them all.
+    """
+    return _WINDOWS and re.match(r"[/\\](?![/\\])", pattern) is not None
 
 
 def _patterns(pattern: str) -> set[str]:
