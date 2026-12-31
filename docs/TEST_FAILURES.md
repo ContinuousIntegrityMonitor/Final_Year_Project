@@ -42,6 +42,7 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
+| 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
 | 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; the laptop's repeat is still to come |
 
 ## 60. An MCP record was still unsaved when the session ended (31 December 2026)
@@ -64,6 +65,21 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 **Proof.** The same five calls, time to close: with saves slowed by 40 ms 0.92 s before and 0.27 s after; by 150 ms stopped after 2 s before and closed properly after 1.03 s now. New tests: `test_waiting_events_are_saved_in_one_step`, `test_one_bad_event_does_not_cost_the_others`, `test_a_long_queue_leaves_room_for_other_programs`, `test_a_step_ends_in_time_for_other_programs`, `test_nothing_is_lost_when_the_store_undoes_a_step`, `test_a_failed_commit_does_not_swallow_later_records`.
 
 **What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed. It has not been repeated on the laptop yet.
+
+## 59. On Windows, the added delay was over the limit (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_the_added_delay_is_small` on Windows, on the stage 8 branch: 108.4 ms, and 95.8 ms when repeated alone. The limit is 50 ms. It had passed there on two earlier commits the same day |
+| **Cause** | **Likely, not proven:** for every path in a message, CIM looked up where the home folder really is once for each private rule that starts with `~`. That made 24 of the 26 lookups per message needless. On Windows a lookup may be slow; it has not been measured there yet |
+
+**What we ruled out.** The fix of entry 54 did not cause it. In the cloud the versions before and after it do the same work per message (26 lookups, 64 comparisons) and take the same time, about 2.8 ms.
+
+**What we did next.** The home folder is now looked up once for each path that is checked: 4 lookups per message instead of 26. The answer is not kept for the next path, so a home folder that moves, or a link that changes, is seen at once. The test and its limit did not change.
+
+**Proof so far.** With a pause of 3.5 ms added to each lookup, to imitate a slow disk, the check took 100 ms before and 18 ms now. New tests count the lookups and move the home folder between two checks.
+
+**What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
 
 ## 55. A test on Windows could not delete its own store (31 December 2026)
 
