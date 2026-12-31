@@ -17,6 +17,7 @@ from cim.common.policy import (
     find_rule,
     load_policy,
     private_match,
+    protects_nothing,
     rules_path,
 )
 from cim.common.schema.policy import Policy
@@ -274,3 +275,30 @@ def test_a_private_path_without_a_drive_counts_on_every_drive(
 ) -> None:
     found = private_match(Policy(private_paths=(pattern,)), path, cwd=Path("C:/work"))
     assert found == (pattern if private else None)
+
+
+@pytest.mark.parametrize(
+    "pattern", ["patients/*", "./patients/*", r"patients\*", "$HOME/patients/*"]
+)
+def test_a_private_folder_without_a_start_protects_nothing(pattern: str, tmp_path: Path) -> None:
+    policy = Policy(private_paths=(pattern,))
+    assert protects_nothing(pattern)
+    assert private_match(policy, tmp_path / "patients/ali.txt") is None
+    assert private_match(policy, "patients/ali.txt", cwd=tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        "~/patients/*",
+        "/data/*",
+        r"\data\*",
+        "D:/data/*",
+        "*/patients/*",
+        "?:/x/*",
+        "ali.txt",
+        "*.pem",
+    ],
+)
+def test_other_private_paths_are_not_called_useless(pattern: str) -> None:
+    assert not protects_nothing(pattern)

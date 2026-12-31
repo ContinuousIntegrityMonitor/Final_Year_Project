@@ -70,7 +70,7 @@ The agent hook compares folders in its own code (`_folder_holds`, for a search t
 
 **Proof that it works.** The new tests use Windows' own path rules on Linux too. With the old code 4 of them fail in `test_policy.py` and 5 in `test_folders.py`; with the fix all pass.
 
-**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`.
+**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`. Since stage 6, the approval page and `cim rules show` say so, and it cannot be kept as if it worked.
 
 ## 53c. No warning for a whole Windows drive (31 December 2026)
 

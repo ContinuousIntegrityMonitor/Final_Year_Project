@@ -83,9 +83,11 @@ def show(db: DbOption = None, config: ConfigOption = None) -> None:
         typer.echo(f"you said no: {item.title}")
     if view.refused:
         typer.echo(f"refused: {view.refused} approval records that you did not make")
+    for useless in view.useless_private_paths:
+        typer.echo(f"not protected: {wording.shown(useless)}. {wording.USELESS_PATH}")
     if view.waiting:
         typer.echo("open the approval page with: cim rules review")
-    raise typer.Exit(code=1 if view.waiting or view.refused else 0)
+    raise typer.Exit(code=1 if view.waiting or view.refused or view.useless_private_paths else 0)
 
 
 @rules_app.command("form")

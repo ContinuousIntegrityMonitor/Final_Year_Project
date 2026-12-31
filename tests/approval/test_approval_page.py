@@ -229,6 +229,22 @@ def test_private_files_can_be_fixed(store: Path, page: Page) -> None:
     assert page.send([("private", "yes"), ("private-path", "x"), ("passphrase", WORDS)])[0] == 400
 
 
+def test_a_private_path_that_protects_nothing_is_said_and_not_kept(store: Path, page: Page) -> None:
+    assert "not protected" not in page.get()
+    text = 'private_paths = ["patients/*", "~/patients/*"]'
+    rules_path(store).write_text(text, encoding="utf-8")
+    shown = page.get()
+    assert "These private files are not protected" in shown and "<li>patients/*</li>" in shown
+    fields = [("private", "yes"), ("passphrase", WORDS)]
+    both = [("private-path", "patients/*"), ("private-path", "~/patients/*")]
+    assert page.send([*fields, *both])[0] == 400
+    assert page.send([*fields, ("private-path", "~/patients/*")])[0] == 200
+    assert overview(store).private_paths == ("~/patients/*",)
+    assert "not protected" in page.get()
+    done = CliRunner().invoke(app, ["rules", "show", "--db", str(store)])
+    assert done.exit_code == 1 and "not protected: patients/*" in done.output
+
+
 def marks(page: Page) -> str:
     found = re.search(r'name="marks" value="([0-9a-f]+)"', page.get())
     assert found is not None

@@ -82,6 +82,13 @@ def render(
             f"{_times(view.refused)} that you did not make.</strong> Something wrote an approval "
             "without your passphrase, or used an old one again. It has no effect.</p></div>"
         )
+    if view.useless_private_paths:
+        listed = "".join(f"<li>{_text(path)}</li>" for path in view.useless_private_paths)
+        parts.append(
+            '<div class="note bad" role="alert"><p><strong>These private files are not protected.'
+            f"</strong> What is written here fits no file on any computer:</p><ul>{listed}</ul>"
+            f"<p>{wording.USELESS_PATH}</p></div>"
+        )
     form = [_card(item, picks) for item in view.waiting]
     if view.new_private_paths:
         form.append(_private(view.new_private_paths, picks))
