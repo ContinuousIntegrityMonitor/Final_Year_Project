@@ -158,8 +158,10 @@ def private_match(policy: Policy, path: str | Path, *, cwd: Path | None = None) 
     if _WINDOWS and any(_comparable(name).startswith("//") for name in (expanded, full)):
         return NETWORK_PATH
     names = {_comparable(os.path.normpath(full)), _comparable(os.path.realpath(full))}
+    # Looked up once per path, because it reads the disk. Not kept longer: a link can change.
+    homes: dict[str, tuple[str, str]] = {}
     for pattern in (*PRIVATE_PATHS, *policy.private_paths):
-        wanted = _patterns(pattern)
+        wanted = _patterns(pattern, homes)
         for name in names:
             if on_every_drive(pattern):
                 name = re.sub(r"^[a-z]:", "", name)
@@ -179,13 +181,16 @@ def on_every_drive(pattern: str) -> bool:
     return _WINDOWS and re.match(r"[/\\](?![/\\])", pattern) is not None
 
 
-def _patterns(pattern: str) -> set[str]:
+def _patterns(pattern: str, homes: dict[str, tuple[str, str]] | None = None) -> set[str]:
     """The pattern as written, and with its home folder's links followed."""
     if not pattern.startswith("~"):
         return {_comparable(pattern)}
     first, _, rest = pattern.replace("\\", "/").partition("/")
-    home = os.path.expanduser(first)
-    return {_comparable(f"{base}/{rest}") for base in (home, os.path.realpath(home))}
+    homes = {} if homes is None else homes
+    if first not in homes:
+        home = os.path.expanduser(first)
+        homes[first] = (home, os.path.realpath(home))
+    return {_comparable(f"{base}/{rest}") for base in homes[first]}
 
 
 def _comparable(path: str) -> str:

@@ -33,6 +33,22 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
+| 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
+
+## 59. On Windows, the added delay was over the limit (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_the_added_delay_is_small` on Windows, on the stage 8 branch: 108.4 ms, and 95.8 ms when repeated alone. The limit is 50 ms. It had passed there on two earlier commits the same day |
+| **Cause** | **Likely, not proven:** for every path in a message, CIM looked up where the home folder really is once for each private rule that starts with `~`. That made 24 of the 26 lookups per message needless. On Windows a lookup may be slow; it has not been measured there yet |
+
+**What we ruled out.** The fix of entry 54 did not cause it. In the cloud the versions before and after it do the same work per message (26 lookups, 64 comparisons) and take the same time, about 2.8 ms.
+
+**What we did next.** The home folder is now looked up once for each path that is checked: 4 lookups per message instead of 26. The answer is not kept for the next path, so a home folder that moves, or a link that changes, is seen at once. The test and its limit did not change.
+
+**Proof so far.** With a pause of 3.5 ms added to each lookup, to imitate a slow disk, the check took 100 ms before and 18 ms now. New tests count the lookups and move the home folder between two checks.
+
+**What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
 
 ## 54. On Windows, a private folder rule without a drive protected nothing (31 December 2026)
 
