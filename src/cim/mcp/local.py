@@ -20,7 +20,7 @@ from cim.common.policy import PolicyError
 from cim.common.runtime import read_sessions, utc_now
 from cim.common.store import BaselineStore
 from cim.mcp.proxy import ProxyConfig, run_proxy
-from cim.mcp.sandbox import Key, Program, SandboxError, sandboxed
+from cim.mcp.sandbox import Key, Program, SandboxError, sandboxed, why_no_sandbox
 from cim.mcp.versions import FOLDER, Offer, VersionError, Versions
 
 LOCAL_ERRORS = (VersionError, SandboxError, PolicyError)
@@ -37,7 +37,7 @@ def run_local(local: McpLocalSettings, config: ProxyConfig) -> int:
     try:
         program = approved_program(local, config)
         with sandboxed(ApprovedRules(config.db).policy(), program, store=config.db) as launch:
-            return run_proxy(
+            code = run_proxy(
                 launch.command,
                 config,
                 sys.stdin.buffer,
@@ -45,6 +45,12 @@ def run_local(local: McpLocalSettings, config: ProxyConfig) -> int:
                 env=launch.env,
                 cwd=launch.cwd,
             )
+            if code != 0 and (reason := why_no_sandbox(launch)) is not None:
+                raise SandboxError(
+                    f"the sandbox cannot start on this computer ({reason}). CIM does not run the "
+                    "server without it. On Ubuntu, AppArmor can be the cause: see ADR-018, Limits"
+                )
+            return code
     except (*LOCAL_ERRORS, sqlite3.Error, ValueError, OSError) as exc:
         print(f"cim proxy: {config.server_id} was not started: {exc}", file=sys.stderr)
         return CANNOT_START

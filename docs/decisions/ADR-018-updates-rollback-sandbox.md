@@ -37,7 +37,7 @@ This applies only to servers with a `[mcp.servers.<id>.local]` section. Others s
 
 ## Limits
 
-- **Linux and WSL2 only.** Tested on Ubuntu 24.04 in the cloud, not yet on WSL2 or either laptop. A normal Ubuntu 24.04 blocks the feature bubblewrap needs until it is allowed for `bwrap`.
+- **Linux and WSL2 only.** Tested on Ubuntu 24.04 in the cloud, not yet on WSL2 or either laptop. Ubuntu 24.04 and later can block it: a kernel setting, or the AppArmor profile `bwrap-userns-restrict`, which Ubuntu 26.04 installs and which takes from `srt` a right it needs. CIM then says that the sandbox cannot start, and does not run the server. Lifting either limit weakens the whole computer a little, so the user decides.
 - `srt` is a preview. Tested with 0.0.84; repeat the tests before using another version.
 - **An approved website can still receive stolen data.** It could also send a real key back in its reply.
 - All tools of a server share one sandbox, so one tool can use a website or folder approved for another.

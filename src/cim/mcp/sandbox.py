@@ -21,6 +21,7 @@ import json
 import os
 import shlex
 import shutil
+import subprocess
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -33,6 +34,7 @@ from cim.common.schema.policy import Policy
 
 SYSTEM_FOLDERS = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc")
 SAFE_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "USER", "LOGNAME")
+PROBE_S = 20.0
 _WILD = frozenset("*?[")
 
 
@@ -55,6 +57,7 @@ class Launch:
     command: list[str]
     env: dict[str, str]
     cwd: Path
+    probe: list[str]  # the same sandbox around `true`: does it start at all?
 
 
 @dataclass(frozen=True)
@@ -174,15 +177,42 @@ def sandboxed(
         path.write_text(json.dumps(body, indent=2), encoding="utf-8")
         # Linux: the server is stopped with CIM, even when CIM is killed and cannot stop it.
         setpriv = shutil.which("setpriv")
+        start = [
+            *([setpriv, "--pdeathsig", "TERM", "--"] if setpriv else []),
+            *(srt, "--settings", str(path), "-c"),
+        ]
         yield Launch(
-            command=[
-                *([setpriv, "--pdeathsig", "TERM", "--"] if setpriv else []),
-                # srt hands the command to a shell, so it is quoted here.
-                *(srt, "--settings", str(path), "-c", shlex.join(program.command)),
-            ],
+            # srt hands the command to a shell, so it is quoted here.
+            command=[*start, shlex.join(program.command)],
+            probe=[*start, "true"],
             env=environment(program, own_folder, Path(sockets), source),
             cwd=program.folder,
         )
+
+
+def why_no_sandbox(launch: Launch) -> str | None:
+    """What `srt` says when it cannot start on this computer. None when it can.
+
+    Its exit code is also the server's, so only trying again without the server tells them apart.
+    """
+    try:
+        done = subprocess.run(
+            launch.probe,
+            env=launch.env,
+            cwd=launch.cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
+            timeout=PROBE_S,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+    if done.returncode == 0:
+        return None
+    said = done.stderr.strip().splitlines()
+    return said[-1] if said else f"srt ended with code {done.returncode}"
 
 
 def _runtime(program: Program) -> Path:

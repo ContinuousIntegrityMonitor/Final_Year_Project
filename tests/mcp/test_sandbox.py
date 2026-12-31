@@ -344,6 +344,37 @@ def test_an_unapproved_server_does_not_start(installed: tuple[Path, Path]) -> No
     assert "no version was approved" in problem
 
 
+def test_a_sandbox_that_cannot_start_is_said_clearly(
+    installed: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As on an Ubuntu whose AppArmor limits bubblewrap. This `srt` fails in the same way."""
+    config, folder = installed
+    (folder / "server.py").write_text(f"open({str(folder / 'ran')!r}, 'w')")
+    approve(config, folder)
+    srt = config.parent / "tools" / "bin" / "srt"
+    srt.parent.mkdir(parents=True)
+    srt.write_text("#!/bin/sh\necho 'apply-seccomp: setgroups: Permission denied' >&2\nexit 1\n")
+    srt.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{srt.parent}:{os.environ['PATH']}")
+    child = proxy(config)
+    said, problem = child.communicate(ASK, timeout=60)
+    assert said == ""
+    assert child.returncode == 126
+    assert "the sandbox cannot start on this computer (apply-seccomp: setgroups" in problem
+    assert not (folder / "ran").exists()
+
+
+@needs_srt
+def test_a_server_that_fails_is_not_blamed_on_the_sandbox(installed: tuple[Path, Path]) -> None:
+    config, folder = installed
+    (folder / "server.py").write_text("raise SystemExit(3)")
+    approve(config, folder)
+    child = proxy(config)
+    _, problem = child.communicate("", timeout=60)
+    assert child.returncode == 3
+    assert "sandbox cannot start" not in problem
+
+
 def test_the_command_cannot_come_from_whoever_starts_cim(installed: tuple[Path, Path]) -> None:
     approve(*installed)
     child = proxy(installed[0], "--", "touch", str(installed[1] / "ran"))

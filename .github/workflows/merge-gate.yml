@@ -65,14 +65,9 @@ jobs:
             | tar -xz -C /usr/local/bin gitleaks
           gitleaks detect --source . --verbose --redact
 
-      # The sandbox of local MCP servers (ADR-018). Ubuntu 24.04 blocks what bubblewrap needs.
+      # The sandbox of local MCP servers (ADR-018). It fails here, with the reason, if srt cannot start.
       - name: Install the sandbox tools
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap socat ripgrep
-          sudo npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        run: bash scripts/github_sandbox.sh
 
       - name: Unit + contract + sys (not lab) + coverage
         run: >
