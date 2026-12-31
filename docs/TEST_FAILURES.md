@@ -101,7 +101,16 @@ The built-in private folders such as `~/.ssh` were hidden, and so were paths wit
 
 **Proof that it works.** `test_the_sandbox_hides_what_the_rule_calls_private` compares the two for five patterns. It fails with the old code. The same comparison with a server in the real sandbox: six patterns, nine files each, no difference.
 
-**What remains.** As before, a private file that appears after the server started is not hidden (ADR-018, Limits). Looking through 84,000 files took about one second in the cloud.
+**What remains.** The list is made once, when the server starts. We tried what happens after that, in the real sandbox:
+
+| After the start | Can the server read it? |
+|---|---|
+| A new file in a private folder that was already there | No |
+| The server renames or moves a hidden file or folder, or a folder above it | Refused |
+| A new `.env` or a new `patients` folder | **Yes, until its next start** |
+| A hidden `.env` that an editor saves by replacing it with a new file | **Yes, until its next start** |
+
+The old code had the same limit. It is open and listed in ADR-018, Limits. Looking through 84,000 files took about one second in the cloud.
 
 ## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
 
