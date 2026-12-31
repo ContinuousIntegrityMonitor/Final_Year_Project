@@ -30,9 +30,23 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
-| 53 | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
+| 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
+| 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 
-## 53. On Windows, a file's path was taken for a secret (31 December 2026)
+## 53b. A test's network path was no network path on Windows (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_a_private_file_written_as_a_network_path_is_held`, first run on Windows: 38 passed, 1 failed |
+| **Cause** | **Proven:** the test was wrong, not CIM. It put a `/` in front of the home folder. On Linux that gives `//home/...`, which can also be read as a network address. On Windows it gave `/D:\...`, which names a file on the same PC, so nothing was sent anywhere and nothing had to be held |
+
+**What we did next.** The test now builds a path with two slashes on both systems. It also checks `//localhost/D$/...` and `\\localhost\D$\...`, the two real Windows spellings. The expected answer did not change.
+
+**Proof that it works.** All three spellings are held on Linux. For Windows we read the code: `private_match` calls every path that starts with two slashes private, and `find_places` reads the first name in it as a place.
+
+**What remains.** The rerun on Windows.
+
+## 53a. On Windows, a file's path was taken for a secret (31 December 2026)
 
 | | |
 |---|---|
@@ -46,7 +60,7 @@ We looked for the same mistake in the rest of stage 5 and found three gaps in `s
 - A private path with a space in it, inside quotes in a command, was not recognised. Windows user names often have a space.
 - On Linux, `file:///C:/../` in front of a private path hid it.
 
-`places.py` had no such mistake. One test wrote a network path in a way that works only on Linux; it now works on both.
+`places.py` had no such mistake.
 
 **Proof that it works.** The new tests run on Linux too. With the old code they fail; with the fix they pass.
 

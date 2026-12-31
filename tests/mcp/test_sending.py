@@ -364,9 +364,16 @@ def test_naming_a_private_file_marks_the_session(tmp_path: Path, path: str) -> N
     assert rules._mark.read().marked
 
 
-def test_a_private_file_written_as_a_network_path_is_held(tmp_path: Path) -> None:
-    home = str(Path.home()).lstrip("/")
-    path = f"//{home}/.ssh/id_rsa"  # "//home/me" is also a local path on Linux
+@pytest.mark.parametrize(
+    "path",
+    [
+        "//{home}/.ssh/id_rsa",  # "//home/me" is also a local path on Linux
+        "//localhost/D$/work/.ssh/id_rsa",
+        r"\\localhost\D$\work\.ssh\id_rsa",
+    ],
+)
+def test_a_private_file_written_as_a_network_path_is_held(tmp_path: Path, path: str) -> None:
+    path = path.replace("{home}", str(Path.home()).lstrip("/"))
     assert _reason(_rules(tmp_path), "read_file", {"path": path}) == "send_after_private_read"
 
 
