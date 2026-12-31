@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -168,7 +169,7 @@ def test_a_removed_answer_is_noticed(store: Path) -> None:
     approve(store, MAIL)
     approve(store, MAIL, answer="withdraw")
     approve(store, MAIL.model_copy(update={"tool": "read"}))
-    with sqlite3.connect(store) as db:
+    with closing(sqlite3.connect(store)) as db, db:
         db.execute("DELETE FROM record WHERE id = 3")
     with pytest.raises(PolicyError, match="missing"):
         ApprovedRules(store).policy()
@@ -176,7 +177,7 @@ def test_a_removed_answer_is_noticed(store: Path) -> None:
 
 def test_removing_the_first_passphrase_does_not_let_another_in(store: Path, tmp_path: Path) -> None:
     approve(store, MAIL)
-    with sqlite3.connect(store) as db:
+    with closing(sqlite3.connect(store)) as db, db:
         db.execute("DELETE FROM record WHERE id = 1")
     other = tmp_path / "agent.sqlite"
     set_passphrase(other, "the agent chose this", now)
@@ -190,7 +191,7 @@ def test_a_running_process_notices_records_that_disappear(store: Path) -> None:
     approve(store, MAIL)
     approve(store, MAIL, answer="withdraw")
     rules.policy()
-    with sqlite3.connect(store) as db:
+    with closing(sqlite3.connect(store)) as db, db:
         db.execute("DELETE FROM record WHERE id = 3")
     with pytest.raises(PolicyError, match="missing"):
         rules.policy()

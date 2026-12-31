@@ -19,9 +19,10 @@ The rules are in `<store>.rules.toml`, beside the store, where every CIM process
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
+from fnmatch import fnmatchcase, translate
 from pathlib import Path
 from typing import Literal
 
@@ -160,12 +161,58 @@ def private_match(policy: Policy, path: str | Path, *, cwd: Path | None = None) 
     for pattern in (*PRIVATE_PATHS, *policy.private_paths):
         wanted = _patterns(pattern)
         for name in names:
+            if on_every_drive(pattern):
+                name = re.sub(r"^[a-z]:", "", name)
             tail = name.rsplit("/", 1)[-1]
             # With a slash added, "~/.ssh/*" also covers the folder ~/.ssh itself.
             tried = (name, f"{name}/") if "/" in pattern.replace("\\", "/") else (tail,)
             if any(fnmatchcase(item, want) for item in tried for want in wanted):
                 return pattern
     return None
+
+
+def private_inside(policy: Policy, folder: str) -> set[str]:
+    """Every private file and folder under `folder` now, by the same rule as `private_match`.
+
+    A pattern for a folder that covers `folder` itself does not count: the user approved a
+    private folder by its name. File names such as ".env" always count.
+    """
+    names, places = [], []
+    for pattern in dict.fromkeys((*PRIVATE_PATHS, *policy.private_paths)):
+        for wanted in _patterns(pattern):
+            if "/" not in wanted:
+                names.append(translate(wanted))
+            elif not fnmatchcase(f"{_comparable(folder)}/", wanted):
+                places.append(translate(wanted))
+    name_match = re.compile("|".join(names)).match
+    place_match = re.compile("|".join(places) or r"(?!)").match
+    found = set()
+    for directory, folders, files in os.walk(folder):
+        inside = _comparable(directory).rstrip("/")
+        for name in (*folders, *files):
+            tail = _comparable(name)
+            full = f"{inside}/{tail}"
+            if name_match(tail) or place_match(full) or place_match(f"{full}/"):
+                real = os.path.realpath(os.path.join(directory, name))
+                # A link can lead to a system file that programs need, such as a certificate.
+                if real.startswith(folder.rstrip(os.sep) + os.sep):
+                    found.add(real)
+        folders[:] = [name for name in folders if os.path.join(directory, name) not in found]
+    return found
+
+
+def on_every_drive(pattern: str) -> bool:
+    """On Windows, "/data/*" names no drive, so it protects that folder on each of them.
+
+    This is only for private paths. An approved folder without a drive must not open them all.
+    """
+    return _WINDOWS and re.match(r"[/\\](?![/\\])", pattern) is not None
+
+
+def protects_nothing(pattern: str) -> bool:
+    """A folder without a start, such as "patients/*": no full path ever looks like that."""
+    has_folder = "/" in pattern or "\\" in pattern
+    return has_folder and re.match(r"[/\\~*?\[]|[A-Za-z]:[/\\]", pattern) is None
 
 
 def _patterns(pattern: str) -> set[str]:

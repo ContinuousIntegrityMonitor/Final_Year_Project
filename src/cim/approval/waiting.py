@@ -17,7 +17,7 @@ from cim.common.approval import (
     subject,
 )
 from cim.common.declared import declared_in_text
-from cim.common.policy import load_policy, rules_path
+from cim.common.policy import load_policy, protects_nothing, rules_path
 from cim.common.schema.mcp import McpPinPayload
 from cim.common.schema.policy import Rule
 from cim.common.schema.skills import SkillArtefactPayload
@@ -56,6 +56,7 @@ class Overview:
     refused: int  # records that look like an approval but were not made by the user
     has_passphrase: bool
     unused: dict[Subject, tuple[str, ...]]  # approved, but never needed: can be removed
+    useless_private_paths: tuple[str, ...] = ()  # they protect no file; never offered to keep
 
 
 def waiting_items(store: Path) -> tuple[WaitingItem, ...]:
@@ -85,16 +86,20 @@ def overview(store: Path, version_of: VersionOf | None = None) -> Overview:
             continue  # approved with some websites taken out
         item = _item(rule, digest, current, state, declares(rule))
         (blocked if decided in ("block", "withdraw") else waiting).append(item)
+    private = tuple(p for p in state.private_paths if not protects_nothing(p))
+    in_file = [p for p in proposed.private_paths if p not in state.private_paths]
+    both = dict.fromkeys((*state.private_paths, *proposed.private_paths))
     return Overview(
         waiting=tuple(waiting),
         blocked=tuple(blocked),
         approved=tuple(answer.rule for answer in state.rules.values()),
         proposals=proposals,
-        new_private_paths=tuple(p for p in proposed.private_paths if p not in state.private_paths),
-        private_paths=state.private_paths,
+        new_private_paths=tuple(p for p in in_file if not protects_nothing(p)),
+        private_paths=private,
         refused=len(state.refused),
         has_passphrase=state.approver is not None,
         unused={key: _unused(store, answer.rule) for key, answer in state.rules.items()},
+        useless_private_paths=tuple(p for p in both if protects_nothing(p)),
     )
 
 

@@ -17,7 +17,7 @@ A local MCP server is a program with all of the user's rights. An update replace
 3. **The command comes from `cim.toml`,** not from the program that starts CIM, because that may be the agent.
 4. **Rollback is a new approval of an old copy.** The history stays. The tool list and texts approved with that version are approved again in the same step. Its rules follow the old tools, but stay as strict as they are today. If the old copy was changed, nothing is written.
 5. **Approving or going back ends the server's running sessions,** because they remember the old approvals.
-6. **The sandbox is `srt`.** It is built from the approved rules and starts closed: no websites, no home folder, no `/tmp`, no `/mnt`. A folder is writable only if a rule has the role `changes`. Private files inside an approved folder stay hidden.
+6. **The sandbox is `srt`.** It is built from the approved rules and starts closed: no websites, no home folder, no `/tmp`, no `/mnt`. A folder is writable only if a rule has the role `changes`. Private files inside an approved folder stay hidden. CIM finds them by the same rule as the proxy and the agent hook.
 7. **The server gets few environment variables,** not CIM's whole environment.
 8. **Keys are placeholders.** The server sees a made-up value. `srt` puts the real key in when the request goes to that key's website.
 9. **Every problem means no start:** no approval, no `srt`, a changed copy, a damaged store, unreadable rules.

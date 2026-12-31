@@ -29,13 +29,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cim.common.policy import PRIVATE_PATHS
+from cim.common.policy import private_inside
 from cim.common.schema.policy import Policy
 
 SYSTEM_FOLDERS = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc")
 SAFE_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "USER", "LOGNAME")
 PROBE_S = 20.0
-_WILD = frozenset("*?[")
 
 
 class SandboxError(RuntimeError):
@@ -100,10 +99,11 @@ def settings(
         "deniedDomains": [],
         "strictAllowlist": True,
     }
+    hidden = {path for folder in reads for path in private_inside(policy, str(folder))}
     found: dict[str, Any] = {
         "network": network,
         "filesystem": {
-            "denyRead": ["/", *_private(policy, reads)],
+            "denyRead": ["/", *sorted(hidden)],
             "allowRead": [*_existing(SYSTEM_FOLDERS), *sorted(map(str, allowed))],
             "allowWrite": sorted(map(str, {own_folder, *writes})),
             "denyWrite": [],
@@ -228,26 +228,6 @@ def _runtime(program: Program) -> Path:
     # ~/.local/bin and ~/bin are shared by many programs, and beside them are private files.
     shared = real.parent.name != "bin" or prefix == home / ".local" or home.is_relative_to(prefix)
     return real if shared else prefix
-
-
-def _private(policy: Policy, reads: set[Path]) -> list[str]:
-    """The private files inside the approved folders."""
-    hidden = set()
-    for pattern in (*PRIVATE_PATHS, *policy.private_paths):
-        if "/" not in pattern:
-            hidden |= {f"{folder}/**/{pattern}" for folder in reads if folder.is_dir()}
-            continue
-        base = os.path.expanduser(pattern.removesuffix("/*"))
-        if _WILD.isdisjoint(base):
-            place = _real(base)
-            # A rule that names the private folder itself, or one inside it, opens it.
-            if any(place != folder and place.is_relative_to(folder) for folder in reads) and (
-                place.exists()
-            ):
-                hidden.add(str(place))
-        else:
-            hidden.add(base)
-    return sorted(hidden)
 
 
 def _existing(paths: Sequence[str]) -> list[str]:

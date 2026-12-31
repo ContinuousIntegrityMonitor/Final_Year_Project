@@ -21,7 +21,7 @@ import pytest
 from cim.common import approval
 from cim.common.approval import RuleAnswer, Signer, read_approvals, rule_digest, set_passphrase
 from cim.common.config import ConfigError, McpLocalSettings, McpServerSettings, parse_config
-from cim.common.policy import rules_path
+from cim.common.policy import private_match, rules_path
 from cim.common.schema.policy import Policy, Rule
 from cim.common.store import BaselineStore
 from cim.mcp import sandbox
@@ -105,14 +105,38 @@ def test_private_files_stay_hidden_unless_the_rule_names_their_folder(
 ) -> None:
     home = tmp_path / "home"
     (home / ".ssh").mkdir(parents=True)
+    (home / "work").mkdir()
+    (home / "work" / ".env").write_text("")
     monkeypatch.setenv("HOME", str(home))
     whole = settings(Policy(rules=(rule(folders=("~",)),)), program, own_folder=tmp_path / "own")
     assert str(home / ".ssh") in whole["filesystem"]["denyRead"]
-    assert f"{home}/**/.env" in whole["filesystem"]["denyRead"]
+    assert str(home / "work" / ".env") in whole["filesystem"]["denyRead"]
     named = settings(
         Policy(rules=(rule(folders=("~/.ssh",)),)), program, own_folder=tmp_path / "own"
     )
     assert str(home / ".ssh") not in named["filesystem"]["denyRead"]
+
+
+@linux_only
+@pytest.mark.parametrize(
+    "pattern",
+    ["*/patients/*", "*/patients*", "{data}/patients/*", "{data}/*/b.txt", "{data}/*.txt"],
+)
+def test_the_sandbox_hides_what_the_rule_calls_private(
+    program: Program, tmp_path: Path, pattern: str
+) -> None:
+    """The proxy, the hook and the sandbox must agree about what is private."""
+    data = tmp_path / "data"
+    names = ("patients/a", "x/patients/b.txt", "x/y/b.txt", "Patients2/c", "x/.ENV", "x/open")
+    for name in names:
+        (data / name).parent.mkdir(parents=True, exist_ok=True)
+        (data / name).write_text("")
+    policy = Policy(private_paths=(pattern.format(data=data),), rules=(rule(folders=(str(data),)),))
+    body = settings(policy, program, own_folder=tmp_path / "own")
+    hidden = [Path(path) for path in body["filesystem"]["denyRead"][1:]]
+    for name in names:
+        private = private_match(policy, data / name) is not None
+        assert any((data / name).is_relative_to(path) for path in hidden) == private, name
 
 
 @linux_only
