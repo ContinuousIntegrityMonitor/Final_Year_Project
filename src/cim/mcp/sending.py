@@ -12,11 +12,10 @@ messages, so waiting for the reply would be too late.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
 
 from cim.common.approval import ApprovedRules
 from cim.common.known import KnownSecrets, load_known
@@ -32,7 +31,7 @@ from cim.common.session import SessionMark
 from cim.common.store import BaselineStore
 from cim.common.threeway import UNKNOWN, Abilities, Ability, Judgement, judge, needed
 from cim.common.usage import Usage
-from cim.mcp.declared import declared_by, used_by_call
+from cim.mcp.declared import as_paths, declared_by, used_by_call
 from cim.mcp.drift import pinned_tools
 
 # These carry nothing the agent wrote. Any other request can, so it needs a rule.
@@ -56,10 +55,6 @@ _HOUSEKEEPING = frozenset(
 _MAX_PATH = 4096
 _SEPARATORS = re.compile(r"""[\s"'`=;|&<>(),]+""")
 _QUOTES = re.compile(r"""["'`]""")
-_HOME = re.compile(
-    r"(?i)^(\$HOME|\$\{HOME\}|%USERPROFILE%|%HOMEDRIVE%%HOMEPATH%|"
-    r"\$env:USERPROFILE|\$\{env:USERPROFILE\})(?=[/\\]|$)"
-)
 
 VersionOf = Callable[[str | None], str | None]
 
@@ -195,21 +190,7 @@ def _private_path(policy: Policy, rule: Rule, given: Any) -> str | None:
             if "runs_code" in rule.roles:
                 # Split at quotes alone too: a quoted path can hold spaces.
                 tried += _SEPARATORS.split(item) + _QUOTES.split(item)
-            for path in (path for text in dict.fromkeys(tried) for path in _as_paths(text)):
+            for path in (path for text in dict.fromkeys(tried) for path in as_paths(text)):
                 if pattern := private_match(policy, path):
                     return pattern
     return None
-
-
-def _as_paths(text: str) -> Iterator[str]:
-    """The file paths this text can mean."""
-    text = text.strip()
-    if text.lower().startswith("file:"):
-        text = unquote(re.sub(r"(?i)^file:(//(localhost)?(?=/))?", "", text))
-    text = _HOME.sub("~", text)
-    if not text or "\0" in text or "\n" in text:
-        return
-    yield text
-    # "/C:/x" is how an address writes C:/x. On Linux it can be a folder, so both are tried.
-    if (drive := re.sub(r"^[/\\]+(?=[A-Za-z]:)", "", text)) != text:
-        yield drive

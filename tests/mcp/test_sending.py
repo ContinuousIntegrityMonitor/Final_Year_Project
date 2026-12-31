@@ -22,10 +22,11 @@ from cim.common.known import KnownSecrets
 from cim.common.policy import rules_path
 from cim.common.session import SessionMark, marks_path
 from cim.dashboard import words
+from cim.mcp.declared import as_paths
 from cim.mcp.guard import REASONS, Blocked, Guard, entry_digest
 from cim.mcp.http_gateway import GatewayRoute
 from cim.mcp.proxy import Mode, ProxyConfig, run_proxy
-from cim.mcp.sending import SendRules, _as_paths
+from cim.mcp.sending import SendRules
 from signing import approve_file
 
 KEY = "zq7RkT2mWv9LpX4sBn8YcJ6dHf3GaE5u"  # made up, gitleaks:allow
@@ -341,7 +342,7 @@ def test_a_quoted_private_path_with_spaces_is_held(tmp_path: Path, quote: str) -
 
 
 def test_a_drive_letter_does_not_hide_a_private_path() -> None:
-    paths = list(_as_paths("file:///C:/../data/patients/ali.txt"))
+    paths = list(as_paths("file:///C:/../data/patients/ali.txt"))
     assert paths == ["/C:/../data/patients/ali.txt", "C:/../data/patients/ali.txt"]
 
 

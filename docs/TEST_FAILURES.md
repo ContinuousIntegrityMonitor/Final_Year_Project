@@ -44,6 +44,26 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
+| 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
+
+## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
+
+Found by reading the code after entry 53a, not by a failing test.
+
+| What the call named | What the three-way check did | Now |
+|---|---|---|
+| `file:///data/notes/%2e%2e/private/key` | Counted it as inside `/data/notes` | Seen as outside |
+| `file:/etc/passwd`, `$HOME/...`, `%USERPROFILE%\...` | Did not notice a folder at all | Seen as a folder |
+| `D:\work\a.txt` in a field for websites | Took it for a website called `d` | Seen as a folder |
+| `file:///C:/work/a.txt` on Windows | Read it as `/C:/work/a.txt`, so an approved folder was refused | Read as `C:/work/a.txt` |
+
+**Why it happened (proven).** Stage 5 and stage 7 each had their own way of reading a path. The one of stage 7 only removed `file://`.
+
+**Fix.** Both now use `as_paths` in `src/cim/mcp/declared.py`, the one of stage 5.
+
+**Proof that it works.** Three new tests in `tests/mcp/test_declared.py` cover each line of the table. They fail with the old code.
+
+**What was not affected.** The check for private files (stage 5) already read these forms, so a private file named this way was still noticed.
 
 ## 51. A use of a permission was not counted (30 December 2026)
 
