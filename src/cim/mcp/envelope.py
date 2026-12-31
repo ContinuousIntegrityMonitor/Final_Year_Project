@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from cim.common.schema.canonical import canonical_json
+from cim.common.store.baseline import BaselineStore
 
 WINDOW = 100
 WARMUP = 30
@@ -33,6 +34,13 @@ CREATE TABLE IF NOT EXISTS envelope_obs (
     result_size INTEGER NOT NULL,
     outcome TEXT NOT NULL
 )
+"""
+
+
+_INSERT = """
+INSERT INTO envelope_obs
+    (server_id, tool_id, argument_shape, value_classes, result_size, outcome)
+VALUES (?, ?, ?, ?, ?, ?)
 """
 
 
@@ -164,24 +172,20 @@ def record_features(
     classes: list[str],
     result_size: int,
     outcome: str,
+    store: BaselineStore | None = None,
 ) -> None:
-    """The same, for a caller that has only the shape of the arguments and not the values."""
+    """The same, for a caller that has only the shape of the arguments and not the values.
+
+    With ``store`` the row is saved in the same step as the record it belongs to.
+    """
+    row = (server_id, tool, canonical_json(shape), canonical_json(classes), result_size, outcome)
+    if store is not None:
+        with store.transaction():
+            store.write_derived(_DDL)
+            store.write_derived(_INSERT, row)
+        return
     with closing(_connect(db)) as conn, conn:
-        conn.execute(
-            """
-            INSERT INTO envelope_obs
-                (server_id, tool_id, argument_shape, value_classes, result_size, outcome)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                server_id,
-                tool,
-                canonical_json(shape),
-                canonical_json(classes),
-                result_size,
-                outcome,
-            ),
-        )
+        conn.execute(_INSERT, row)
 
 
 def envelopes(db: Path, server_id: str, tool: str | None = None) -> list[ToolEnvelope]:

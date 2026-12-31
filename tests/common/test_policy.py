@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ntpath
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -231,6 +232,40 @@ def test_a_link_to_a_private_file_is_private(policy: Policy, home: Path) -> None
     except OSError:
         pytest.skip("this system does not allow links")
     assert private_match(policy, link) == "~/.ssh/*"
+
+
+def test_the_home_folder_is_looked_up_once_per_path(
+    policy: Policy, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looked = []
+    follow = os.path.realpath
+
+    def counted(path: str) -> str:
+        looked.append(path)
+        return follow(path)
+
+    monkeypatch.setattr("os.path.realpath", counted)
+    assert private_match(policy, "notes.txt", cwd=home) is None
+    assert looked.count(str(home)) == 1
+
+
+def test_a_home_folder_that_moves_stays_private(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second, link = tmp_path / "first", tmp_path / "second", tmp_path / "me"
+    for folder in (first, second):
+        (folder / ".ssh").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(link))
+    monkeypatch.setenv("USERPROFILE", str(link))
+    try:
+        link.symlink_to(first, target_is_directory=True)
+    except OSError:
+        pytest.skip("this system does not allow links")
+    assert private_match(Policy(), first / ".ssh" / "config") == "~/.ssh/*"
+    link.unlink()
+    link.symlink_to(second, target_is_directory=True)
+    assert private_match(Policy(), second / ".ssh" / "config") == "~/.ssh/*"
+    assert private_match(Policy(), link / ".ssh" / "config") == "~/.ssh/*"
 
 
 @pytest.mark.parametrize("path", [r"\\host\share\x", "//host/share/x", r"\\?\C:\x"])

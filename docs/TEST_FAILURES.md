@@ -60,6 +60,44 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
+| 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
+| 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; the laptop's repeat is still to come |
+
+## 60. An MCP record was still unsaved when the session ended (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/sys/test_t13_pipeline.py::test_the_pipeline_end_to_end`, line 173, in Linux on Hamza's laptop. It failed twice this way; a third failure of the same test was the restart of a healthy watcher, entry 41 |
+| **What we saw** | `cim status`: "unsaved 1 MCP record of a session that was stopped early; saved when the next MCP session starts", and "ended without closing: proxy sdk" |
+| **Cause** | **Proven in the cloud.** When a client closes, it waits 2 seconds and then stops CIM. CIM saved every event on its own, about 26 steps for five calls, and each step waits for the disk. With each save slowed by 150 ms, CIM was stopped with 4 records unsaved, every time |
+| **Was a record lost?** | No. It was in the journal, and the next session saves it (ADR-011). But the user sees a warning after a normal session |
+
+**What we did next.** Events that wait in the queue are now saved in one step, 50 at most, so that other programs still get their turn. If one of them fails, the step is undone and they are saved one by one as before: only the bad one becomes an alert. The numbers for a tool's normal behaviour are saved in the same step as the call.
+
+**What our review of that change found, before it was committed.**
+
+- **Other programs could wait too long (measured).** One step kept the store to itself until all 50 events were saved. With 20,000 records in the store that took 14.6 seconds, because CIM read every record again to judge each call. A step now takes new events for 0.2 seconds at most, and CIM reads only the records of that tool. Longest wait now: 0.26 seconds. Saving 100 calls went from 24.5 to 4.2 seconds.
+- **Records could be lost on a full disk (proven with a test).** SQLite can undo a whole step by itself. When that happened while a call was being judged, CIM went on and noted the earlier events as saved. It now notices and saves them one by one.
+- **The same after a failed commit (proven with a test).** This was an older fault: the failed step stayed open, and everything saved later disappeared with it.
+
+**Proof.** The same five calls, time to close: with saves slowed by 40 ms 0.92 s before and 0.27 s after; by 150 ms stopped after 2 s before and closed properly after 1.03 s now. New tests: `test_waiting_events_are_saved_in_one_step`, `test_one_bad_event_does_not_cost_the_others`, `test_a_long_queue_leaves_room_for_other_programs`, `test_a_step_ends_in_time_for_other_programs`, `test_nothing_is_lost_when_the_store_undoes_a_step`, `test_a_failed_commit_does_not_swallow_later_records`.
+
+**What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed. It has not been repeated on the laptop yet.
+
+## 59. On Windows, the added delay was over the limit (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_the_added_delay_is_small` on Windows, on the stage 8 branch: 108.4 ms, and 95.8 ms when repeated alone. The limit is 50 ms. It had passed there on two earlier commits the same day |
+| **Cause** | **Likely, not proven:** for every path in a message, CIM looked up where the home folder really is once for each private rule that starts with `~`. That made 24 of the 26 lookups per message needless. On Windows a lookup may be slow; it has not been measured there yet |
+
+**What we ruled out.** The fix of entry 54 did not cause it. In the cloud the versions before and after it do the same work per message (26 lookups, 64 comparisons) and take the same time, about 2.8 ms.
+
+**What we did next.** The home folder is now looked up once for each path that is checked: 4 lookups per message instead of 26. The answer is not kept for the next path, so a home folder that moves, or a link that changes, is seen at once. The test and its limit did not change.
+
+**Proof so far.** With a pause of 3.5 ms added to each lookup, to imitate a slow disk, the check took 100 ms before and 18 ms now. New tests count the lookups and move the home folder between two checks.
+
+**What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
 
 ## 56. The sandbox left some private files open (31 December 2026)
 
