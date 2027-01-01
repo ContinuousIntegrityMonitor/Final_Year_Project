@@ -377,6 +377,11 @@ class Guard:
                 verdict.answer = write_message(answers if isinstance(value, list) else answers[0])
             return verdict
 
+    def close(self) -> None:
+        """At the end of a session."""
+        if self._rules is not None:
+            self._rules.close()
+
     def forget(self, session: str) -> None:
         """A session that lives for one HTTP request is over."""
         with self._lock:

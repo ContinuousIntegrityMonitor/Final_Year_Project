@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,7 +16,8 @@ from test_sending import Session, _own_home, _rules  # noqa: F401 — the fixtur
 from cim.common.approval import ApprovedRules
 from cim.common.store import BaselineStore
 from cim.common.threeway import ENOUGH_USES, never_used
-from cim.common.usage import Usage
+from cim.common.usage import Usage, Used
+from cim.mcp import http_gateway
 from cim.mcp.guard import REASONS, entry_digest
 
 TEXT = {"type": "string"}
@@ -165,5 +169,58 @@ websites = ["api.remote.example", "docs.example"]
         1, "tools/call", name="fetch", arguments={"url": "https://docs.example"}
     )
     assert rules.client(call, lambda tool: None) is None
+    rules.close()
     rule = ApprovedRules(tmp_path / "s.sqlite").policy().rules[0]
     assert len(Usage(tmp_path / "s.sqlite").read(rule).items) == 2
+
+
+def test_no_message_waits_while_a_use_is_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Saving is blocked here, so a message that waits for it cannot pass."""
+    monkeypatch.setattr("cim.common.usage.SAVE_AFTER_S", 0.0)
+    started, go_on = threading.Event(), threading.Event()
+    save = Usage._save
+
+    def blocked(self: Usage, uses: dict[str, Used]) -> bool:
+        started.set()
+        return go_on.wait(20) and save(self, uses)
+
+    monkeypatch.setattr(Usage, "_save", blocked)
+    rules = _rules(tmp_path, RULES)
+    call = test_sending._request(
+        1, "tools/call", name="fetch", arguments={"url": "https://docs.example/a"}
+    )
+    with ThreadPoolExecutor(1) as pool:
+        try:
+            assert pool.submit(rules.client, call, lambda tool: None).result(10) is None
+            assert started.wait(10)
+            assert pool.submit(rules.client, call, lambda tool: None).result(10) is None
+        finally:
+            go_on.set()
+    rules.close()
+    (rule,) = [r for r in ApprovedRules(tmp_path / "s.sqlite").policy().rules if r.tool == "fetch"]
+    assert Usage(tmp_path / "s.sqlite").read(rule).uses == 2
+
+
+def test_the_gateway_saves_the_uses_when_it_stops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    closed: list[str] = []
+
+    def stop() -> None:
+        raise KeyboardInterrupt
+
+    def route(name: str) -> SimpleNamespace:
+        return SimpleNamespace(guard=SimpleNamespace(close=lambda: closed.append(name)))
+
+    server = SimpleNamespace(
+        server_address=("127.0.0.1", 1),
+        serve_forever=stop,
+        server_close=lambda: closed.append("server"),
+        cim_sessions={"a": route("a"), "b": route("b"), "watching": SimpleNamespace(guard=None)},
+    )
+    monkeypatch.setattr(http_gateway, "serve_gateway", lambda _: server)
+    config = http_gateway.GatewayConfig(tmp_path / "s.sqlite", "127.0.0.1", 0, ())
+    assert http_gateway.run_gateway(config) == 0
+    assert closed == ["a", "b", "server"]
