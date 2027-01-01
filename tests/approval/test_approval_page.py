@@ -413,6 +413,7 @@ def test_an_approved_website_that_is_never_used_is_shown(store: Path, page: Page
     assert "has not seen it do so" not in page.get()
     for _ in range(ENOUGH_USES):
         usage.add(rule, frozenset({Ability("website", "a.example")}))
+    usage.close()
     (lines,) = overview(store).unused.values()
     assert len(lines) == 1 and "b.example" in lines[0]
     assert "has not seen it do so" in page.get()

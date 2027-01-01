@@ -136,6 +136,10 @@ class SendRules:
             self._usage.add(rule, needed(rule, folders | contacted, complete=False))
         return None
 
+    def close(self) -> None:
+        """At the end of a session: save the uses that are still in memory."""
+        self._usage.close()
+
     def _declares(self, tool: str, version_of: VersionOf) -> Abilities:
         """What the approved version of this tool says about itself, from the stored list."""
         version = version_of(tool)
