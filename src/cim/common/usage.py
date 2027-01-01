@@ -5,8 +5,9 @@ never a website, folder or value that the rules do not already name. It is not e
 stays outside the hash chain, in `<store>.run/usage.sqlite`.
 
 It never decides whether an action may happen. If it is lost or damaged, CIM makes no offers.
-A use that cannot be saved at once is kept in memory and saved with a later one. If the program
-ends before that, the use is not counted, so an offer says what CIM has seen, not what is true.
+Uses are kept in memory first and saved a moment later on a thread of their own, so that no
+message waits for the disk. What cannot be saved is tried again. If the program is stopped before
+that, its last uses are not counted, so an offer says what CIM has seen, not what is true.
 """
 
 from __future__ import annotations
@@ -23,8 +24,9 @@ from cim.common.runtime import run_dir
 from cim.common.schema.policy import Rule
 from cim.common.threeway import Abilities, Ability
 
-WAIT_S = 1.0  # for reading
-ADD_WAIT_S = 0.25  # every call waits for this, and nothing is lost when it is not enough
+WAIT_S = 1.0  # for another program that has the file
+SAVE_AFTER_S = 0.5  # the uses of this time are saved in one step
+_LONGEST_PAUSE_S = 30.0  # between two tries, while the file cannot be used
 _DDL = (
     "CREATE TABLE IF NOT EXISTS uses (rule TEXT PRIMARY KEY, n INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS used (rule TEXT, kind TEXT, item TEXT,"
@@ -46,17 +48,44 @@ class Usage:
     def __init__(self, store: Path) -> None:
         self._path = usage_path(store)
         self._missed: dict[str, Used] = {}  # not saved yet, by rule
-        self._guard = threading.Lock()  # the gateway counts from several threads
+        self._guard = threading.Lock()  # for the two fields around it; never held while saving
+        self._working = False
+        self._saving = threading.Lock()  # one save at a time, so that closing waits for it
+        self._closed = threading.Event()
 
-    def add(self, rule: Rule, items: Abilities) -> bool:
-        """Count one use that went ahead. False when it has to wait for a later one."""
+    def add(self, rule: Rule, items: Abilities) -> None:
+        """Count one use that went ahead. Does not wait for the disk."""
         self._keep({_key(rule): Used(1, items)})
         with self._guard:
-            uses, self._missed = self._missed, {}
-        if self._save(uses):
-            return True
-        self._keep(uses)
-        return False
+            if self._working or self._closed.is_set():
+                return
+            self._working = True
+        threading.Thread(target=self._work, name="cim-usage", daemon=True).start()
+
+    def save(self) -> bool:
+        """Save what is in memory now. False when it has to be tried again."""
+        with self._saving:
+            with self._guard:
+                uses, self._missed = self._missed, {}
+            if not uses or self._save(uses):
+                return True
+            self._keep(uses)
+            return False
+
+    def close(self) -> None:
+        """At the end of a session: save the rest."""
+        self._closed.set()
+        self.save()
+
+    def _work(self) -> None:
+        """Until nothing is left. The next use then starts a new thread."""
+        pause = SAVE_AFTER_S
+        while not self._closed.wait(pause):
+            pause = SAVE_AFTER_S if self.save() else min(pause * 2, _LONGEST_PAUSE_S)
+            with self._guard:
+                if not self._missed:
+                    self._working = False
+                    return
 
     def _keep(self, uses: dict[str, Used]) -> None:
         with self._guard:
@@ -67,7 +96,7 @@ class Usage:
     def _save(self, uses: dict[str, Used]) -> bool:
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            with self._open(ADD_WAIT_S) as db:
+            with self._open() as db:
                 db.execute("BEGIN IMMEDIATE")
                 for statement in _DDL:
                     db.execute(statement)
@@ -92,7 +121,7 @@ class Usage:
             return Used()
         key = _key(rule)
         try:
-            with self._open(WAIT_S) as db:
+            with self._open() as db:
                 db.execute("BEGIN")
                 row = db.execute("SELECT n FROM uses WHERE rule = ?", (key,)).fetchone()
                 items = db.execute("SELECT kind, item FROM used WHERE rule = ?", (key,)).fetchall()
@@ -101,9 +130,9 @@ class Usage:
             return Used()
 
     @contextmanager
-    def _open(self, wait: float) -> Iterator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self._path, timeout=wait, isolation_level=None)) as db:
-            # Losing the last counts in a power cut is harmless, and every call waits for this.
+    def _open(self) -> Iterator[sqlite3.Connection]:
+        with closing(sqlite3.connect(self._path, timeout=WAIT_S, isolation_level=None)) as db:
+            # Losing the last counts in a power cut is harmless.
             db.execute("PRAGMA synchronous = OFF")
             yield db
 

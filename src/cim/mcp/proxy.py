@@ -1258,4 +1258,6 @@ def _run_proxy_body(
         recorder.drain(capture, config, session)
         recorder.queue.put(None)
         writer.join()
+        if guard is not None:
+            guard.close()  # after the records: they matter more if the client stops us now
     return code

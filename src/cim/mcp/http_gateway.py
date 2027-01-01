@@ -947,5 +947,8 @@ def run_gateway(config: GatewayConfig) -> int:
                 writer.recorder.drain(session.capture, session.config, session.id)
             time.sleep(0.05)
             writer.stop()
+        for session in list(sessions.values()):
+            if session.guard is not None:
+                session.guard.close()
         server.server_close()
     return 0

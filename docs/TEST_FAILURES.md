@@ -58,7 +58,7 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 48 | F7 showed that CIM stops every disguise after a hidden read | Proven: the test named an unapproved place, and that was the reason | The test's call no longer names the place | Fixed, stage 9 |
 | 49 | Two of the ten popular servers did not work in the lab | Proven: one needs an older library, one loads a part at first use | Both are prepared when they are installed | Fixed, stage 9 |
 | 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | None yet | **Open** |
-| 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is saved with the next use | Fixed, stage 7; one limit stays |
+| 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is kept and saved a moment later | Fixed, stage 7; one limit stays |
 | 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
@@ -68,8 +68,8 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
 | 57 | The test kit could not end a hanging program on Windows | Proven: it used two system calls that exist only on Linux | Windows' own `taskkill` ends the program and what it started | Fixed, stage 9; passed on Windows |
-| 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
-| 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; the laptop's repeat is still to come |
+| 59 | On Windows, the added delay was over 50 ms | Two causes: the home folder was looked up 24 times per message, and since stage 7 each message waited for its use count | Looked up once per path; the count is saved after the message has gone on | Changed, in stages 5 and 7; the laptop has not run the second change yet |
+| 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; on the laptop 4 of 5 passed, the fifth was entry 41 |
 
 ## 60. An MCP record was still unsaved when the session ended (31 December 2026)
 
@@ -90,7 +90,9 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 **Proof.** The same five calls, time to close: with saves slowed by 40 ms 0.92 s before and 0.27 s after; by 150 ms stopped after 2 s before and closed properly after 1.03 s now. New tests: `test_waiting_events_are_saved_in_one_step`, `test_one_bad_event_does_not_cost_the_others`, `test_a_long_queue_leaves_room_for_other_programs`, `test_a_step_ends_in_time_for_other_programs`, `test_nothing_is_lost_when_the_store_undoes_a_step`, `test_a_failed_commit_does_not_swallow_later_records`.
 
-**What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed. It has not been repeated on the laptop yet.
+**What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed.
+
+**Repeated on the laptop on 1 January 2027** (Linux, `1709785`, which has this change): 4 of 5 runs passed. In the fifth, CIM restarted the skills watcher as "hung" (entry 41). No run had an unsaved MCP record. Five runs do not prove that it can no longer happen.
 
 ## 59. On Windows, the added delay was over the limit (31 December 2026)
 
@@ -105,7 +107,31 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 **Proof so far.** With a pause of 3.5 ms added to each lookup, to imitate a slow disk, the check took 100 ms before and 18 ms now. New tests count the lookups and move the home folder between two checks.
 
-**What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
+**Measured on the laptop on 1 January 2027** (Windows, 95th percentile in ms, limit 50):
+
+| Version | On the charger, middle of 5 runs | On battery | On battery, with disk work added on purpose |
+|---|---|---|---|
+| Before the lookup change, `9774a5d` | 12.5 | Not run | Not run |
+| With the lookup change, `6083216` | 8.3 | 16.4 to 33.0 | 20.8 |
+| Stage 7, `66e043f` | 14.0 | 34.0 to 41.4 | **84.1, failed** |
+
+- **Battery (proven):** every step takes about twice as long as on the charger.
+- **A second cause, in stage 7 (proven):** each message waited until its use count was saved (entry 51). That took 2.9 ms on the charger, 5.1 on battery and 17.3 with the disk work, the most of all steps that grew.
+- **Not proven:** that the failures of 31 December had the same causes. They were all on battery, but two other runs on battery passed.
+
+**What we did next.** The message no longer waits for the count. CIM keeps it in memory and saves it about half a second later. The test and its limit did not change.
+
+**Proof in the cloud** (the same message 300 times, two runs each, 95th percentile in ms):
+
+| Each save of a count slowed by | Before | Now |
+|---|---|---|
+| Nothing | 2.4 | 2.2 |
+| 20 ms | 23.0 | 2.3 |
+| 80 ms | 83.3 | 2.2 |
+
+All 300 uses were counted each time. The new test `test_no_message_waits_while_a_use_is_saved` blocks the save on purpose. It fails when the message waits for it.
+
+**What remains.** The delay test on the laptop with this change. The user's answers are still read from the store for each message (stage 6), 1.0 to 3.0 ms there.
 
 ## 57. The test kit could not end a hanging program on Windows (31 December 2026)
 
@@ -200,11 +226,11 @@ Numbers 44 to 50 are left for the later branches.
 
 **Why it matters.** CIM offers to remove a permission it has not seen in 30 uses. A lost count could make it offer one that is in use. It never let anything through.
 
-**Fix.** A use that cannot be saved is kept in memory and saved with the next one. A tool call now waits at most about 0.25 seconds for this, not 1.
+**Fix.** A use that cannot be saved is kept in memory and saved later. At first that was with the next use, and a tool call waited up to about 0.25 seconds for it. Since 1 January 2027 no call waits (entry 59): uses are saved about half a second later on a thread of their own, a failed save is tried again, and a normal end of the session saves the rest.
 
-**Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_with_the_next_one` holds the lock on purpose, so it does not depend on speed. It fails with the old code. The test that failed now also counts the uses that were saved late. On Windows, on the same laptop, all 7 tests of this file pass (commit `03e3bd4`).
+**Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_later` holds the lock on purpose, so it does not depend on speed. The test that failed now also counts the uses that were saved late. On Windows, on the same laptop, all 7 tests of this file passed with the first fix (commit `03e3bd4`).
 
-**What remains.** If the program ends before the next use, that count is lost. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
+**What remains.** If the program is stopped by force before the save, its last uses are not counted. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
 
 ## 50. CIM misses the target of test F2 (30 December 2026)
 
