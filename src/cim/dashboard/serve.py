@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, urlsplit
 
+from cim.common.refuse import refuse
 from cim.dashboard.board import as_dict, read_board
 from cim.dashboard.call_demo import (
     clear_demo,
@@ -86,14 +87,14 @@ def make_server(
         def do_POST(self) -> None:
             path = urlparse(self.path).path
             if path != "/api/call":
-                self.send_error(404)
+                refuse(self, 404)
                 return
             if not demo:
-                self.send_error(404, "demo actions disabled; pass --demo")
+                refuse(self, 404, "demo actions disabled; pass --demo")
                 return
             refused = _client_allowed(self.headers, listen_host=host, token=token)
             if refused is not None:
-                self.send_error(401, refused)
+                refuse(self, 401, refused)
                 return
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length else b"{}"

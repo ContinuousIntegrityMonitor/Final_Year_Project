@@ -39,6 +39,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+from cim.common.refuse import refuse
 from cim.mcp.guard import Verdict, refusal, write_message
 from cim.mcp.proxy import (
     Capture,
@@ -596,12 +597,12 @@ def make_handler(
             parsed = urlsplit(self.path)
             parts = [p for p in parsed.path.split("/") if p]
             if len(parts) < 2 or parts[0] != "s":
-                self.send_error(404, "use /s/<server-id>/…")
+                refuse(self, 404, "use /s/<server-id>/...")
                 return
             server_id = parts[1]
             route = config.route(server_id)
             if route is None:
-                self.send_error(404, f"unknown server-id {server_id}")
+                refuse(self, 404, f"unknown server-id {server_id}")
                 return
             refused = _client_allowed(
                 {k: v for k, v in self.headers.items()},
@@ -611,7 +612,7 @@ def make_handler(
                 content_type=self.headers.get("Content-Type", ""),
             )
             if refused is not None:
-                self.send_error(401, refused)
+                refuse(self, 401, refused)
                 return
             remainder = "/".join(parts[2:])
             if parsed.query:
@@ -619,7 +620,7 @@ def make_handler(
             try:
                 upstream_url = join_upstream(route.upstream, remainder)
             except ValueError as exc:
-                self.send_error(400, str(exc))
+                refuse(self, 400, str(exc))
                 return
 
             length = int(self.headers.get("Content-Length") or 0)
