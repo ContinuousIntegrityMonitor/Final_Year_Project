@@ -207,12 +207,13 @@ def _comparable(path: str) -> str:
 def _approved(rule: Rule, place: str, *, marked: bool) -> bool:
     if ANY_PLACE in rule.websites and not marked:
         return True
+    return any(site_covers(site, place) for site in rule.websites if site != ANY_PLACE)
+
+
+def site_covers(site: str, place: str) -> bool:
+    """Does this approved website, such as "*.example.com", include this host name?"""
     host = place.lower().removesuffix(".")
-    return any(
-        # "*.example.com" keeps its dot, so evilexample.com does not match
-        host.endswith(site[1:]) and len(host) > len(site) - 1
-        if site.startswith("*.")
-        else host == site
-        for site in rule.websites
-        if site != ANY_PLACE
-    )
+    if site.startswith("*."):
+        # The dot stays, so evilexample.com does not match
+        return host.endswith(site[1:]) and len(host) > len(site) - 1
+    return host == site

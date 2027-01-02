@@ -8,7 +8,7 @@ from html import escape
 
 from cim.approval.waiting import Overview, WaitingItem
 from cim.common import wording
-from cim.common.approval import MIN_PASSPHRASE, rule_digest
+from cim.common.approval import MIN_PASSPHRASE, rule_digest, subject
 from cim.common.schema.policy import ANY_PLACE, Rule
 from cim.common.session import SessionState
 from cim.dashboard.style import BASE_CSS
@@ -96,7 +96,7 @@ def render(
         form.append(_afresh(session, picks))
     if view.approved:
         form.append("<h2>Approved</h2>")
-        form += [_approved(rule, picks) for rule in view.approved]
+        form += [_approved(rule, view, picks) for rule in view.approved]
     if view.blocked:
         form.append("<h2>You said no to these</h2>")
         form += [_card(item, picks) for item in view.blocked]
@@ -220,12 +220,14 @@ def _choices(item: WaitingItem, picks: Picks) -> str:
     return "".join(parts)
 
 
-def _approved(rule: Rule, picks: Picks) -> str:
+def _approved(rule: Rule, view: Overview, picks: Picks) -> str:
+    unused = view.unused.get(subject(rule), ())
     name = f"withdraw-{rule_digest(rule)}"
     checked = " checked" if name in picks else ""
     return (
         f'<section class="card"><h3>{escape(wording.title(rule))}</h3>'
         f"{_list(wording.sentences(rule))}"
+        f"{_list(unused) if unused else ''}"
         f'<label class="pick"><input type="checkbox" name="{name}" value="yes"{checked}>'
         "<span>Take back this approval</span></label></section>"
     )

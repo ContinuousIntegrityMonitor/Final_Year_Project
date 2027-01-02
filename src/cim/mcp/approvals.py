@@ -19,8 +19,8 @@ from cim.common.store import BaselineStore
 from cim.mcp.approved import digests_of, in_force, offer_digest
 from cim.mcp.drift import pinned_tools, write_pin
 from cim.mcp.events import append_mcp
-from cim.mcp.guard import Entries, Part, entry_digest
-from cim.mcp.inventory import hashable
+from cim.mcp.guard import Entries, Part
+from cim.mcp.inventory import entry_digest, hashable
 
 PARTS: tuple[Part, ...] = get_args(Part)
 

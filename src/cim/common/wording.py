@@ -87,7 +87,12 @@ def sentences(rule: Rule) -> list[str]:
     if rule.fixed_places:
         lines.append(PROMISE)
     if rule.folders:
-        lines.append(f"Folders it may use: {_listed(rule.folders)}. CIM does not check this yet.")
+        check = (
+            "CIM checks the folders that a call names, not what the provider does by itself."
+            if rule.kind == "mcp"
+            else "CIM does not check this yet."
+        )
+        lines.append(f"Folders it may use: {_listed(rule.folders)}. {check}")
     if rule.programs:
         allowed = f"Programs it may run: {_listed(rule.programs)}."
         checked = (

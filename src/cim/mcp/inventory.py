@@ -31,6 +31,12 @@ def hashable(value: Any) -> Any:
     return value
 
 
+def entry_digest(value: Any) -> str:
+    """One digest per JSON value, whatever its key order. Works for any text JSON can carry."""
+    text = json.dumps(hashable(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
 def load_tools_list(path: Path) -> list[dict[str, Any]]:
     """Load a recorded MCP tools/list `tools` array from JSON."""
     data = json.loads(path.read_text(encoding="utf-8"))

@@ -33,17 +33,22 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 23 | 46 tests of stages 2, 4 and 5 after stage 6 was added | Expected: they called something approved without a signature | The tests now sign it | Fixed, stage 6 |
 | 24 | The approval page lost a style in Chrome | Proven: the page's own security policy refused it | Style moved to the style sheet, test added | Fixed, stage 6 |
 | 25 | The dashboard believed an approval nobody signed | Proven: it read the record without checking the signature | It asks the same code as blocking mode | Fixed, stage 6 |
+| 26 | An honest backup was blocked | Proven: the test's stand-in tools listed no arguments | The stand-ins list them, as real servers do | Fixed, stage 7; one limit stays |
+| 27 | The usage list held more than it should | Proven: it also kept the warnings of a rule | Only websites, folders and programs are kept | Fixed, stage 7 |
+| 28 | The MCP side could not start with stages 6 and 7 together | Proven: four files needed each other in a circle | One function moved to another file | Fixed, stage 7 |
 | 40 | One of four writers got too few turns, on GitHub | Proven: a writer that has just saved can take the lock again at once | Writers now queue for their turn | Fixed on the stage 2 branch |
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
+| 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is kept and saved a moment later | Fixed, stage 7; one limit stays |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
+| 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
-| 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
-| 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; the laptop's repeat is still to come |
+| 59 | On Windows, the added delay was over 50 ms | Two causes: the home folder was looked up 24 times per message, and since stage 7 each message waited for its use count | Looked up once per path; the count is saved after the message has gone on | Changed, in stages 5 and 7; the laptop has not run the second change yet |
+| 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; on the laptop 4 of 5 passed, the fifth was entry 41 |
 
 ## 60. An MCP record was still unsaved when the session ended (31 December 2026)
 
@@ -64,7 +69,9 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 **Proof.** The same five calls, time to close: with saves slowed by 40 ms 0.92 s before and 0.27 s after; by 150 ms stopped after 2 s before and closed properly after 1.03 s now. New tests: `test_waiting_events_are_saved_in_one_step`, `test_one_bad_event_does_not_cost_the_others`, `test_a_long_queue_leaves_room_for_other_programs`, `test_a_step_ends_in_time_for_other_programs`, `test_nothing_is_lost_when_the_store_undoes_a_step`, `test_a_failed_commit_does_not_swallow_later_records`.
 
-**What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed. It has not been repeated on the laptop yet.
+**What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed.
+
+**Repeated on the laptop on 1 January 2027** (Linux, `1709785`, which has this change): 4 of 5 runs passed. In the fifth, CIM restarted the skills watcher as "hung" (entry 41). No run had an unsaved MCP record. Five runs do not prove that it can no longer happen.
 
 ## 59. On Windows, the added delay was over the limit (31 December 2026)
 
@@ -79,7 +86,106 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 **Proof so far.** With a pause of 3.5 ms added to each lookup, to imitate a slow disk, the check took 100 ms before and 18 ms now. New tests count the lookups and move the home folder between two checks.
 
-**What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
+**Measured on the laptop on 1 January 2027** (Windows, 95th percentile in ms, limit 50):
+
+| Version | On the charger, middle of 5 runs | On battery | On battery, with disk work added on purpose |
+|---|---|---|---|
+| Before the lookup change, `9774a5d` | 12.5 | Not run | Not run |
+| With the lookup change, `6083216` | 8.3 | 16.4 to 33.0 | 20.8 |
+| Stage 7, `66e043f` | 14.0 | 34.0 to 41.4 | **84.1, failed** |
+
+- **Battery (proven):** every step takes about twice as long as on the charger.
+- **A second cause, in stage 7 (proven):** each message waited until its use count was saved (entry 51). That took 2.9 ms on the charger, 5.1 on battery and 17.3 with the disk work, the most of all steps that grew.
+- **Not proven:** that the failures of 31 December had the same causes. They were all on battery, but two other runs on battery passed.
+
+**What we did next.** The message no longer waits for the count. CIM keeps it in memory and saves it about half a second later. The test and its limit did not change.
+
+**Proof in the cloud** (the same message 300 times, two runs each, 95th percentile in ms):
+
+| Each save of a count slowed by | Before | Now |
+|---|---|---|
+| Nothing | 2.4 | 2.2 |
+| 20 ms | 23.0 | 2.3 |
+| 80 ms | 83.3 | 2.2 |
+
+All 300 uses were counted each time. The new test `test_no_message_waits_while_a_use_is_saved` blocks the save on purpose. It fails when the message waits for it.
+
+**What remains.** The delay test on the laptop with this change. The user's answers are still read from the store for each message (stage 6), 1.0 to 3.0 ms there.
+
+## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
+
+Found by reading the code after entry 53a, not by a failing test.
+
+| What the call named | What the three-way check did | Now |
+|---|---|---|
+| `file:///data/notes/%2e%2e/private/key` | Counted it as inside `/data/notes` | Seen as outside |
+| `file:/etc/passwd`, `$HOME/...`, `%USERPROFILE%\...` | Did not notice a folder at all | Seen as a folder |
+| `D:\work\a.txt` in a field for websites | Took it for a website called `d` | Seen as a folder |
+| `file:///C:/work/a.txt` on Windows | Read it as `/C:/work/a.txt`, so an approved folder was refused | Read as `C:/work/a.txt` |
+
+**Why it happened (proven).** Stage 5 and stage 7 each had their own way of reading a path. The one of stage 7 only removed `file://`.
+
+**Fix.** Both now use `as_paths` in `src/cim/mcp/declared.py`, the one of stage 5.
+
+**Proof that it works.** Three new tests in `tests/mcp/test_declared.py` cover each line of the table. They fail with the old code. On Windows, on the laptop, all 39 tests of that file pass (commit `03e3bd4`).
+
+**What was not affected.** The check for private files (stage 5) already read these forms, so a private file named this way was still noticed.
+
+## 51. A use of a permission was not counted (30 December 2026)
+
+Numbers 44 to 50 are left for the later branches.
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_usage.py::test_no_use_is_lost_when_several_processes_write` |
+| **Failed on** | Windows, Hamza's laptop, commit `15f13f2`, while the disk was busy. Alone it passed 3 of 3 times |
+| **Cause** | **Proven:** CIM waited one second for the lock and then dropped the count. With the lock held for 1.5 seconds, 8 of 80 uses were lost; with 0.5 seconds, none |
+
+**Why it matters.** CIM offers to remove a permission it has not seen in 30 uses. A lost count could make it offer one that is in use. It never let anything through.
+
+**Fix.** A use that cannot be saved is kept in memory and saved later. At first that was with the next use, and a tool call waited up to about 0.25 seconds for it. Since 1 January 2027 no call waits (entry 59): uses are saved about half a second later on a thread of their own, a failed save is tried again, and a normal end of the session saves the rest.
+
+**Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_later` holds the lock on purpose, so it does not depend on speed. The test that failed now also counts the uses that were saved late. On Windows, on the same laptop, all 7 tests of this file passed with the first fix (commit `03e3bd4`).
+
+**What remains.** If the program is stopped by force before the save, its last uses are not counted. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
+
+## 28. The MCP side could not start with stages 6 and 7 together (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `test_threeway_proxy.py`, `test_sending.py` and `test_approved_in_proxy.py` in `tests/mcp/`: none could be loaded |
+| **What we saw** | `ImportError: cannot import name 'entry_digest' from partially initialized module 'cim.mcp.guard'` |
+| **Cause** | **Proven:** stage 6 made `drift.py` need `guard.py`, and stage 7 made `sending.py`, which `guard.py` uses, need `drift.py`. That is a circle |
+
+**Fix.** `entry_digest` moved from `guard.py` to `inventory.py`, unchanged.
+
+**Proof that it works.** Before the move, four of the MCP files could not be loaded on their own. After it, all six that were tried load, and the full run passes.
+
+## 27. The usage list held more than it should (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_threeway_proxy.py::test_the_address_of_a_remote_server_always_counts_as_used` |
+| **What we saw** | Three saved items where two websites were expected |
+| **Cause** | **Proven:** `needed()` also returned the rule's warnings, such as "brings in outside text" |
+
+**Fix.** It returns only websites, folders and programs. No wrong offer was possible, because warnings are never offered for removal.
+
+**Proof that it works.** The test failed before the change and passes after it.
+
+## 26. An honest backup was blocked (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_attack_5_honest_version_backs_up_to_the_approved_place` (stage 5) |
+| **What we saw** | With stage 7 added, the honest upload did not reach the server: 1 failed, 37 passed |
+| **Cause** | **Proven:** the test's stand-in tools listed no arguments. The new check saw a file that neither the rule nor the tool mentioned, and blocked it as hidden |
+
+**Fix.** The stand-in tools list their arguments now, as real servers do. The check was not loosened.
+
+**Proof that it works.** With the old stand-ins the test fails, with the new ones all 38 pass.
+
+**What remains.** A real server that does not list its arguments is blocked when a call names a folder that the rule does not (ADR-017, Limits).
 
 ## 55. A test on Windows could not delete its own store (31 December 2026)
 

@@ -61,6 +61,8 @@ _STOPPED = {
     "bad_rules": "The use of a tool, because CIM could not read the approved rules.",
     "rule_changed": "The use of a tool that was changed after its rule was approved.",
     "new_place": "Contact with a website or person that is not approved.",
+    "new_folder": "The use of a folder on this computer that is not approved.",
+    "undeclared": "Something that neither you nor the tool's maker had mentioned.",
     "send_after_private_read": "Something that could have sent out private data read earlier.",
     "known_secret": "A message with one of your passwords or keys in it.",
 }

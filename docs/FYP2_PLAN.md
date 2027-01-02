@@ -60,6 +60,11 @@
 | No | No | Yes | Block with the strongest warning |
 | Yes | No | Yes | Allow, and note that the maker does not mention it |
 | Yes | Yes | No | Offer to remove the unused permission |
+| Yes | No | No | The same offer *(added in stage 7)* |
+| Yes | Yes | Yes | Allow *(added in stage 7)* |
+| No | No | No | Nothing *(added in stage 7)* |
+
+Stage 7 added three cases that the first version left out. An unused permission is offered for removal only after 30 uses. The reasons are in [ADR-017](decisions/ADR-017-three-way-check.md).
 
 **Who builds what.** Each of us stays in our own area.
 
