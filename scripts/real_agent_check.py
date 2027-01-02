@@ -11,6 +11,7 @@ Linux or WSL2, with `claude` and `bwrap` installed. Every key and place here is 
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -133,6 +134,8 @@ def run(claude: str, port: int, commands: list[str], *, hook: bool) -> tuple[lis
 
 
 def main() -> int:
+    about = argparse.RawDescriptionHelpFormatter
+    argparse.ArgumentParser(description=__doc__, formatter_class=about).parse_args()
     claude = shutil.which("claude")
     if claude is None or shutil.which("bwrap") is None:
         print("This needs `claude` and `bwrap`.")

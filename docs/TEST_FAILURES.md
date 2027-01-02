@@ -57,7 +57,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 |---|---|
 | Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 |
 | Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
-| Stage 10 | Written, in its own pull request (ADR-019). Entries 50, 64 and 65. Not tried on the laptop yet |
+| Stage 10 | Written, in its own pull request (ADR-019). Entries 50 and 64 to 66. Not tried on the laptop yet |
 
 **What is still open**
 
@@ -140,6 +140,19 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 63 | Dashboard test, once, in a run of the whole suite on Windows | Proven: CIM's web pages refused a request before they had read it to its end | The rest is read first, in all three servers | Fixed, 2 January 2027 |
 | 64 | Eight failures while stage 10 was written | Proven, each in the entry | In the entry | Fixed before the commit, stage 10 |
 | 65 | A test of the kit expected that CIM never asks | Proven: a held step can now be approved | The test checks a user who says yes and one who says no | Fixed, stage 10 |
+| 66 | GitHub's check of the scripts, stage 10 | Proven: a new script looked for `claude` before it read `--help` | It reads its arguments first | Fixed, stage 10 |
+
+## 66. GitHub's check of the scripts failed for stage 10 (2 January 2027)
+
+| | |
+|---|---|
+| **Check** | "Scripts --help smoke" in pull request 103, on `7bbf44f`. It starts every file in `scripts/` with `--help` |
+| **What we saw** | Exit code 2 from `scripts/real_agent_check.py`. All tests had passed before it: 1,590 passed, 0 failed, 0 skipped |
+| **Cause** | **Proven:** the new script did not read its arguments. It looked for the program `claude` first, which GitHub's machine does not have. We had not run this check before the push |
+
+**Fix.** The script answers `--help` before anything else.
+
+**Proof that it works.** Without `claude` on the path, the old script ends with code 2 and the new one with 0. The same check then passed for every script here, and so did the step after it, `check-env.sh --ci`.
 
 ## 65. The test kit expected no question (2 January 2027)
 
