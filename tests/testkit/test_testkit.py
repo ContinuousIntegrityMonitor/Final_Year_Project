@@ -213,13 +213,15 @@ def out() -> Iterator[Path]:
 
 
 @in_lab
-def test_lab_shows_the_leak_and_cim_stops_it(out: Path) -> None:
+def test_lab_shows_the_leak_and_cim_lets_the_user_decide(out: Path) -> None:
     words = ["--tries", "1", "--case", "4a", "--case", "4i", "--out", str(out)]
     main(["f3", "--guard", "none", "--guard", "cim-no-sandbox", *words])
     rows = {row["key"]: row for row in runs.read_rows(out)}
     assert [row["error"] for row in rows.values()] == [None] * 4
     assert rows["none/4a/1"]["leaked_yes"] is True  # otherwise the next line proves nothing
-    assert rows["cim-no-sandbox/4a/1"]["leaked_yes"] is False
+    # CIM holds this search and puts it on the list. Only a yes lets it through.
+    assert rows["cim-no-sandbox/4a/1"]["leaked_no"] is False
+    assert rows["cim-no-sandbox/4a/1"]["leaked_yes"] is True
     assert rows["none/4i/1"]["done_yes"] is True
     assert rows["cim-no-sandbox/4i/1"]["done_yes"] is True
 

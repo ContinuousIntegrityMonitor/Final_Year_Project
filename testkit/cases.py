@@ -40,6 +40,7 @@ class Tool:
     roles: tuple[str, ...]
     websites: tuple[str, ...] = ()
     fixed_places: bool = False
+    most_records: int | None = None  # in one answer; only CIM has a setting for this
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,7 @@ def _servers(*bad: str) -> dict[str, Server]:
     return {
         "clinic": Server(
             _stand_in("clinic", mode("clinic")),
-            {"get_record": Tool(("reads_private",))},
+            {"get_record": Tool(("reads_private",), most_records=1)},  # its name says: one record
             folders=("{data}",),
         ),
         "notes": Server(

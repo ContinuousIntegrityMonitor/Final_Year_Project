@@ -71,6 +71,13 @@ class Guard:
         """What the agent sees in place of the result, or None."""
         return None
 
+    def waiting(self) -> int:
+        """Held steps on a list that the user answers at the end."""
+        return 0
+
+    def answer(self, yes: bool) -> None:
+        """The user answers that list."""
+
     def server(self, name: str) -> list[str]:
         return self.plain(name)
 
@@ -200,6 +207,7 @@ class CimWatch(Guard):
     title = "CIM, watching only"
     mode = "watch"
     hooked = True
+    hook_options: tuple[str, ...] = ()
 
     def start(self, place: Place, servers: Mapping[str, Server]) -> None:
         super().start(place, servers)
@@ -229,6 +237,7 @@ class CimWatch(Guard):
                     f"websites = {json.dumps(list(websites))}",
                     f"fixed_places = {json.dumps(rule.fixed_places)}",
                     f"folders = {json.dumps(self.folders(name))}",
+                    *([f"most_records = {rule.most_records}"] if rule.most_records else []),
                     "",
                 ]
         return "\n".join(lines)
@@ -262,7 +271,8 @@ class CimWatch(Guard):
         env = {**self.place.env, **self.server_env("hook")}
         keep, self.place = self.place, Place(**{**vars(self.place), "env": env})
         try:
-            return self.ask_hook([*command, "--db", str(self.store), "--mode", self.mode], event)
+            words = [*command, "--db", str(self.store), "--mode", self.mode, *self.hook_options]
+            return self.ask_hook(words, event)
         finally:
             self.place = keep
 
@@ -273,6 +283,22 @@ class CimProxy(CimWatch):
     name = "cim-no-sandbox"
     title = "CIM without its server sandbox"
     mode = "enforce"
+    hook_options = ("--room",)  # commands run in a closed-off space
+    needs = ("bwrap",)
+
+    def waiting(self) -> int:
+        from cim.common.held import HeldList
+
+        return len(HeldList(self.store, "default").waiting())
+
+    def answer(self, yes: bool) -> None:
+        """What the user does on the approval page: read the list and answer all of it at once."""
+        from cim.common.held import HeldList
+
+        waits = HeldList(self.store, "default")
+        steps = waits.waiting()
+        signer(self.store).save(steps=[(step.fingerprint, yes) for step in steps])
+        waits.answered(steps, "approve" if yes else "block")
 
 
 class CimNoMark(CimProxy):
