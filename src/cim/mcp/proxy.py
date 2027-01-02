@@ -688,6 +688,7 @@ class StoreSink:
                     + (f" ({event.subject})" if event.subject else ""),
                     "sha256": event.sha256,
                     "size": event.size,
+                    **({"step": event.step} if event.step else {}),
                 },
                 ts=self._now(),
             )

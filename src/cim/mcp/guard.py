@@ -29,6 +29,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 
+from cim.common.wording import held_text
 from cim.mcp.framing import Direction
 from cim.mcp.inventory import entry_digest
 from cim.mcp.sending import SendRules
@@ -49,6 +50,8 @@ _LISTS: dict[str, tuple[Part, str, str]] = {
     "resources/list": ("resources", "resources", "uri"),
     "resources/templates/list": ("resource_templates", "resourceTemplates", "uriTemplate"),
 }
+# Requests whose answer gives the agent data, and not only names of things.
+_GIVES_DATA = frozenset({"tools/call", "resources/read", "prompts/get", "tasks/result"})
 _STARTUP = frozenset({"initialize", "server/discover"})
 _SERVER_MAY_ASK = frozenset({"ping", "roots/list"})
 _ENVELOPE = frozenset({"jsonrpc", "id", "method", "params", "result", "error"})
@@ -77,6 +80,7 @@ REASONS: dict[str, str] = {
     "undeclared": "a call that does something neither the user nor the tool's maker mentioned",
     "send_after_private_read": "a call that could send private data that was read earlier",
     "known_secret": "a message that contains a password or key",
+    "too_many_records": "an answer with more private records than your rule allows",
 }
 
 
@@ -89,6 +93,7 @@ class Blocked:
     subject: str  # the tool, prompt or method it is about, cleaned; "" when unknown
     sha256: str
     size: int
+    step: str = ""  # the digest under which it waits for the user
 
 
 @dataclass
@@ -190,13 +195,13 @@ def _is_id(value: object) -> bool:
     return isinstance(value, int | str) and not isinstance(value, bool)
 
 
-def refusal(message_id: Any, reason: str) -> dict[str, Any]:
+def refusal(message_id: Any, reason: str, number: int | None = None) -> dict[str, Any]:
     return {
         "jsonrpc": "2.0",
         "id": message_id,
         "error": {
             "code": BLOCKED_ERROR,
-            "message": f"Blocked by CIM: {REASONS[reason]}. The user can review this in CIM.",
+            "message": held_text(REASONS[reason], number, "Blocked"),
         },
     }
 
@@ -204,8 +209,12 @@ def refusal(message_id: Any, reason: str) -> dict[str, Any]:
 class _Refuse(Exception):
     """This message must not pass."""
 
-    def __init__(self, reason: str, subject: object = "") -> None:
+    def __init__(
+        self, reason: str, subject: object = "", number: int | None = None, step: str = ""
+    ) -> None:
         super().__init__(reason)
+        self.step = step
+        self.number = number  # in the list of steps that wait for the user
         self.reason = reason
         self.subject = _clean(subject)
 
@@ -244,7 +253,7 @@ class Guard:
                     self._client_message(item, session, added)
             except _Refuse as no:
                 self._drop(added)
-                return self._refuse_client(raw, items, no.reason, no.subject, value)
+                return self._refuse_client(raw, items, no.reason, no.subject, value, no)
             except Exception:  # noqa: BLE001 — a failed check holds the message
                 self._drop(added)
                 return self._refuse_client(raw, items, "check_failed", "", value)
@@ -300,7 +309,7 @@ class Guard:
     def _check_rules(self, body: dict[str, Any]) -> None:
         held = self._rules.client(body, self._version) if self._rules is not None else None
         if held is not None:
-            raise _Refuse(held.reason, held.subject)
+            raise _Refuse(held.reason, held.subject, held.number, held.step)
 
     def _version(self, tool: str | None) -> str | None:
         """The digest a rule is tied to: of one tool, or of the whole tool list."""
@@ -326,10 +335,16 @@ class Guard:
 
     @staticmethod
     def _refuse_client(
-        raw: bytes, items: list[Any], reason: str, subject: str, value: Any = None
+        raw: bytes,
+        items: list[Any],
+        reason: str,
+        subject: str,
+        value: Any = None,
+        no: _Refuse | None = None,
     ) -> Verdict:
+        number, step = (no.number, no.step) if no is not None else (None, "")
         replies = [
-            refusal(item["id"] if _is_id(item["id"]) else None, reason)
+            refusal(item["id"] if _is_id(item["id"]) else None, reason, number)
             for item in items
             if "method" in item and "id" in item
         ]
@@ -338,7 +353,7 @@ class Guard:
         answer = replies if isinstance(value, list) else replies[0] if replies else None
         return Verdict(
             answer=write_message(answer) if answer else None,
-            blocked=[_blocked("client_to_server", reason, subject, raw)],
+            blocked=[replace(_blocked("client_to_server", reason, subject, raw), step=step)],
         )
 
     # --- server to client -------------------------------------------------------------------
@@ -365,8 +380,9 @@ class Guard:
                     passed.append(self._server_message(item, session, verdict, raw))
                 except Exception as exc:  # noqa: BLE001 — a failed check holds the message
                     no = exc if isinstance(exc, _Refuse) else _Refuse("check_failed")
-                    verdict.blocked.append(_blocked("server_to_client", no.reason, no.subject, raw))
-                    self._settle(item, session, no.reason, passed, answers)
+                    told = _blocked("server_to_client", no.reason, no.subject, raw)
+                    verdict.blocked.append(replace(told, step=no.step))
+                    self._settle(item, session, no, passed, answers)
             if len(passed) == len(items) and all(
                 a is b for a, b in zip(passed, items, strict=True)
             ):
@@ -388,7 +404,7 @@ class Guard:
             self._drop([key for key in self._pending if key[0] == session])
 
     def _settle(
-        self, item: Any, session: str, reason: str, passed: list[Any], answers: list[Any]
+        self, item: Any, session: str, no: _Refuse, passed: list[Any], answers: list[Any]
     ) -> None:
         """Tell whoever waits: the client gets an error for its request, the server for its own."""
         if not isinstance(item, dict) or "id" not in item:
@@ -396,10 +412,10 @@ class Guard:
         message_id = item["id"]
         for key in [k for k in self._pending if k[0] == session and str(k[2]) == str(message_id)]:
             del self._pending[key]
-            passed.append(refusal(key[2], reason))
+            passed.append(refusal(key[2], no.reason, no.number))
             return
         if isinstance(item.get("method"), str) and _is_id(message_id):
-            answers.append(refusal(message_id, reason))
+            answers.append(refusal(message_id, no.reason))
 
     def _server_message(
         self, body: dict[str, Any], session: str, verdict: Verdict, raw: bytes
@@ -440,6 +456,10 @@ class Guard:
         result = body["result"]
         if not isinstance(result, dict):
             raise _Refuse("unreadable", method)
+        if method in _GIVES_DATA and self._rules is not None:
+            held = self._rules.reply(method, pending.params, result, self._version)
+            if held is not None:
+                raise _Refuse(held.reason, held.subject, held.number, held.step)
         _no_lookalike(result, {"inputRequests", "resultType", "instructions"}, method)
         if "inputRequests" in result or result.get("resultType") == "input_required":
             _check_questions(result, method)

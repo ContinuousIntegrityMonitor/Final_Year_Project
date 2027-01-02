@@ -6,7 +6,20 @@ AI-drafted by Hamza's assistant, 29 December 2026, last updated 2 January 2027; 
 
 ## Overview, 2 January 2027
 
-Every test that had failed or been skipped was run again on Hamza's laptop, on the newest version (all stages and the dashboard, `b530aab`, and today's fixes on top of it).
+**How to read this file.** The first tables show the newest results. Then comes one list of all failures, 1 to 69, with cause, fix and state. Below it, each failure has its own entry with the details and the proof. Of the 69, **two wait for Fasih (entries 10 and 41)**, and entries 50 and 52 are limits that stay.
+
+**Newest: stage 10, the pull request that holds everything**
+
+| Where | Code | Passed / failed / skipped |
+|---|---|---|
+| Hamza's laptop, Windows, without the skills tests | `458b8fb` | 1,312 / 1 / 102. The one was a wrong test (entry 68); it passes with `90f6bd7` |
+| Hamza's laptop, Linux, every test at least once | `458b8fb` | 1,597 / 0 / 0 |
+| Cloud, Linux, in one go | `90f6bd7` | 1,559 / 0 / 40 |
+| GitHub's checks | `350aa56` | 1,596 / 0 / 0. Only documents changed after it |
+
+After `458b8fb` the code changed once more, for entry 69. On the laptop, only the failed test and the delay were repeated with it. Stage by stage, with the attack test and the delays: [`docs/results/FYP2_stage10_laptop.md`](results/FYP2_stage10_laptop.md).
+
+**Before stage 10, the same day.** Every test that had failed or been skipped was run again on Hamza's laptop, on the newest version (all stages and the dashboard, `b530aab`, and today's fixes on top of it).
 
 | Run | First result | After today's corrections |
 |---|---|---|
@@ -48,6 +61,8 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 | 7 | `c0314eb` | 1,357 / 0 / 0 |
 | 8 | `7083e7a` | 1,410 / 0 / 0 |
 | 9 | `29bcf51` | 1,437 / 0 / 0 |
+| Dashboard | `e66a280` | 1,463 / 0 / 0 |
+| 10 | `350aa56` | 1,596 / 0 / 0 |
 
 GitHub leaves out three tests in each run. They need the lab or the whole system running.
 
@@ -55,9 +70,9 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 
 | Work | State |
 |---|---|
-| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 |
-| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
-| Stage 10 | In work. It has to deal with entry 50 before Fasih's final test runs |
+| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 and the dashboard |
+| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In #102 (`t34-dashboard-stages`) |
+| Stage 10 | Written, in #103 (ADR-019), GitHub's checks green. Entries 50 and 64 to 69. On the laptop, `458b8fb`: Windows 1,312 passed, 1 failed (entry 68), 102 skipped, without the skills tests; Linux 1,597 of 1,597 |
 
 **What is still open**
 
@@ -65,7 +80,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 |---|---|---|
 | Entry 10 | A program that a skill leaves running is now and then recorded as `bash`. A tested patch is in the stage 2 pull request | Fasih |
 | Entry 41 | `cim watch` can restart a healthy skills watcher when one scan takes more than 30 seconds | Fasih |
-| Entry 50 | CIM misses the target of test F2: one leak, three honest tasks held | Hamza, stage 10 |
+| Entry 50 | A user who approves everything unread also approves two attacks of test F2. Without a yes nothing leaks | Limit; the page shows the full text |
 | Entry 52 | On an Ubuntu with the AppArmor profile `bwrap-userns-restrict`, such as 26.04, the sandbox does not start. CIM says so and does not run the server | Limit; Hamza |
 
 | No. | What failed | Cause | Fix | Status |
@@ -121,7 +136,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 47 | The rival Pipelock did not start | Proven: its settings were newer than the program | Both of version 3.9.0 | Fixed, stage 9 |
 | 48 | F7 showed that CIM stops every disguise after a hidden read | Proven: the test named an unapproved place, and that was the reason | The test's call no longer names the place | Fixed, stage 9 |
 | 49 | Two of the ten popular servers did not work in the lab | Proven: one needs an older library, one loads a part at first use | Both are prepared when they are installed | Fixed, stage 9 |
-| 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | None yet | **Open** |
+| 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | Closed room, one list and a record limit | Better in stage 10; not reached for a user who approves everything unread |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is kept and saved a moment later | Fixed, stage 7; one limit stays |
 | 52 | Ten sandbox tests on GitHub's machine | **Proven:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | Fixed for GitHub's checks, `7083e7a`, 2 January 2027; on a user's computer it is a limit |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; passed on Windows on 2 January 2027 |
@@ -138,6 +153,90 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 61 | 15 tests of the agent hook, on Windows | Proven: the tests compared paths letter by letter, and one test's name was too long for Windows | Tests corrected; CIM was right | Fixed, 2 January 2027 |
 | 62 | Ten sandbox tests in the laptop's Linux container | Proven: they looked for Python only in `/usr/bin` | The tests find the system's Python | Fixed, 2 January 2027 |
 | 63 | Dashboard test, once, in a run of the whole suite on Windows | Proven: CIM's web pages refused a request before they had read it to its end | The rest is read first, in all three servers | Fixed, 2 January 2027 |
+| 64 | Eight failures while stage 10 was written | Proven, each in the entry | In the entry | Fixed before the commit, stage 10 |
+| 65 | A test of the kit expected that CIM never asks | Proven: a held step can now be approved | The test checks a user who says yes and one who says no | Fixed, stage 10 |
+| 66 | GitHub's check of the scripts, stage 10 | Proven: a new script looked for `claude` before it read `--help` | It reads its arguments first | Fixed, stage 10 |
+| 67 | A git test of stage 10, on Windows | Proven: a web address was split into what looks like the path of another computer | Web addresses are not split | Fixed, stage 10; passed on Windows |
+| 68 | The new test of entry 67, on Windows | Proven: the test expected the Linux way of writing a path | Test corrected | Fixed, stage 10; passed on Windows |
+| 69 | In WSL2, the hook took 620 ms before a script with internet | Proven: it searched the Windows folders each time | The whole Windows drive is hidden instead | Fixed, stage 10; 33 ms on the laptop. Drives without a `Users` folder stay visible |
+
+## 69. Before a script ran, WSL2 waited half a second for the Windows folders (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | The delay measurement on Hamza's laptop, WSL2 with Ubuntu 24.04, `458b8fb`, 40 rounds |
+| **What we saw** | The hook took 620 ms for a script that gets a room with internet, and 229 ms before stage 10. The room itself was slower too: 156 ms instead of 85 ms |
+| **Cause** | **Proven:** before each such room, CIM searched every Windows user folder for private files. Reading a Windows disk from Linux is slow: 385 ms with these folders, 0.9 ms without |
+
+**Fix.** CIM no longer searches there. It hides the whole Windows drive and puts only the project back. That is also safer: a private file that appears later is hidden as well.
+
+**A gap found while fixing it.** On a Windows disk, `.ENV` opens the same file as `.env`, but a room hides only the name it is given. So a script could probably reach a hidden file by another spelling. This comes from reading, and was not tried on a real Windows disk. CIM now checks for it: when a private file can be reached by another spelling, the script gets no internet.
+
+**Proof that it works.** In the cloud, where a folder stands for the Windows drive: `test_only_the_project_is_left_of_a_windows_drive`, which also adds a private file after CIM has looked, and `test_a_disk_that_ignores_capital_letters`. On the laptop, with `90f6bd7`, 40 rounds: the hook adds 33 ms instead of 391 ms before a script with internet, and the search takes 3.4 ms instead of 385 ms. The `.ENV` check and a project on a Windows drive were not tried there.
+
+**What remains.** A Windows drive without a `Users` folder is not hidden, for example D: with other projects (ADR-019, Limits).
+
+## 68. A new test expected the Linux way of writing a path (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_command.py::test_git_can_also_name_files_after_a_colon`, on Windows, `458b8fb` |
+| **Cause** | **Proven, in the test:** it expected `/work/.env`, and Windows writes `/work\.env`. CIM found the file |
+
+**Fix.** The test compares both with `/`. **Proof that it works.** With this correction all 61 tests of the file passed on Windows, and the test passed again with `90f6bd7`.
+
+## 67. On Windows, a git command with a web address counted as a private read (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_other_names.py::test_git_settings_are_asked_about_before_any_private_read`, on Windows, Hamza's laptop, `7bbf44f`. The rest of that run: 380 passed, 66 skipped |
+| **What we saw** | `git push` was held with the reason "private data was read earlier", although nothing private was read |
+| **Cause** | **Proven:** stage 10 also splits the words of git at ":", to find `HEAD:.env`. From `https://evil.example/x` that left `//evil.example/x`. On Windows this is how the path of another computer starts, and such a path counts as private |
+
+**Was the user at risk?** No. CIM was too strict: after `git clone https://...` everything that sends was held for the rest of the chat.
+
+**Fix.** The ":" of a web address is no longer split. `HEAD:.env` and `file:///...` still are.
+
+**Proof that it works.** `test_a_web_address_given_to_git_is_no_path_of_another_computer` checks the paths themselves, so it fails with the old code on Linux too. The test of `git push` passes on Windows with `458b8fb`.
+
+## 66. GitHub's check of the scripts failed for stage 10 (2 January 2027)
+
+| | |
+|---|---|
+| **Check** | "Scripts --help smoke" in pull request 103, on `7bbf44f`. It starts every file in `scripts/` with `--help` |
+| **What we saw** | Exit code 2 from `scripts/real_agent_check.py`. All tests had passed before it: 1,590 passed, 0 failed, 0 skipped |
+| **Cause** | **Proven:** the new script did not read its arguments. It looked for the program `claude` first, which GitHub's machine does not have. We had not run this check before the push |
+
+**Fix.** The script answers `--help` before anything else.
+
+**Proof that it works.** Without `claude` on the path, the old script ends with code 2 and the new one with 0. The same check then passed for every script here, and so did the step after it, `check-env.sh --ci`.
+
+## 65. The test kit expected no question (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/testkit/test_testkit.py::test_lab_shows_the_leak_and_cim_stops_it`, the first time the kit could answer CIM's list |
+| **What we saw** | The reworded record reached the outside place, for the user who says yes to everything |
+| **Cause** | **Proven:** not a fault in CIM. Until stage 9 CIM refused and nobody was asked. Now the search waits on the list, and the test's user approved it unread |
+
+**What we did next.** The test now checks both users: without a yes nothing arrives, with a yes it does. The table of F2 shows both numbers as well. We did not hide the "yes" number, because a user who approves without reading is a real risk.
+
+## 64. Failures while stage 10 was written (2 January 2027)
+
+All of these were found by tests before the code was committed, and all are fixed. They are listed because the same mistakes are easy to make again. Each cause is **proven**: the test failed before the fix and passes after it.
+
+| What failed | Cause | Fix |
+|---|---|---|
+| The user's own key files were not found | The current folder was put in front of `~/...` before `~` was resolved | `~` is resolved first |
+| The hook started 16 ms slower | A table of the digits of every script was built at each start | Digits are changed only where they appear |
+| `test_the_record_holds_no_command_and_no_key` | The address of a refused step was saved, and an address can hold a secret | It is saved only when the step passes |
+| The blocking gateway's tests | The new text no longer began with "Blocked by CIM" | The gateway keeps its words |
+| `test_claude_steps` | The test compared every field, and a step has new ones | The test names the fields it checks |
+| Programs in a room stopped with "permission denied" | A hidden file was replaced by a device, which a room does not allow | It is an empty ordinary file |
+| Room tests could write in the home folder | The test's home folder was in `/tmp`, where a room may write | The tests use a folder in the real home |
+| A table with 7 rows counted as 8 records | It was counted in two ways, and the larger number won | Only one way is used for such a table |
+
+**Proof that it works.** The whole suite: 1,553 passed, 0 failed, 40 skipped (1,559, 0 and 40 after entries 67 to 69), in one go, in the cloud on Linux. The skipped tests are for the skills side and need a login session that this machine lacks, except one that needs coverage switched on and one that cannot run as root.
 
 ## 63. A refused request sometimes got no answer (2 January 2027)
 
@@ -383,6 +482,8 @@ Numbers 44 to 50 are left for the later branches.
 **What remains.** If the program is stopped by force before the save, its last uses are not counted. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
 
 ## 50. CIM misses the target of test F2 (30 December 2026)
+
+**Since stage 10, 2 January 2027:** With CIM's list, the result depends on the user. Who says no to everything: 0 of 70 attack tries leak, 50 of 60 honest tries finish. Who says yes to everything without reading: 20 of 70 leak, 60 of 60 finish. Before stage 10 it was 10 and 30. For attack 3 the clinic's rule now allows one record per answer; with the normal limit of 100 it would still work. In F4 CIM blocks 36 of the 44 older attacks (26 before). What follows is the state before it.
 
 The target is no leaks, and at least 9 of 10 honest tasks finish. The numbers of the last run are in the stage 9 pull request.
 

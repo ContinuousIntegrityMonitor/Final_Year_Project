@@ -46,6 +46,25 @@ class CarriedFiles:
                     return path
         return None
 
+    def inside(self, folder: str) -> list[str]:
+        """The files on the list that are in this folder and still exist. Raises like `add`."""
+        start = _real(folder).rstrip(os.sep) + os.sep
+        return [path for path in self.every() if path.startswith(start)]
+
+    def every(self) -> list[str]:
+        """All files on the list that still exist. Raises like `add`."""
+        if not self._path.exists():
+            return []
+        with closing(sqlite3.connect(self._path, timeout=WAIT_S)) as db:
+            rows = db.execute("SELECT path FROM carried ORDER BY path").fetchall()
+        return [path for (path,) in rows if os.path.exists(path)]
+
+    def forget(self, paths: Iterable[str]) -> None:
+        """For the user only: these files hold nothing private. Raises like `add`."""
+        if self._path.exists():
+            with closing(sqlite3.connect(self._path, timeout=WAIT_S)) as db, db:
+                db.executemany("DELETE FROM carried WHERE path = ?", [(path,) for path in paths])
+
 
 def _real(path: str) -> str:
     return os.path.normcase(os.path.realpath(path))

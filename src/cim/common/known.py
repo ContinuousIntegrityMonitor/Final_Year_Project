@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import base64
 import binascii
+import codecs
 import html
 import json
 import os
 import re
+import unicodedata
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,12 +41,12 @@ _GAP = "\ue000"  # between decoded pieces that are searched in one go: no value 
 _MAX_FILE = 1_000_000
 _WINDOWS = os.name == "nt"
 
-_MIN_NAMED = 8  # a value whose name says that it is a password or key
+SHORTEST_KEY = 8  # a value whose name says that it is a password or key
 _MIN_OTHER = 20
 _MIN_SQUASHED = 12
 _PIECE = 12
 
-_SECRET_NAME = re.compile(
+SECRET_NAME = re.compile(
     r"(?i)token|secret|passw(or)?d|passphrase|api_?key|access_?key|private_?key|credential|"
     r"^key$|_key$|_auth$|_pat$"
 )
@@ -54,6 +56,15 @@ _NETWORK = re.compile(r"[/\\]{2}")
 _NOT_TEXT = re.compile(f"[^0-9a-z{_GAP}]+")
 _BASE64 = re.compile(r"[A-Za-z0-9+/_-]{16,}")
 _HEX = re.compile(r"[0-9a-fA-F]{16,}")
+_MARKS = (
+    (codecs.BOM_UTF8, "utf-8-sig"),
+    (codecs.BOM_UTF32_LE, "utf-32"),  # starts like UTF-16, so it is tried first
+    (codecs.BOM_UTF32_BE, "utf-32"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+# The digits of Urdu, Arabic and other scripts, and the wide letters of Asian fonts.
+_OTHER_SIGN = re.compile(r"[^\D0-9]|[\uff21-\uff3a\uff41-\uff5a]")
 _ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})")
 
 
@@ -102,18 +113,30 @@ def load_known(
     found = [
         (name, value.strip())
         for name, value in source.items()
-        if _SECRET_NAME.search(name) and _usable(value.strip(), _MIN_NAMED)
+        if SECRET_NAME.search(name) and _usable(value.strip(), SHORTEST_KEY)
     ]
     for file in files:
         path = Path(os.path.expanduser(file))
         try:
             if path.stat().st_size > _MAX_FILE:
                 continue
-            text = path.read_text(encoding="utf-8")
+            text = _as_text(path.read_bytes())
         except (OSError, ValueError):
             continue
         found += [(path.name, value) for value in _in_file(text)]
     return KnownSecrets(found)
+
+
+def _as_text(raw: bytes) -> str:
+    """Notepad and PowerShell can save a key file as UTF-16, with or without a mark in front."""
+    for start, encoding in _MARKS:
+        if raw.startswith(start):
+            return raw.decode(encoding, errors="replace")
+    if raw[1::2].count(0) > len(raw) // 4:
+        return raw.decode("utf-16-le", errors="replace")
+    if raw[::2].count(0) > len(raw) // 4:
+        return raw.decode("utf-16-be", errors="replace")
+    return raw.decode("utf-8", errors="replace")  # one bad byte must not hide the other keys
 
 
 def _in_file(text: str) -> Iterator[str]:
@@ -128,15 +151,15 @@ def _in_file(text: str) -> Iterator[str]:
             continue
         if setting := _SETTING.match(line):
             name, value = setting[1], setting[2].strip("\"'")
-            shortest = _MIN_NAMED if _SECRET_NAME.search(name) else _MIN_OTHER
-            if _usable(value, shortest) and (shortest == _MIN_NAMED or _looks_random(value)):
+            shortest = SHORTEST_KEY if SECRET_NAME.search(name) else _MIN_OTHER
+            if _usable(value, shortest) and (shortest == SHORTEST_KEY or _looks_random(value)):
                 yield value
             continue
         for word in line.split():  # .netrc: "password abc"; .git-credentials: a web address
-            if previous == "password" and _usable(word, _MIN_NAMED):
+            if previous == "password" and _usable(word, SHORTEST_KEY):
                 yield word
             elif login := re.match(r"\w+://[^/@:]*:([^/@]+)@", word):
-                if _usable(password := unquote(login[1]), _MIN_NAMED):
+                if _usable(password := unquote(login[1]), SHORTEST_KEY):
                     yield password
             previous = word
 
@@ -173,11 +196,18 @@ def _value(label: str, text: str) -> _Value:
     )
 
 
+def _plain_sign(found: re.Match[str]) -> str:
+    sign = found[0]
+    return str(unicodedata.decimal(sign)) if sign.isdecimal() else chr(ord(sign) - 0xFEE0)
+
+
 def _squash(text: str) -> str:
     """Letters and digits only, so added spaces, dashes or capitals do not hide a value.
 
     The gaps between decoded pieces stay, so that two pieces never make up a value together.
     """
+    if not text.isascii():
+        text = _OTHER_SIGN.sub(_plain_sign, text)
     return _NOT_TEXT.sub("", text.lower())
 
 

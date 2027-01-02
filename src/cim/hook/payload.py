@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 Agent = Literal["claude", "cursor"]
@@ -68,6 +68,7 @@ _CURSOR_WHEN: dict[str, When] = {
     "afterShellExecution": "after",
     "beforeSubmitPrompt": "prompt",
 }
+_REMARKS = frozenset({"description", "timeout", "run_in_background", "is_background"})
 _MENTION = re.compile(r"(?:^|\s)@(\"[^\"]+\"|\S+)")
 
 
@@ -92,6 +93,10 @@ class Step:
     command: str = ""
     url: str = ""
     output: str = ""  # only after the step
+    text: str = ""  # everything the agent wrote for this step, to look for known keys
+    given: str = ""  # the step without the agent's remarks about it, to recognise a repeat
+    call: str = ""  # the agent's own number for this step, the same before and after
+    can_change: bool = False  # the agent lets a hook put another command in its place
 
 
 def parse(raw: bytes, agent: Agent) -> Step:
@@ -107,10 +112,12 @@ def parse(raw: bytes, agent: Agent) -> Step:
         raise PayloadError(f"unknown event: {str(event)[:60]}")
     cwd = _text(body.get("cwd")) or _first_root(body)
     if when == "prompt":
-        return Step(when, "own", "prompt", cwd, paths=tuple(_mentioned(body)))
+        said = _text(body.get("prompt"))
+        return Step(when, "own", "prompt", cwd, paths=tuple(_mentioned(body)), text=said)
     if event in ("beforeShellExecution", "afterShellExecution"):
         command = _required(body, "command")
-        return Step(when, "command", "Shell", cwd, command=command, output=_flat(body, "output"))
+        output = _flat(body, "output")
+        return Step(when, "command", "Shell", cwd, command=command, output=output, text=command)
     if event == "beforeReadFile":
         # `content` is the file itself. It is not looked at or kept.
         return Step(when, "read", "Read", cwd, paths=(_required(body, "file_path"),))
@@ -121,7 +128,15 @@ def parse(raw: bytes, agent: Agent) -> Step:
     if not isinstance(given, Mapping):
         raise PayloadError(f"{name[:60]}: no tool_input")
     output = _flat(body, "tool_response", "tool_output", "error")
-    return _tool_step(when, name, cwd, given, output)
+    step = _tool_step(when, name, cwd, given, output)
+    kept = {key: value for key, value in given.items() if key not in _REMARKS}
+    return replace(
+        step,
+        text=_flat(body, "tool_input"),
+        given=json.dumps(kept, sort_keys=True),
+        call=_text(body.get("tool_use_id")),
+        can_change=event in ("PreToolUse", "preToolUse") and name != "Monitor",
+    )
 
 
 def _tool_step(when: When, name: str, cwd: str, given: Mapping[str, Any], output: str) -> Step:

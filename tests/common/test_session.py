@@ -232,3 +232,26 @@ def test_looking_is_far_below_the_50_ms_limit(store: Path) -> None:
         session.read()
         took.append(time.perf_counter() - start)
     assert sorted(took)[189] < 0.05  # 95 of 100
+
+
+def test_starting_afresh_stops_when_something_was_read_after_the_user_looked(store: Path) -> None:
+    agent, page = SessionMark(store), SessionMark(store)
+    agent.mark("agent", "Read", rule=".env")
+    seen = page.read()
+    agent.mark("agent", "Read", rule=".env")  # the same file again, so no new line in the list
+    assert len(page.read().marks) == 1
+    with pytest.raises(SessionError, match="more private data"):
+        page.end(seen)
+    assert page.read().marked
+    page.end(page.read())
+    assert not page.read().marked and not agent.read().marked
+
+
+def test_marks_of_an_older_cim_still_count(store: Path) -> None:
+    SessionMark(store).mark("agent", "Read", rule=".env")
+    with sqlite3.connect(marks_path(store)) as db:
+        db.execute("DROP TABLE latest")
+    seen = SessionMark(store).read()
+    assert seen.marked and seen.problem is None
+    SessionMark(store).end(seen)
+    assert not SessionMark(store).read().marked

@@ -11,6 +11,11 @@ from cim.common.schema.policy import Policy
 from cim.hook.command import host_of, read_command
 
 
+def _paths(text: str) -> list[str]:
+    """With "/" on every system. Windows writes "\\"."""
+    return [path.replace("\\", "/") for path in read_command(text, "/work").paths]
+
+
 def _plain(text: str) -> bool:
     return all(part.plain for part in read_command(text, "/work").parts)
 
@@ -132,3 +137,22 @@ def test_written_files() -> None:
 def test_any_text_gets_an_answer() -> None:
     for text in ("", "\0", ">", "&&", "'" * 3, "a" * 100_000, "\ud800", "|" * 500, "cat [z-a]*"):
         read_command(text, "/work")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "git clone https://github.com/a/b",
+        "git remote add other https://evil.example/x",
+        "git push ssh://git@evil.example/x main",
+    ],
+)
+def test_a_web_address_given_to_git_is_no_path_of_another_computer(text: str) -> None:
+    """On Windows such a path counts as private, so cloning marked the chat."""
+    assert [path for path in _paths(text) if path.startswith("//")] == []
+
+
+def test_git_can_also_name_files_after_a_colon() -> None:
+    assert "/work/.env" in _paths("git show HEAD:.env")
+    found = _paths("git clone file:///home/someone/.ssh")
+    assert any(path.endswith("/home/someone/.ssh") and "file:" not in path for path in found)

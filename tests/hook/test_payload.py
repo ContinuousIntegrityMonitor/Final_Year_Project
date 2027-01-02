@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from cim.hook.payload import Agent, PayloadError, Step, parse
+from cim.hook.payload import Agent, PayloadError, parse
 
 
 def _claude(event: str, tool: str | None = None, **more: Any) -> bytes:
@@ -22,7 +22,8 @@ def _cursor(event: str, **more: Any) -> bytes:
 
 def test_claude_steps() -> None:
     read = parse(_claude("PreToolUse", "Read", tool_input={"file_path": "/a"}), "claude")
-    assert read == Step("before", "read", "Read", "/work", paths=("/a",))
+    assert (read.when, read.tool, read.name, read.cwd) == ("before", "read", "Read", "/work")
+    assert (read.paths, read.text, read.can_change) == (("/a",), "/a", True)
     for name in ("Bash", "PowerShell"):
         step = parse(_claude("PreToolUse", name, tool_input={"command": "ls"}), "claude")
         assert (step.tool, step.command) == ("command", "ls")

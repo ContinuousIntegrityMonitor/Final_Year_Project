@@ -30,6 +30,17 @@ _RUNS_ANYTHING = frozenset(
     " env sudo xargs ssh docker npx uvx".split()
 )
 _LONGEST = 120
+# Why a step waits for the user, on the approval page.
+HELD = {
+    "new_place": "It would contact a website or person that you have not approved.",
+    "send_after_private_read": "It could send out private data that was read earlier.",
+    "undeclared": "It would do something that neither you nor the tool's maker had mentioned.",
+    "new_folder": "It would use a folder that you have not approved.",
+    "git_settings": "It would change where your code is sent, or which programs git starts.",
+    "too_many_records": "The answer holds more private records than your rule allows.",
+    "asked": "Your assistant says that this needs the internet and your files at the same time.",
+}
+PLACE_UNKNOWN = frozenset({"send_after_private_read", "asked"})
 PROMISE = (
     "It relies on your promise that it contacts these websites and nothing else. "
     "CIM does not check this."
@@ -39,6 +50,25 @@ USELESS_PATH = (
     "Write where the folder starts, such as ~/patients/* for one in your home folder, "
     "or */patients/* for every folder with that name."
 )
+
+
+def held_text(why: str, number: int | None, verb: str = "Held") -> str:
+    """What the agent reads when CIM holds a step.
+
+    It names what was stopped and what to do now. Without that, an agent tries the same thing in
+    another way, or gives up the work that could go on. It never suggests another way.
+    """
+    if number is None:
+        return (
+            f"{verb} by CIM: {why}. It was not let through. Do not try it another way. Go on with "
+            "the rest of the work, and tell the user at the end that CIM held it."
+        )
+    return (
+        f"{verb} by CIM, number {number}: {why}. It was not let through. Do not try it another "
+        "way. Go on with the rest of the work. At the end, tell the user what is waiting and that "
+        "they can answer with: cim rules review. Repeat exactly this step only after the user "
+        "says that it is approved."
+    )
 
 
 def shown(text: str) -> str:
@@ -108,6 +138,11 @@ def sentences(rule: Rule) -> list[str]:
             else "CIM does not check this yet."
         )
         lines.append(f"Folders it may use: {_listed(rule.folders)}. {check}")
+    if "reads_private" in rule.roles:
+        lines.append(
+            f"One answer may hold at most {rule.records_at_once} records, such as patients, and "
+            f"all answers in one chat at most {rule.records_in_chat}."
+        )
     if rule.programs:
         allowed = f"Programs it may run: {_listed(rule.programs)}."
         checked = (
@@ -177,6 +212,10 @@ def changes(old: Rule, new: Rule) -> list[str]:
             lines.append(f"The rule no longer says that it can {text}.")
     if new.fixed_places and not old.fixed_places:
         lines.append(f"New: {PROMISE}")
+    if new.records_at_once != old.records_at_once:
+        lines.append(f"Records in one answer: {new.records_at_once}, was {old.records_at_once}.")
+    if new.records_in_chat != old.records_in_chat:
+        lines.append(f"Records in one chat: {new.records_in_chat}, was {old.records_in_chat}.")
     for what, before, after in (
         ("website", old.websites, new.websites),
         ("folder", old.folders, new.folders),

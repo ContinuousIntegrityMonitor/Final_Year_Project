@@ -45,6 +45,7 @@ from cim.common.schema.approval import (
     OfferAnswerPayload,
     PrivatePathsPayload,
     RuleAnswerPayload,
+    StepAnswerPayload,
     parse_approval,
 )
 from cim.common.schema.canonical import canonical_json
@@ -78,6 +79,7 @@ class Approvals:
     answered: dict[str, Answer] = field(default_factory=dict)  # proposal digest: newest answer
     private_paths: tuple[str, ...] = ()
     offers: tuple[tuple[str, str, str], ...] = ()  # server id, part, digest; newest last
+    steps: dict[str, int] = field(default_factory=dict)  # a step the user allowed: its serial
     next_serial: int = 0
     refused: tuple[int, ...] = ()  # ids of records that look like an answer but are not the user's
 
@@ -121,6 +123,8 @@ def is_narrower(new: Rule, old: Rule) -> bool:
         and all(_covered(site, old.websites) for site in new.websites)
         and set(new.folders) <= set(old.folders)
         and set(new.programs) <= set(old.programs)
+        and new.records_at_once <= old.records_at_once
+        and new.records_in_chat <= old.records_in_chat
     )
 
 
@@ -236,6 +240,11 @@ def _add(state: Approvals, record_id: int, text: str) -> Approvals:
     if isinstance(payload, OfferAnswerPayload):
         offer = (payload.server_id, payload.part, payload.digest)
         return replace(state, offers=(*(o for o in state.offers if o != offer), offer))
+    if isinstance(payload, StepAnswerPayload):
+        steps = {step: serial for step, serial in state.steps.items() if step != payload.step}
+        if payload.answer == "approve":
+            steps[payload.step] = payload.serial
+        return replace(state, steps=steps)
     rules = dict(state.rules)
     if payload.answer == "approve":
         rules[subject(payload.rule)] = payload
@@ -290,6 +299,7 @@ class Signer:
         *,
         private_paths: Sequence[str] | None = None,
         offers: Sequence[tuple[str, str, str]] = (),
+        steps: Sequence[tuple[str, bool]] = (),
     ) -> None:
         """Save everything the user chose at once, or nothing."""
         bodies: list[dict[str, Any]] = [
@@ -312,6 +322,9 @@ class Signer:
                     "digest": digest,
                 }
             )
+        for step, yes in steps:
+            answer = "approve" if yes else "block"
+            bodies.append({"record": "step_answer", "answer": answer, "step": step})
         self._append(bodies)
 
     def change_passphrase(self, new: str) -> None:

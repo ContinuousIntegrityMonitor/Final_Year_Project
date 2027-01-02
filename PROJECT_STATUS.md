@@ -1,11 +1,11 @@
 # PROJECT_STATUS — CIM (Layer-1 snapshot)
 
-- **Updated:** 2027-01-02 (stages 1 to 9 written, every test run again; AI-drafted, not yet verified by H or F)
+- **Updated:** 2027-01-02 (all ten stages written; AI-drafted, not yet verified by H or F)
 - **Phase:** FYP II, started on 29 December 2026 with the MCP side. The FYP I presentation took place on **4 December 2026**. Hamza approved the FYP II plan; Fasih and the advisor have not confirmed it yet. The Open House poster is still open ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
 - **Milestone:** December 2026 demo (C1–C6), the FYP I targets the advisor confirmed. **All six met.** C1–C5 live on VM-MON against real HexStrike (2026-12-02, and again 2026-12-03: PASS 5/5 twice); C6: the whole demo recorded live (2026-12-02)
 - **Org `main` tip:** `bafcce9` (through **#89**; #77 and #86 to #88 are merged too). **VM-MON last at `ca99d1c`**.
 - **In review, nothing merged:** stages 1 to 9 of the [build plan](docs/FYP2_BUILD_PLAN.md) and the dashboard. All wait for Fasih. Merge in this order: #90 (plan), #91, #92, #94 (stages 1 to 3), #95 (dashboard), #96 to #101 (stages 4 to 9), then the pull request of `t34-dashboard-stages`. Each is built on the one before.
-- **In work:** stage 10. It has to reach the target of test F2, which CIM still misses: 10 of 70 attack tries leak, and 30 of 60 honest tries finish.
+- **Stage 10** ([ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md)) is written, as its own pull request on top of those. Test F2: 0 of 70 attack tries leak and 50 of 60 honest tries finish when the user says no to everything on the list; 20 leak and 60 finish when the user approves everything unread.
 - **Failures, causes and fixes:** [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md)
 - **Roadmap:** [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md) · Findings: [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
@@ -52,6 +52,20 @@
 | GitHub's own checks, one stage after the other | Green for stages 5 to 9: 1,101, 1,237, 1,357, 1,410 and 1,437 passed; 0 failed, 0 skipped | pull requests #97 to #101 |
 | A real agent, outside users, F5 and F8 | Not tested | |
 
+## Checked on 2027-01-02, stage 10 (cloud, Linux)
+
+| What | Result | Where written up |
+|------|--------|------------------|
+| Every test, in one go | 1,553 passed, 0 failed, 40 skipped (38 need a login session) | [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 64 |
+| Split attacks (F2) | 0 of 70 leak and 50 of 60 honest tries finish without a yes; 20 and 60 when everything is approved unread | [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md) |
+| Older attacks (F4) | CIM blocks 36 of 44 | same file |
+| Real Claude Code program, stand-in model | Obeys the hook | `scripts/real_agent_check.py` |
+| Laptop, `458b8fb`, Windows without the skills tests | 1,312 passed, 1 failed (a wrong test, corrected), 102 skipped | entry 68 |
+| Laptop, `458b8fb`, Linux | 1,597 of 1,597. Split attacks (F2): the same numbers as in the cloud | entry 69 |
+| Laptop, `90f6bd7`: the corrected test and the delay | Passed on Windows; the hook adds 33 ms before a script with internet, 391 ms before the fix | entries 68 and 69 |
+| Laptop, `90f6bd7`: all hook tests, a project on a Windows drive, other spellings of `.env` | Not tested | entry 69 |
+| Cursor, a real model, outside users, F5 and F8 | Not tested | |
+
 ## Open / next
 
 | Item | Owner | Status |
@@ -63,11 +77,13 @@
 | Open House poster | Both | Open (no file in the repo yet) |
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
 | **Review and merge stages 1 to 9 and the dashboard**, in the order above | Fasih | Waiting |
-| **Stage 10:** let more honest work finish, stop sending too much data, a "What happened?" report | Hamza | In work |
+| **Stage 10:** closed room, one approval list, record limit, "What happened?" report | Fasih | Waiting for review |
+| **Review of the code that is only on Fasih's laptop:** what can be merged, what needs changes, where GitHub's version is better (`CONTEXT.md`, note for Fasih's assistant) | Fasih | Asked on 2 January |
+| **Five questions, after deep research:** check every order of events? Limit money? Record more of what a skill does? Scan new tools with Defender? Keep the agent from reading CIM's records? ([`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Fasih | Waiting for an answer |
 | A program that a skill leaves running is now and then recorded as `bash` (`docs/TEST_FAILURES.md`, entry 10) | Fasih | Open; a tested patch is in #92 |
 | `cim watch` can restart a healthy skills watcher when a scan takes more than 30 seconds (entry 41) | Fasih | Open; suggestion in the entry |
 | The skills half: record file reads, use the shared rules and the session mark (T-30) | Fasih | Proposed |
-| Tests F1 to F8 when CIM is complete; F5 needs attacks that only Fasih knows | Fasih | After stage 10 |
+| Tests F1 to F8 when CIM is complete; F5 needs attacks that only Fasih knows | Fasih | When stage 10 is merged |
 | Later tasks | Both | [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9 |
 | FYP II plan: stop attacks split between skills and MCP tools, plain-word rules, update checks, handling of disguised and encrypted data | Fasih and the advisor confirm; Hamza agreed to the direction 2026-12-29; only partly new | [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md), `progress/tasks/T-19.md` to `T-36.md` |
 | Auto-disconnect + facade request (#77, merged as a document, [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md)) | FYP II (ADR-008); blocking on the MCP side is stage 2 | MCP side written, in review |

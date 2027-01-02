@@ -82,6 +82,9 @@ Everything is in `testkit-results/<test>-<date>/`, which git ignores:
 - **The agent is simulated.** It does exactly what the steps say. So the tables say nothing about how often a real model would be fooled.
 - Ten tries of the same attack show that the result repeats. They are not ten different attacks.
 - `agent-firewall` has an optional check by a model. It needs the internet, so it is off here.
+- **Since stage 10 CIM asks with one list at the end.** The kit plays two users: one says yes to everything without reading, one says no to everything. After a yes, the agent goes on from the first held step. A real user reads the list and lies in between.
+- For attack 3 the clinic's rule says one record per answer (`most_records = 1`), because its tool is called `get_record`. Only CIM has such a setting.
+- CIM runs the agent's commands in its closed room, also in the set-up "without its server sandbox". That name is about the MCP servers.
 - CIM's skill sensors need a normal login session, so they do not run in the lab. F1 tests them.
 - In F6 CIM runs without its server sandbox, because most of these servers were not installed for it.
 

@@ -17,6 +17,8 @@ from cim.common.approval import (
     read_approvals,
     subject,
 )
+from cim.common.happened import OUTSIDE_CODE, PASSED_CODE, Report, reports
+from cim.common.held import HeldList, HeldStep
 from cim.common.policy import PolicyError
 from cim.common.runtime import read_sessions, read_watch_state
 from cim.common.schema.approval import RuleAnswerPayload
@@ -84,7 +86,7 @@ class Decision:
     """One answer the user signed about a rule."""
 
     ts: str
-    answer: str  # approve, block or withdraw
+    answer: str  # approve, block or withdraw; with "_step" for one held step
     title: str
 
 
@@ -120,6 +122,7 @@ class FrameAlert:
     component: str = ""  # the CIM part a monitor alert is about
     settled: bool = False  # a later approval covers it
     features: tuple[DriftedFeature, ...] = ()
+    step: str = ""  # the digest under which it waits, or waited, for the user
     happened: bool = False  # CIM only watched, so the step it would have held was done
 
 
@@ -198,6 +201,8 @@ class Board:
     decisions: tuple[Decision, ...] = ()  # about rules, oldest first
     skill_features: dict[int, tuple[DriftedFeature, ...]] = field(default_factory=dict)
     approvals: tuple[Approval, ...] = ()  # changed versions let through, oldest first
+    held_steps: tuple[HeldStep, ...] = ()  # they wait for the user's answer
+    reports: tuple[Report, ...] = ()  # "What happened?", the newest chat first
     updates: tuple[str, ...] = ()  # providers with a new version the user has not approved
     # (server, tool) -> calls seen while learning; `patterns` does not name the server.
     seen: dict[tuple[str, str], int] = field(default_factory=dict)
@@ -242,6 +247,15 @@ def load_board(db: Path) -> Board:
                 decisions.append(Decision(record.ts, answer.answer, title))
                 if answer.answer != "withdraw":
                     alerts = [_decided(alert, answer.rule) for alert in alerts]
+            continue
+        if payload.get("record") == "step_answer":
+            if record.artefact_id in answers and record.id not in signed.refused:
+                said, step = _text(payload.get("answer")), _text(payload.get("step"))
+                decisions.append(Decision(record.ts, f"{said}_step", ""))
+                alerts = [replace(a, settled=True) if a.step == step else a for a in alerts]
+            continue
+        if payload.get("code") in (PASSED_CODE, OUTSIDE_CODE):
+            links_all.append(ChainLink(record.id, "call", "Step of the assistant", record.ts))
             continue
         if _approves(payload, held, signed):
             server = _text(payload.get("server_id"))
@@ -336,6 +350,7 @@ def load_board(db: Path) -> Board:
                     direction=_text(payload.get("direction")),
                     component=_text(payload.get("component")),
                     features=_features(payload),
+                    step=_text(payload.get("step")),
                     happened=payload.get("blocked") is False,
                 )
             )
@@ -370,7 +385,17 @@ def load_board(db: Path) -> Board:
     alerts = [replace(a, settled=True) if _afresh_since(a, sessions) else a for a in alerts]
     tools = tuple(tool for server_id in servers for tool in tools_by_server.get(server_id, []))
     skills = skills_board(records)
+    try:
+        held_steps = HeldList(db).waiting()
+    except (sqlite3.Error, OSError, ValueError):
+        held_steps = ()
+    try:
+        told = reports(db, (records, chain.ok))
+    except (sqlite3.Error, OSError, SessionError):
+        told = ()
     return Board(
+        held_steps=held_steps,
+        reports=told,
         chain_ok=chain.ok,
         record_count=chain.count,
         broken_at=chain.broken_at,

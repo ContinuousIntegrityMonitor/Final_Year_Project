@@ -27,7 +27,7 @@ uv run python scripts/demo_mcp_beat.py --no-pause all # MCP half of the demo (st
 bash scripts/demo_skills_beat.sh --no-pause           # skills half of the demo (Linux, strace)
 ```
 
-The main commands: `cim init`, `cim inventory`, `cim watch`, `cim proxy`, `cim skills exec`, `cim status`, `cim events`, `cim verify-chain`, `cim dashboard` (`cim --help` for all of them).
+The main commands: `cim init`, `cim inventory`, `cim watch`, `cim proxy`, `cim skills exec`, `cim status`, `cim events`, `cim verify-chain`, `cim dashboard`, `cim rules review` (answer what waits), `cim report` (what happened in this chat) (`cim --help` for all of them).
 
 ## Repository layout
 

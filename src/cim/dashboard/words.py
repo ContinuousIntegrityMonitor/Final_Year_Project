@@ -85,6 +85,7 @@ _STOPPED = {
     "undeclared": "Something that neither you nor the tool's maker had mentioned.",
     "send_after_private_read": "Something that could have sent out private data read earlier.",
     "known_secret": "A message with one of your passwords or keys in it.",
+    "too_many_records": "An answer with more private records than your rule allows.",
 }
 # Why a step that the assistant takes by itself was held (`REASONS` in cim.hook.check).
 _STEP_HELD = {
@@ -93,6 +94,11 @@ _STEP_HELD = {
     "new_place": "it would contact a website that is not approved",
     "send_after_private_read": "it could have sent out private data that was read earlier",
     "protected": "it would change CIM’s own records or settings",
+    "git_settings": "it would change where your code is sent, or which programs git starts",
+    "asked": "it asked for the internet and your files at the same time",
+    "room_skipped": "a command ran outside the closed-off space that CIM had prepared",
+    "room_failed": "CIM could not prepare a closed-off space for it",
+    "other_tool": "CIM can only check this command when it is run in the normal way",
     "mark_failed": "CIM could not note that private data was being read",
     "not_understood": "CIM could not understand what it was about to do",
     "check_failed": "CIM’s own check failed",
@@ -109,6 +115,7 @@ _START_AFRESH = (
     "If you are finished with the private data, close that chat and open a new one. Then open a "
     "terminal yourself, type cim rules review and choose to start afresh."
 )
+_ANSWER_ONCE = "You can say yes or no to this one step. It is under “Waiting for your decision”."
 _ASK_FOR_RULE = (
     "If you want this to be possible, ask the person who set up CIM for a rule. It counts only "
     "after you approve it yourself. If you did not expect it, leave it stopped."
@@ -350,6 +357,8 @@ def _stopped_cards(board: Board) -> list[Attention]:
             advice.append(_START_AFRESH)
         if reasons & RULE_REASONS:
             advice.append(_ASK_FOR_RULE)
+        if any(alert.step for alert in alerts):
+            advice.insert(0, _ANSWER_ONCE)
         if not advice:
             advice.append(
                 "You don’t have to undo anything. If it keeps happening, ask the person who set "
@@ -443,6 +452,8 @@ def _agent_card(board: Board) -> list[Attention]:
         advice.append(_START_AFRESH)
     if reasons & STEP_REASONS:
         advice.append(_ASK_FOR_RULE)
+    if any(alert.step for alert in alerts):
+        advice.insert(0, _ANSWER_ONCE)
     if not advice:
         advice.append("If it keeps happening, ask the person who set up CIM to look at it.")
     number = "a step" if len(alerts) == 1 else f"{len(alerts)} steps"
@@ -847,6 +858,8 @@ _DECIDED = {
     "approve": "You approved a rule",
     "block": "You said no to a rule",
     "withdraw": "You took back a rule",
+    "approve_step": "You said yes, once, to a step that was waiting",
+    "block_step": "You said no to a step that was waiting",
 }
 
 
@@ -862,7 +875,12 @@ def happenings(board: Board) -> list[Happening]:
         (a.ts, _APPROVED[a.kind].format(quoted(a.server_id)), "plain") for a in board.approvals
     ]
     lines += [
-        (d.ts, f"{_DECIDED.get(d.answer, 'You answered about a rule')}: {d.title}.", "plain")
+        (
+            d.ts,
+            f"{_DECIDED.get(d.answer, 'You answered about a rule')}"
+            f"{': ' if d.title else ''}{d.title}.",
+            "plain",
+        )
         for d in board.decisions
     ]
     for alert in board.alerts:

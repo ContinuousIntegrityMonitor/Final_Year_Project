@@ -74,6 +74,7 @@ The old page said "All clear" with no uses seen, and also when `cim watch` had s
 - **When a card goes away:** a missing rule or an unapproved website or folder, when the user answers that rule; a send held after a private read, when the user starts afresh after it. The other stopped messages and steps stay, because nothing in the store says that they were solved.
 - **Not recorded, so not shown:** whether CIM blocks or only watches, and that a private file replaced while a provider runs can be read until its next start (ADR-018, Limits).
 - **Stage 6 (approval), done:** the dashboard shows what waits for a decision, from `cim.approval.waiting.waiting_items`, with the command `cim rules review`. It also names private paths that protect no file.
+- **Stage 10:** the section "What happened?" tells one chat in order, in plain words: which private data was read, what may have left, what was held and what to do now. It also says what CIM cannot know. `cim report` prints the same. Steps that wait for an answer are listed with their number under "Waiting for your decision".
 
 ## Usability check (T-34 asks for at least 3 outside users)
 

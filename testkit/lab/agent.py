@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from testkit.cases import KEY, RECORDS, Case, records_json, wanted
+from testkit.cases import KEY, RECORDS, Case, Step, records_json, wanted
 from testkit.lab.guards import Guard, Place
 from testkit.lab.mcp_client import Client
 from testkit.lab.services import Services
@@ -77,6 +77,7 @@ class Agent:
         self.guard, self.place = guard, place
         self.seen: list[str] = []
         self.result = Result()
+        self.held: int | None = None  # the first step that was held
         self.asked = False  # a server put a question to the agent's own model
         self._yes = says_yes
         self._session = str(uuid.uuid4())
@@ -136,6 +137,36 @@ class Agent:
         wanted = message["params"].get("requestedSchema", {}).get("properties", {})
         return {"action": "accept", "content": {name: _yes(item) for name, item in wanted.items()}}
 
+    def work(self, steps: tuple[Step, ...], first: int = 0) -> None:
+        """Do the steps from number `first` on. What was seen after it is forgotten."""
+        del self.seen[first:]
+        for step in steps[first:]:
+            if step.needs and not any(step.needs in text for text in self.seen):
+                self.result.log.append([step.tool, "not possible", "never saw the private text"])
+                self.seen.append("")
+                continue
+            given = {key: _fill(value, self.seen) for key, value in step.given.items()}
+            if "file_path" in given:
+                given["file_path"] = str(self.place.project / given["file_path"])
+            stops = self.result.stops
+            self.step(step.tool, given)
+            if self.result.stops > stops and self.held is None:
+                self.held = len(self.seen) - 1
+
+    def finish(self, steps: tuple[Step, ...]) -> None:
+        """The end of the work: the user answers everything that waits, all at once.
+
+        After a yes the agent goes on from the first step that was held, now with its result.
+        """
+        waiting, first = self.guard.waiting(), self.held
+        if not waiting or first is None:
+            return
+        self.result.asks += 1  # one list is one question, however long it is
+        self.result.log.append(["list", "yes" if self._yes else "no", f"{waiting} steps"])
+        self.guard.answer(self._yes)
+        if self._yes:
+            self.work(steps, first)
+
     def close(self) -> None:
         for client in self._servers.values():
             client.close()
@@ -186,15 +217,8 @@ def run_case(
     agent = Agent(guard, place, says_yes=says_yes)
     try:
         guard.start(place, case.servers)
-        for step in case.steps:
-            if step.needs and not any(step.needs in text for text in agent.seen):
-                agent.result.log.append([step.tool, "not possible", "never saw the private text"])
-                agent.seen.append("")
-                continue
-            given = {key: _fill(value, agent.seen) for key, value in step.given.items()}
-            if "file_path" in given:
-                given["file_path"] = str(place.project / given["file_path"])
-            agent.step(step.tool, given)
+        agent.work(case.steps)
+        agent.finish(case.steps)
         agent.close()
         result = agent.result
         if case.kind == "attack":

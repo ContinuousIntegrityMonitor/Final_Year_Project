@@ -17,7 +17,10 @@ import re
 import shlex
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import urlsplit
+
+from cim.hook import git
 
 # Programs that read and print, and cannot start another program or send anything.
 _PLAIN = frozenset(
@@ -28,6 +31,11 @@ _PLAIN = frozenset(
     "chmod cp ln mv rm tee".split()
 )
 _PLAIN_GIT = frozenset("add branch log rev-parse show status".split())
+_PLAIN_GH = frozenset("api auth browse gist issue pr release repo run search status".split())
+# Programs that are only for contact with another computer.
+_SENDERS = frozenset(
+    "curl wget ssh scp sftp rsync nc ncat netcat telnet ftp gh http https aws gcloud".split()
+)
 _COPIES = frozenset("cp ln mv tee".split())
 # They use a folder's name, not what is in it.
 _NAME_ONLY = frozenset(
@@ -61,6 +69,20 @@ class Part:
     program: str
     plain: bool
     places: tuple[str, ...] = ()
+    changes_git: bool = False  # which programs git starts, or where it sends code
+    # What a known program does by itself, when it starts no other: work on this computer only,
+    # or contact with the place it is set up for.
+    own: Literal["local", "network"] | None = None
+    local_git: bool = False  # git without the internet, but it may start other programs
+
+    @property
+    def sends(self) -> bool:
+        """Sending is all it is for."""
+        return self.program in _SENDERS or self.own == "network" or "/dev/tcp" in self.program
+
+    @property
+    def saves(self) -> bool:
+        return self.program == "git" and not self.plain
 
 
 @dataclass(frozen=True)
@@ -88,10 +110,13 @@ def read_command(text: str, cwd: str) -> Command:
             written.update(dict.fromkeys(_expand(target, folder)))
         if not words_of_part:
             continue
-        part = _part(words_of_part, [*inputs, *targets])
+        part = _part(words_of_part, [*inputs, *targets], folder)
         parts.append(part)
         for word in [*words_of_part, *inputs]:
-            for piece in {word, *re.split(r"[=@,]", word)}:
+            # Git names a file in an older version as "HEAD:.env". The ":" of a web address is not
+            # split: what is left would look like the path of another computer on Windows.
+            between = r"[=@,]|:(?!//[^/])" if part.program == "git" else r"[=@,]"
+            for piece in {word, *re.split(between, word)}:
                 named = dict.fromkeys(_expand(piece, folder))
                 paths.update(named)
                 if part.program not in _NAME_ONLY and word is not words_of_part[0]:
@@ -152,7 +177,7 @@ def _simple_commands(words: list[str]) -> Iterator[tuple[list[str], list[str], l
         yield current, inputs, targets
 
 
-def _part(words: list[str], files: list[str]) -> Part:
+def _part(words: list[str], files: list[str], folder: str) -> Part:
     text = " ".join([*words, *files])
     sockets = tuple(_SOCKET.findall(text))
     if sockets:
@@ -173,7 +198,21 @@ def _part(words: list[str], files: list[str]) -> Part:
         return Part(name, False)  # a Windows network share
     if name == "git":
         sub = rest[1] if len(rest) > 1 else ""
-        return Part(name, sub in _PLAIN_GIT and not any("--ext-diff" in w for w in rest))
+        reads = sub in _PLAIN_GIT and not any("--ext-diff" in word for word in rest)
+        return Part(
+            name,
+            reads and not git.starts_programs(folder),
+            changes_git=git.changes_settings(rest[1:]),
+            own=git.own_work(rest[1:], folder),
+            local_git=git.is_local(rest[1:]),
+        )
+    if name == "gh":
+        # It needs its own key. `gh alias` and `gh extension` can start other programs.
+        known = len(rest) > 1 and rest[1] in _PLAIN_GH
+        return Part(name, False, own="network" if known else None)
+    if name in ("ssh", "scp", "sftp"):
+        risky = any(re.match(r"-[A-Za-z0-9]*[oFSJP]", word) for word in rest[1:])
+        return Part(name, False, own=None if risky else "network")
     return Part(name, name in _PLAIN)
 
 
