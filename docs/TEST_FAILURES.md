@@ -39,11 +39,23 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 - **Linux:** 1,451 tests passed in one go in the container. The other 15 need tools or a switch that this run does not have: 14 passed in Ubuntu, and one passed when coverage was switched on.
 - **The skills tests were not counted on Windows.** They are written for Linux. On Windows their shell scripts start the laptop's Linux in the background, which used up the memory, so the run was stopped twice. Several had failed by then. [`docs/setup/wsl-tests.md`](setup/wsl-tests.md) says to use Linux for them.
 
+**GitHub's own checks, the same day, each stage pushed after the one before was green:**
+
+| Stage | Commit | Passed / failed / skipped |
+|---|---|---|
+| 5 | `6083216` | 1,101 / 0 / 0 |
+| 6 | `4be2d21` | 1,237 / 0 / 0 |
+| 7 | `c0314eb` | 1,357 / 0 / 0 |
+| 8 | `7083e7a` | 1,410 / 0 / 0 |
+| 9 | `29bcf51` | 1,437 / 0 / 0 |
+
+GitHub leaves out three tests in each run. They need the lab or the whole system running.
+
 **What is being worked on now**
 
 | Work | State |
 |---|---|
-| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's result is on each pull request |
+| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 |
 | Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
 | Stage 10 | In work. It has to deal with entry 50 before Fasih's final test runs |
 
@@ -54,7 +66,7 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 | Entry 10 | A program that a skill leaves running is now and then recorded as `bash`. A tested patch is in the stage 2 pull request | Fasih |
 | Entry 41 | `cim watch` can restart a healthy skills watcher when one scan takes more than 30 seconds | Fasih |
 | Entry 50 | CIM misses the target of test F2: one leak, three honest tasks held | Hamza, stage 10 |
-| Entry 52 | The sandbox fix for GitHub's machine has not run there yet | After the next push |
+| Entry 52 | On an Ubuntu with the AppArmor profile `bwrap-userns-restrict`, such as 26.04, the sandbox does not start. CIM says so and does not run the server | Limit; Hamza |
 
 | No. | What failed | Cause | Fix | Status |
 |---|---|---|---|---|
@@ -111,7 +123,7 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 | 49 | Two of the ten popular servers did not work in the lab | Proven: one needs an older library, one loads a part at first use | Both are prepared when they are installed | Fixed, stage 9 |
 | 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | None yet | **Open** |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is kept and saved a moment later | Fixed, stage 7; one limit stays |
-| 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
+| 52 | Ten sandbox tests on GitHub's machine | **Proven:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | Fixed for GitHub's checks, `7083e7a`, 2 January 2027; on a user's computer it is a limit |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; passed on Windows on 2 January 2027 |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; passed on Windows on 2 January 2027 |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
@@ -339,7 +351,7 @@ Found by reading the code after entry 53a, not by a failing test.
 |---|---|
 | **Test** | Ten tests in `tests/mcp/test_sandbox.py`, in GitHub's check of pull request 100: 1,296 passed, 10 failed. The same tests pass in the cloud and passed on Hamza's laptop |
 | **What we saw** | `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted ...): Permission denied` in three tests, and an empty answer in the other seven |
-| **Cause** | **Suspected, not proven.** The sandbox `srt` makes a second user namespace inside the one of bubblewrap. Ubuntu's AppArmor profile `bwrap-userns-restrict` allows the first and takes every right from the second, which fits the message. Ubuntu 26.04 installs this profile and Ubuntu 24.04 does not (both packages were checked). We have not seen yet whether it is loaded on GitHub's machine |
+| **Cause** | **Proven on 2 January 2027** (below). The sandbox `srt` makes a second user namespace inside the one of bubblewrap. Ubuntu's AppArmor profile `bwrap-userns-restrict` allows the first and takes every right from the second, which fits the message. Ubuntu 26.04 installs this profile and Ubuntu 24.04 does not (both packages were checked). |
 
 **What we did next.**
 
@@ -348,7 +360,9 @@ Found by reading the code after entry 53a, not by a failing test.
 
 **Proof for part 2.** `test_a_sandbox_that_cannot_start_is_said_clearly` uses an `srt` that fails in the same way. `test_a_server_that_fails_is_not_blamed_on_the_sandbox` shows that a server's own fault is not called a sandbox problem. With the new check switched off, the first one fails.
 
-**What remains.** Part 1 has not run on GitHub. Its output will prove the suspected cause or show another one; then this entry is corrected.
+**Proof for part 1, on GitHub's machine** (Ubuntu 26.04.1, bubblewrap 0.11.1). With the profile, the sandbox did not start and gave the message above. With only the profile removed, it started. Then all sandbox tests ran: 1,410 passed, 0 failed, 0 skipped ([run](https://github.com/ContinuousIntegrityMonitor/Final_Year_Project/actions/runs/53290724680)). The kernel setting that can also block user namespaces was already off.
+
+**What remains.** A user's Ubuntu with this profile has the same problem. CIM does not remove the profile, because it protects the whole computer. It says that the sandbox cannot start, and does not run the server.
 
 ## 51. A use of a permission was not counted (30 December 2026)
 

@@ -240,6 +240,7 @@ Target: test F2, with 0 leaks and at least 9 of 10 honest tasks finished.
 - **Stronger proof:** replay honest programming work, give the uncertainty of each percentage, and count broken runs separately (T-35).
 - **A new or replaced `.env` file** can be read by a sandboxed MCP server until its next start. Close this gap or list it as a limit.
 - **One-day test of the sandbox on normal Windows.** Today it needs Linux.
+- **Sandbox on Ubuntu 26.04.** Its security profile for bubblewrap stops the sandbox, so CIM does not start the server (`docs/TEST_FAILURES.md`, entry 52). Find a way that does not weaken the computer.
 - **Demo and defence** (T-36): two full rehearsals, snapshots and a backup video.
 
 ### 9.4 Later, after FYP II's main goal is reached

@@ -47,8 +47,9 @@
 | Every test, Windows, without the skills tests | 1,209 passed, 0 failed, 75 skipped. All 75 pass in Linux | [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), overview |
 | Every test, Linux, with the skills tests | 1,466 passed, 0 failed, 0 skipped (15 of them ran separately) | same file |
 | Added delay, on battery with a busy disk | 19 to 38 ms, limit 50 ms; 109 to 154 ms before the fixes | entry 59 |
-| Older attacks that CIM blocks (test F4, cloud) | 26 of 44; 0 on 29 December. 17 of the other 18 are skill attacks | [`docs/TEST_KIT_GUIDE.md`](docs/TEST_KIT_GUIDE.md) |
+| Older attacks that CIM blocks (test F4, cloud) | 26 of 44; 0 on 29 December. 17 of the other 18 are skill attacks | pull request #101 |
 | Split attacks (test F2, cloud) | **Target missed:** 10 of 70 attack tries leak, 30 of 60 honest tries finish | entry 50 |
+| GitHub's own checks, one stage after the other | Green for stages 5 to 9: 1,101, 1,237, 1,357, 1,410 and 1,437 passed; 0 failed, 0 skipped | pull requests #97 to #101 |
 | A real agent, outside users, F5 and F8 | Not tested | |
 
 ## Open / next
