@@ -35,6 +35,7 @@ KEY_FILES = (
 LAYERS = 3  # Base64 inside Base64 inside percent-encoding is still read
 DECODE_LIMIT = 256_000  # characters of a message that are decoded; the rest is only compared
 _BUDGET = 4_000_000  # characters produced by decoding, so a message cannot stall CIM
+_GAP = "\ue000"  # between decoded pieces that are searched in one go: no value spans it
 _MAX_FILE = 1_000_000
 _WINDOWS = os.name == "nt"
 
@@ -50,7 +51,7 @@ _SECRET_NAME = re.compile(
 _SETTING = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][\w./:-]*)\s*=\s*(.*?)\s*$")
 _PATH = re.compile(r"[/\\~]|\.{1,2}[/\\]|[A-Za-z]:[/\\]")  # how a file's path can start
 _NETWORK = re.compile(r"[/\\]{2}")
-_NOT_TEXT = re.compile(r"[^0-9a-z]+")
+_NOT_TEXT = re.compile(f"[^0-9a-z{_GAP}]+")
 _BASE64 = re.compile(r"[A-Za-z0-9+/_-]{16,}")
 _HEX = re.compile(r"[0-9a-fA-F]{16,}")
 _ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})")
@@ -162,7 +163,7 @@ def _looks_random(value: str) -> bool:
 
 
 def _value(label: str, text: str) -> _Value:
-    squashed = _squash(text)
+    squashed = _squash(text.replace(_GAP, " "))
     if len(squashed) < _MIN_SQUASHED:
         return _Value(label, text, "", ())
     # The first piece is left out: many keys of one kind begin the same way ("sk-ant-api03").
@@ -173,7 +174,10 @@ def _value(label: str, text: str) -> _Value:
 
 
 def _squash(text: str) -> str:
-    """Letters and digits only, so added spaces, dashes or capitals do not hide a value."""
+    """Letters and digits only, so added spaces, dashes or capitals do not hide a value.
+
+    The gaps between decoded pieces stay, so that two pieces never make up a value together.
+    """
     return _NOT_TEXT.sub("", text.lower())
 
 
@@ -196,31 +200,48 @@ def _texts(value: Any) -> Iterator[str]:
 
 
 def _readings(text: str) -> Iterator[str]:
-    """The text, and what it says after decoding, a few layers deep."""
-    yield text
+    """The text, and what it says after decoding, a few layers deep.
+
+    An ordinary mail gives some 250 short pieces. Each layer is one text: on Windows a single
+    search with a pattern can take ten times as long as usual for as long as the program runs,
+    and with several searches per piece that made every message wait (entry 59).
+    """
+    yield text.replace(_GAP, " ")
     layer, budget = [text[:DECODE_LIMIT]], _BUDGET
     for _ in range(LAYERS):
         following = []
-        for item in layer:
-            for decoded in _decoded(item):
-                budget -= len(decoded)
-                if budget < 0:
-                    return
-                yield decoded
-                following.append(decoded)
+        for decoded in _decoded(layer):
+            budget -= len(decoded)
+            if budget < 0:
+                break
+            following.append(decoded)
+        if not following:
+            return
+        yield _joined(following)
+        if budget < 0:
+            return
         layer = following
 
 
-def _decoded(text: str) -> Iterator[str]:
-    if "%" in text and (plain := unquote(text, errors="replace")) != text:
-        yield plain
-    if "&" in text and (plain := html.unescape(text)) != text:
-        yield plain
-    if "\\" in text and (plain := _ESCAPE.sub(lambda m: chr(int(m[1] or m[2], 16)), text)) != text:
-        yield plain
+def _joined(pieces: list[str]) -> str:
+    return _GAP.join(piece.replace(_GAP, " ") for piece in pieces)
+
+
+def _decoded(pieces: list[str]) -> Iterator[str]:
+    for text in pieces:
+        if "%" in text and (plain := unquote(text, errors="replace")) != text:
+            yield plain
+        if "&" in text and (plain := html.unescape(text)) != text:
+            yield plain
+        if (
+            "\\" in text
+            and (plain := _ESCAPE.sub(lambda m: chr(int(m[1] or m[2], 16)), text)) != text
+        ):
+            yield plain
+    # No run of Base64 or hex goes over a gap, so these look at all pieces together.
+    together = _joined(pieces)
     # A value can start anywhere inside a longer run, so every alignment is tried.
-    joined = re.sub(r"\s+", "", text)
-    for run in _BASE64.findall(joined):
+    for run in _BASE64.findall(re.sub(r"\s+", "", together)):
         standard = run.replace("-", "+").replace("_", "/")
         for start in range(4):
             usable = (len(standard) - start) // 4 * 4
@@ -230,6 +251,6 @@ def _decoded(text: str) -> Iterator[str]:
                 yield base64.b64decode(block).decode("latin-1")
             except (binascii.Error, ValueError):
                 continue
-    for run in _HEX.findall(re.sub(r"\\x|0x|[\s:,-]+", "", text)):
+    for run in _HEX.findall(re.sub(r"\\x|0x|[\s:,-]+", "", together)):
         for start in range(2):
             yield bytes.fromhex(run[start : start + (len(run) - start) // 2 * 2]).decode("latin-1")
