@@ -6,7 +6,7 @@
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers, and no comment, commit line or pull request text that says AI did the work; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
-7. **Ask or don't:** never delete a database, also not CIM's record store. Always ask the user before creating a container, server or other resource on AWS or a similar service. Full text: `DECISIONS.md`, "Working rules".
+7. **Ask or don't:** read the rules again before every action that puts data on GitHub. Never delete a database, also not CIM's record store. Always ask the user before creating a container, server or other resource on AWS or a similar service. Full text: `DECISIONS.md`, "Working rules".
 8. **Division of truth:** `progress/` = status; `history/` = interpretation; GitHub = raw events; `DECISIONS.md` / `PROJECT_STATUS.md` = Layer-1 memory; `ACTION.md` = finished actions; this file = orientation + assistant exchange. **Read these before inventing status.**
 9. **AI layers:** L1 GitHub reviewer (advisory); L2 history drafts (author verifies); L3 progress drafts (both verify). Skills bodies under `.agents/skills/` (gitignored); names in `docs/SKILLS_MANIFEST.txt`.
 
@@ -47,7 +47,7 @@ Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has
 | Dashboard | Plain words for everyday users; stages 4 to 9; the fixes of 2 January | #95, then #102 (`t34-dashboard-stages`) |
 | Visible reasons | The dashboard shows what is usual for a tool or skill, and why CIM says "unusual" or "same as before" | the last pull request (`t34-visible-reasons`), [ADR-020](docs/decisions/ADR-020-visible-reasons.md) |
 
-**New working rules from Hamza, 2 January 2027:** no text that says AI did the work, never delete a database, and always ask before creating something on AWS or a similar service ([`DECISIONS.md`](DECISIONS.md), "Working rules").
+**New working rules from Hamza, 2 January 2027:** no text that says AI did the work, never delete a database, and always ask before creating something on AWS or a similar service ([`DECISIONS.md`](DECISIONS.md), "Working rules"). Also read these rules before every action that puts data on GitHub.
 
 **Every failure so far,** with its cause, the fix and the proof: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md). Please read its overview before you test. Results of stage 10: [on Hamza's laptop](docs/results/FYP2_stage10_laptop.md) and [the attack tests F2, F4, F6 and F7](docs/results/FYP2_stage10_kit.md).
 

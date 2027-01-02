@@ -45,7 +45,8 @@ Fasih can object to each of them in the pull requests.
 
 - Territory: `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; `common/` = joint (PR + both review).
 - Branches: `tXX-slug`; PR titles: `T-XX: …`; no force-push to `main`.
-- **Nothing we publish says that AI did the work** (Hamza, 2 January 2027): no such comment in code or documents, no such line in a commit, and none in the text of a pull request. Labels that older documents already carry stay until Hamza has decided about rule G2 of the plan, which asks for them. Add no new ones.
+- **Read the rules before anything that puts data on GitHub** (Hamza, 2 January 2027): a push, a new or changed pull request, a comment. Every time, read this section and points 4 to 7 at the top of `CONTEXT.md`, and check the change against them first.
+- **Nothing we publish says that AI did the work** (Hamza, 2 January 2027): no such comment in code or documents, no such line in a commit, and none in the text of a pull request. The "AI-drafted" labels that documents already carry stay, and so does rule G2 of the plan, which asks for them (Hamza's answer, same day). Do not remove them, and add no new ones.
 - **Never delete a database** (Hamza, 2 January 2027). This includes CIM's record store and everything beside it. Do not empty or overwrite one either. Move it aside or make a copy instead. Tests may only remove temporary stores that they made themselves.
 - **Ask the user before creating anything on a paid or shared service** (Hamza, 2 January 2027), every time: a container, server, database or other resource on AWS or a similar service. Say what it is, what it may cost and how to remove it, and wait for the yes.
 - No AI tool as author, committer, or co-author on any commit. Enforced by `scripts/check_ai_coauthor.py` in ci-push and merge-gate (full history) and by `tests/common/test_no_ai_coauthor.py`.
