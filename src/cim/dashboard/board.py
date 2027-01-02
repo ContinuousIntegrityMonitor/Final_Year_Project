@@ -25,6 +25,7 @@ from cim.common.schema.approval import RuleAnswerPayload
 from cim.common.schema.policy import Rule
 from cim.common.session import SessionError, SessionView, every_session
 from cim.common.store import BaselineStore
+from cim.dashboard.evidence import Collector, Evidence, Key, Recorded
 from cim.hook.payload import tool_kind
 from cim.mcp.approved import offer_digest
 from cim.mcp.envelope import ToolEnvelope, envelopes
@@ -106,6 +107,8 @@ class DriftedFeature:
     feature: str
     how: str
     values: tuple[str, ...]
+    score_milli: int = 0
+    threshold_milli: int = 0
 
 
 @dataclass(frozen=True)
@@ -206,6 +209,7 @@ class Board:
     updates: tuple[str, ...] = ()  # providers with a new version the user has not approved
     # (server, tool) -> calls seen while learning; `patterns` does not name the server.
     seen: dict[tuple[str, str], int] = field(default_factory=dict)
+    evidence: dict[Key, Evidence] = field(default_factory=dict)  # why a tool is called normal
 
 
 def load_board(db: Path) -> Board:
@@ -235,10 +239,19 @@ def load_board(db: Path) -> Board:
     decisions: list[Decision] = []
     held: dict[tuple[str, str], dict[str, Any]] = {}
     skill_features: dict[int, tuple[DriftedFeature, ...]] = {}
+    collector = Collector()
     for record in records:
         payload = _object(record.payload)
         if payload is None:
             continue
+        if record.kind == "behaviour":
+            collector.use(record.id, record.ts, payload)
+        elif record.kind == "alert":
+            found_now = _features(payload)
+            scores = {
+                f.feature: Recorded(f.values, f.score_milli, f.threshold_milli) for f in found_now
+            }
+            collector.alert(payload, scores)
         if payload.get("record") == "rule_answer":
             real = record.artefact_id in answers and record.id not in signed.refused
             if real and signed.approver is not None:
@@ -416,6 +429,7 @@ def load_board(db: Path) -> Board:
         decisions=tuple(decisions),
         skill_features=skill_features,
         seen=seen,
+        evidence=collector.evidence(),
         updates=tuple(updates),
         approvals=tuple(approvals),
     )
@@ -776,6 +790,8 @@ def _features(payload: dict[str, Any]) -> tuple[DriftedFeature, ...]:
                 feature=_text(item.get("feature")),
                 how=_text(item.get("how")),
                 values=tuple(str(value) for value in values) if isinstance(values, list) else (),
+                score_milli=_int(item.get("score_milli")),
+                threshold_milli=_int(item.get("threshold_milli")),
             )
         )
     return tuple(found)

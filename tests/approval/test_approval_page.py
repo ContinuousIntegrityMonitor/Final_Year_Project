@@ -403,7 +403,7 @@ def test_the_dashboard_says_when_the_rules_cannot_be_trusted(store: Path) -> Non
     rules_path(store).write_text("not = [valid", encoding="utf-8")
     shown = render_page(read_board(store))
     assert "CIM can’t trust your rules right now" in shown
-    assert "Everything looks normal" not in shown
+    assert "Everything is the same as before" not in shown
 
 
 def test_the_dashboard_names_a_forged_approval(store: Path) -> None:

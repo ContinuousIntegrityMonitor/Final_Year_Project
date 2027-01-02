@@ -4,7 +4,8 @@ Everything the page says about the user's tools and skills is worded here, so th
 read, tested and corrected in one place. Three rules:
 
 - Say what happened, what it could mean and what to do, in that order.
-- Never call something safe that was not judged. Few uses means "getting to know it".
+- Never call something safe that was not judged. Few uses means "getting to know it", and enough
+  uses means "same as before": CIM knows only what is usual for it, not whether that is right.
 - Names come from other people's software. `quoted` cleans and quotes them, so a tool cannot name
   itself after one of CIM's own messages and pass for it.
 """
@@ -32,6 +33,7 @@ from cim.dashboard.board import (
     SchemaChange,
     ToolCall,
 )
+from cim.dashboard.evidence import Key
 from cim.hook.payload import tool_kind
 from cim.mcp.envelope import WARMUP
 from cim.mcp.summary import BLOCKED_CODE
@@ -43,7 +45,7 @@ Overall = Literal["broken", "empty", "attention", "learning", "normal"]
 STATE_WORDS: dict[State, str] = {
     "attention": "Needs a look",
     "learning": "Getting to know it",
-    "normal": "Looks normal",
+    "normal": "Same as before",
 }
 NAME_LIMIT = 60
 TEXT_LIMIT = 200
@@ -144,6 +146,7 @@ class Attention:
     meaning: str = ""
     advice: str = ""
     technical: list[str] = field(default_factory=list)
+    about: Key | None = None  # the one tool or skill it is about
 
 
 @dataclass(frozen=True)
@@ -155,6 +158,8 @@ class Thing:
     state: State
     note: str
     uses: int
+    key: Key
+    files: str  # whether its files, or its description, are still the same
 
 
 @dataclass(frozen=True)
@@ -251,9 +256,9 @@ def drifted(item: DriftedFeature) -> str:
     """The sentence for one feature a behaviour alert names."""
     values = item.values
     if item.feature == "value_class":
-        return f"It was sent {_join([_place(v) for v in values])}, which is not usual for it."
+        return f"It was sent {joined([_place(v) for v in values])}, which is not usual for it."
     if item.feature == "destinations":
-        return f"It contacted {_join([_place(v) for v in values])}, which is not usual for it."
+        return f"It contacted {joined([_place(v) for v in values])}, which is not usual for it."
     if item.feature == "argument_shape":
         return "It was given different information from what it is usually given."
     if item.feature == "outcome":
@@ -265,10 +270,10 @@ def drifted(item: DriftedFeature) -> str:
     if item.feature == "result_size":
         return "Its answer was a very different size from usual."
     if item.feature == "binaries":
-        names = _join([quoted(v.rsplit("/", 1)[-1]) for v in values])
+        names = joined([quoted(v.rsplit("/", 1)[-1]) for v in values])
         return f"It started a program it does not usually start: {names}."
     if item.feature == "write_targets":
-        return f"It saved files somewhere unusual for it: {_join([quoted(v) for v in values])}."
+        return f"It saved files somewhere unusual for it: {joined([quoted(v) for v in values])}."
     if item.feature == "processes":
         return "It started an unusual number of programs."
     if item.feature == "binaries_n":
@@ -280,7 +285,7 @@ def drifted(item: DriftedFeature) -> str:
     return "It behaved differently from usual."
 
 
-def _join(parts: list[str]) -> str:
+def joined(parts: list[str]) -> str:
     if not parts:
         return "something new"
     if len(parts) == 1:
@@ -290,6 +295,15 @@ def _join(parts: list[str]) -> str:
 
 def _behaviour(features: tuple[DriftedFeature, ...]) -> list[str]:
     return [drifted(item) for item in features] or ["It behaved differently from usual."]
+
+
+def _scores(ts: str, features: tuple[DriftedFeature, ...]) -> list[str]:
+    return [
+        f"{ts}  {clean(f.feature)}: score {f.score_milli / 1000:.1f}, "
+        f"limit {f.threshold_milli / 1000:.1f}"
+        for f in features
+        if f.threshold_milli
+    ]
 
 
 _USE_MEANING = (
@@ -517,7 +531,9 @@ def _tool_cards(board: Board) -> list[Attention]:
                 happened=_unique(happened),
                 meaning=_meaning("tool", bool(changed), bool(unusual)),
                 advice=_advice("tool", bool(changed), bool(unusual)),
-                technical=[f"{item.ts}  {item.detail}" for item in entries],
+                technical=[f"{item.ts}  {item.detail}" for item in entries]
+                + [line for alert in unusual for line in _scores(alert.ts, alert.features)],
+                about=("tool", server, tool) if tool else None,
             )
         )
     return cards
@@ -581,7 +597,13 @@ def _skill_cards(board: Board) -> list[Attention]:
                     else _advice("skill", changed, unusual)
                 ),
                 technical=[f"{c.ts}  {c.change} {c.path}" for c in changes]
-                + [f"{a.ts}  {a.detail or a.code}" for a in alerts],
+                + [f"{a.ts}  {a.detail or a.code}" for a in alerts]
+                + [
+                    line
+                    for a in alerts
+                    for line in _scores(a.ts, board.skill_features.get(a.record_id, ()))
+                ],
+                about=("skill", "", row.skill_id),
             )
         )
     return cards
@@ -605,7 +627,7 @@ def _cim_cards(board: Board) -> list[Attention]:
             )
         )
     elif monitor.parts_down:
-        parts = _join([_part(name) for name in monitor.parts_down])
+        parts = joined([_part(name) for name in monitor.parts_down])
         cards.append(
             Attention(
                 key="cim-part",
@@ -740,9 +762,9 @@ def _uses_note(uses: int) -> str:
 
 def providers(board: Board) -> list[Provider]:
     """The connected tools, by provider. The ones that need a look come first."""
-    flagged = {(c.server_id, c.tool) for c in board.changes if not c.settled}
+    changed = {(c.server_id, c.tool) for c in board.changes if not c.settled}
     approved = {(c.server_id, c.tool) for c in board.changes if c.settled}
-    flagged |= {
+    flagged = changed | {
         (a.server_id, a.tool) for a in board.alerts if a.code not in MONITOR_CODES | MISSED_CODES
     }
     found = []
@@ -760,7 +782,16 @@ def providers(board: Board) -> list[Provider]:
                 state, note = "normal", "It is the same as when you first used it."
                 if (server, tool.name) in approved:
                     note = "It is the same as the version that was approved."
-            things.append(Thing(tool.name, _description(tool.schema), state, note, uses))
+            key: Key = ("tool", server, tool.name)
+            same = "Its description and the information it asks for are "
+            if (server, tool.name) in changed:
+                same = "Its description or the information it asks for was changed."
+            elif (server, tool.name) in approved:
+                same += "the same as in the version that was approved."
+            else:
+                same += "the same as when CIM first saw them."
+            about = _description(tool.schema)
+            things.append(Thing(tool.name, about, state, note, uses, key, same))
         found.append(Provider(server, tuple(_flagged_first(things))))
     return found
 
@@ -777,8 +808,18 @@ def _skill_thing(row: SkillRow) -> Thing:
     if row.state == "warning":
         state, note = "attention", "See “What needs a look” above."
     elif row.state == "healthy":
-        state, note = "normal", "Its files are unchanged and it behaves as usual."
-    return Thing(row.name or row.skill_id, clean(row.description, TEXT_LIMIT), state, note, uses)
+        state, note = "normal", "Its files and its behaviour are the same as before."
+    about = clean(row.description, TEXT_LIMIT)
+    if row.baseline_record_id is None:
+        same = "CIM did not record its files, so it can’t tell whether they changed."
+    elif row.integrity == "removed":
+        same = "All of its files are gone."
+    elif row.integrity == "changed":
+        same = f"Changed since CIM first saw it: {count(len(row.changed_paths), 'file')}."
+    else:
+        same = f"Its files are the same as when CIM first saw them ({row.baseline_files} in total)."
+    key: Key = ("skill", "", row.skill_id)
+    return Thing(row.name or row.skill_id, about, state, note, uses, key, same)
 
 
 def _flagged_first(things: list[Thing]) -> list[Thing]:
@@ -836,12 +877,32 @@ def summary(board: Board, cards: list[Attention]) -> Summary:
             "learning",
             "Nothing unusual so far",
             f"CIM is still getting to know {learning} of your {len(things)} tools and skills. "
-            f"It needs to see each one used {WARMUP} times before it can judge its behaviour.",
+            f"It needs to see each one used {WARMUP} times before it can judge its behaviour."
+            + _internet(board),
         )
     return Summary(
         "normal",
-        "Everything looks normal",
-        "Your tools and skills are unchanged and behave the way they usually do.",
+        "Everything is the same as before",
+        "Your tools and skills are unchanged and do what they usually do. CIM compares each one "
+        f"only with its own past.{_internet(board)}",
+    )
+
+
+def _internet(board: Board) -> str:
+    """A skill that sends data out in every use never differs from its own past, so name it."""
+    rows = board.skills.skills if board.skills is not None else ()
+    names = []
+    for row in rows:
+        evidence = board.evidence.get(("skill", "", row.skill_id))
+        if evidence is not None and evidence.places()["internet"]:
+            names.append(quoted(row.name or row.skill_id))
+    if not names:
+        return ""
+    shown = names[:3] + ([f"{len(names) - 3} more"] if len(names) > 3 else [])
+    verb = "contacts" if len(names) == 1 else "contact"
+    return (
+        f" {count(len(names), 'skill')} {verb} the internet: {joined(shown)}. Check under Skills "
+        "whether that fits the job."
     )
 
 

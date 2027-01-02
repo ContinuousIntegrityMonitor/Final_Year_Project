@@ -71,7 +71,16 @@ html:not(.js) .view + .view { margin-top: 4rem; }
 #offline[hidden] { display: none; }
 .lost #answer { display: none; }
 .lost .state { color: var(--ink-2); }
-.lost .state svg, .lost .tally { display: none; }
+.lost .state svg, .lost .ask { margin-top: 0.25rem; font-weight: 650; }
+.things > li > div { min-width: 0; }
+.why { grid-column: 1 / -1; margin-top: 0.35rem; }
+.why > p, .why .table-wrap { margin-top: 0.6rem; }
+.why table { min-width: 36rem; }
+.why ul { padding-left: 1.2rem; list-style: disc; }
+.why td .state { white-space: nowrap; font-size: 0.875rem; }
+.why tbody th { color: var(--ink); font-weight: 400; }
+.why .over th { font-weight: 650; }
+.tally { display: none; }
 
 .answer { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1rem; }
 .answer > svg { width: 2.5rem; height: 2.5rem; }
