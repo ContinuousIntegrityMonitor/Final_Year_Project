@@ -19,12 +19,32 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 
 **Why Windows skips 75 tests:** 44 use a stand-in agent or paths that need `sh`. 22 test the sandbox, which exists only on Linux. The other nine need something Windows does not have or a special way to start: links, named pipes, the executable bit, the `script` command, the closed lab (2), the systemd unit, a git checkout and coverage switched on.
 
+**Later that day, everything once more: every test, code `1396e9d`, in one go on each system.** A test is counted at the stage that added it.
+
+| Stage | Windows: passed / failed / skipped | Linux: passed / failed / skipped |
+|---|---|---|
+| Before stage 2, with the skills side | 393 / 0 / 3 | 578 / 0 / 0 |
+| 2, block changed MCP tools | 150 / 0 / 0 | 150 / 0 / 0 |
+| 3, shared rules and session mark | 71 / 0 / 0 | 71 / 0 / 0 |
+| 4, agent hook | 86 / 0 / 36 | 122 / 0 / 0 |
+| 5, hold sending | 148 / 0 / 7 | 155 / 0 / 0 |
+| 6, rules and approval | 128 / 0 / 2 | 130 / 0 / 0 |
+| 7, three-way check | 120 / 0 / 0 | 120 / 0 / 0 |
+| 8, updates and sandbox | 28 / 0 / 25 | 53 / 0 / 0 |
+| 9, test kit | 25 / 0 / 2 | 27 / 0 / 0 |
+| Dashboard | 60 / 0 / 0 | 60 / 0 / 0 |
+| **All** | **1,209 / 0 / 75** | **1,466 / 0 / 0** |
+
+- An earlier run of the same day had one failure on Windows. It is entry 63, and these numbers are from after its fix.
+- **Linux:** 1,451 tests passed in one go in the container. The other 15 need tools or a switch that this run does not have: 14 passed in Ubuntu, and one passed when coverage was switched on.
+- **The skills tests were not counted on Windows.** They are written for Linux. On Windows their shell scripts start the laptop's Linux in the background, which used up the memory, so the run was stopped twice. Several had failed by then. [`docs/setup/wsl-tests.md`](setup/wsl-tests.md) says to use Linux for them.
+
 **What is being worked on now**
 
 | Work | State |
 |---|---|
 | Stages 1 to 9 of the build plan and the dashboard | Written. In pull requests or waiting to be pushed; nothing of it is merged |
-| Today's fixes (entries 3, 42, 43, 59, 61 and 62, and the test of entry 41) | On the local branch `t34-laptop-fixes`, on top of the dashboard branch. Not pushed |
+| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | On the local branch `t34-laptop-fixes`, on top of the dashboard branch. Not pushed |
 | Stage 10 | Not started. It has to deal with entry 50 before Fasih's final test runs |
 
 **What is still open**
@@ -105,6 +125,23 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 | 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; on the laptop 4 of 5 passed, the fifth was entry 41 |
 | 61 | 15 tests of the agent hook, on Windows | Proven: the tests compared paths letter by letter, and one test's name was too long for Windows | Tests corrected; CIM was right | Fixed, 2 January 2027 |
 | 62 | Ten sandbox tests in the laptop's Linux container | Proven: they looked for Python only in `/usr/bin` | The tests find the system's Python | Fixed, 2 January 2027 |
+| 63 | Dashboard test, once, in a run of the whole suite on Windows | Proven: CIM's web pages refused a request before they had read it to its end | The rest is read first, in all three servers | Fixed, 2 January 2027 |
+
+## 63. A refused request sometimes got no answer (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_dashboard.py::test_demo_write_requires_token`, in the second run of the whole suite in one go, on Windows, `f941b0d`. It had passed in the runs of single files |
+| **What we saw** | `ConnectionAbortedError` instead of the answer 401 |
+| **Cause** | **Proven:** the dashboard answered "not allowed" and closed while the end of the request was still unread. The system then cuts the connection, and the client may never see the answer |
+
+**Was the user at risk?** No. The request was refused either way. But a program that talks to CIM saw a broken connection instead of the reason.
+
+**What else we found.** The approval page and the gateway did the same. And the gateway's answer to a wrong address was never sent at all, because it held the character `…`, which such an answer cannot carry.
+
+**Fix.** `src/cim/common/refuse.py` reads the rest of the request, for two seconds at most, before it refuses. All three servers use it.
+
+**Proof that it works.** `tests/mcp/test_refusals.py` sends the end of the request a moment later, to each of the three servers. With the old code it fails for all three, every time. `tests/common/test_refuse.py` also checks a client that never sends the rest. The whole suite was then run again in one go on Windows and in Linux without a failure.
 
 ## 62. Ten sandbox tests failed in the laptop's Linux container (2 January 2027)
 
