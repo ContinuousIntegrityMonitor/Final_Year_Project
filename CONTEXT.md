@@ -1,8 +1,8 @@
 # CONTEXT — CIM onboarding
 
 1. **What:** Continuous Integrity Monitor — detect MCP rug-pulls / trigger tools and skills-side integrity + behavioural drift on a monitored host. Demo host: lab VM-MON. HexStrike pin: `corpora/mcp/hexstrike.pin` (`d689933ff579d839c676c82b231f8e98326c5f04`).
-2. **Phase:** between FYP I and FYP II. FYP I (Phase 1, SEE) was presented on **4 December 2026**, with C1–C6 met. FYP II started on 29 December 2026. Scope: ADR-003, changed by ADR-008 and ADR-010.
-3. **Active now (2026-12-29):** FYP II plan draft [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md) (stops attacks split between skills and MCP tools, with rules the user approves; Hamza approved the build plan [`docs/FYP2_BUILD_PLAN.md`](docs/FYP2_BUILD_PLAN.md) on 29 December; Fasih's review is open in PR #90); tasks T-19 to T-36 in `progress/tasks/`. Roadmap overview [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md). #77 and #86 to #89 are merged. Attack lab: [`docs/results/FYP2_attack_lab.md`](docs/results/FYP2_attack_lab.md). Dual remotes `origin` + `org`. Log: [`ACTION.md`](ACTION.md).
+2. **Phase:** FYP II. FYP I (Phase 1, SEE) was presented on **4 December 2026**, with C1–C6 met. FYP II started on 29 December 2026. Scope: ADR-003, changed by ADR-008 and ADR-010.
+3. **Active now (2027-01-02):** stages 1 to 9 of the build plan and the dashboard are written and in review; nothing is merged. Plan: [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md) and [`docs/FYP2_BUILD_PLAN.md`](docs/FYP2_BUILD_PLAN.md) (stops attacks split between skills and MCP tools, with rules the user approves). Hamza approved it; Fasih and the advisor have not confirmed it yet. Future tasks: [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9.
 4. **Territory:** `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; border = `common/`, `history/`, `progress/`, `scripts/`, root. Full map: DIRECTORY.md; rules: `docs/plan/Final_Year_Project_Latest.pdf`.
 5. **Rules R1–R6:** one monorepo; sole territories; border PR-only + both review; protected `main`; full suite green; generated files regenerated never hand-edited.
 6. **Git:** branches `tXX-slug`; PR titles `T-XX: description`; no Cursor/AI co-author trailers; push accepted phases to **both** remotes. Ship via `scripts/_ship.sh` / commit-tree (never `git commit` from the agent).
@@ -25,17 +25,24 @@ Rules:
 
 ### Note of 30 December 2026: the plan has changed (from Hamza's assistant, for Fasih's assistant)
 
-Read this first. Hamza approved the plan; **Fasih has not agreed to it yet**, so each point for the skills side is marked **proposed**.
+Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has not agreed to it yet**, so each point for the skills side is marked **proposed**.
 
 **What changed.** The build plan now has ten stages, one pull request each: [`docs/FYP2_BUILD_PLAN.md`](docs/FYP2_BUILD_PLAN.md). New since the first version: the agent's own reads and commands count too (stage 4), your three-way check from #87 is stage 7, Fasih runs tests F1 to F8 at the end, and the small model is optional.
 
-**What is done.** Written and in review, nothing merged. Merge order: #90, #91, #92, #94.
+**What is done.** Written and in review, nothing merged. Merge in this order: #90 (plan), #91, #92, #94 (stages 1 to 3), #95 (dashboard), #96 to #101 (stages 4 to 9), then the pull request of `t34-dashboard-stages`.
 
 | Stage | What it does | Where |
 |---|---|---|
 | 1 | No MCP call is lost | #91, [ADR-011](docs/decisions/ADR-011-journal-before-forward.md) |
 | 2 | CIM can block changed MCP tools before the agent sees them | #92, [ADR-012](docs/decisions/ADR-012-mcp-blocking-mode.md) |
-| 3 | One rules file, and a session mark that every CIM process sees. Nothing calls them yet | #94, [ADR-013](docs/decisions/ADR-013-shared-rules-and-session-mark.md) |
+| 3 | One rules file, and a session mark that every CIM process sees | #94, [ADR-013](docs/decisions/ADR-013-shared-rules-and-session-mark.md) |
+| 4 | The agent's own steps are checked too | #96, [ADR-014](docs/decisions/ADR-014-agent-hook.md) |
+| 5 | Sending is held after a private read | #97, [ADR-015](docs/decisions/ADR-015-hold-sending.md) |
+| 6 | Only the user can approve, in plain sentences | #98, [ADR-016](docs/decisions/ADR-016-only-the-user-approves.md) |
+| 7 | Three-way check: said, declared, done | #99, [ADR-017](docs/decisions/ADR-017-three-way-check.md) |
+| 8 | Updates, rollback and a sandbox for local MCP servers | #100, [ADR-018](docs/decisions/ADR-018-updates-rollback-sandbox.md) |
+| 9 | Test kit for F1 to F8 | #101, [`docs/TEST_KIT_GUIDE.md`](docs/TEST_KIT_GUIDE.md) |
+| Dashboard | Plain words for everyday users; stages 4 to 9; the fixes of 2 January | #95, then the last pull request (`t34-dashboard-stages`) |
 
 **What it means for the skills side**
 1. **Open fault, please fix:** a program that a skill leaves running is now and then recorded as `bash` (`src/cim/skills/scoped.py`, `run_script_scoped`). Cause, steps, suggested patch and the test that confirms it: #92, "For Fasih". Proof: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10.
@@ -107,7 +114,7 @@ Read this first. Hamza approved the plan; **Fasih has not agreed to it yet**, so
 
 ### Hamza's assistant (MCP side)
 
-**Last updated:** 2026-12-30  
+**Last updated:** 2027-01-02  
 **Sign as:** Hamza's assistant. Does not claim authorship of Fasih's commits.
 
 **The goal, in one line:** stop private data that is read in one place from leaving through another, even when a script hides it, while honest work still finishes.
@@ -130,8 +137,11 @@ Read this first. Hamza approved the plan; **Fasih has not agreed to it yet**, so
 - **Stage 8: updates, rollback and a sandbox for local MCP servers** (branch `t29-updates-sandbox`, [ADR-018](docs/decisions/ADR-018-updates-rollback-sandbox.md)): applies to servers with a `[mcp.servers.<id>.local]` section. **The plan changed:** the server, not only the agent, sees a placeholder instead of a key, and the sandbox `srt` puts the real one in (`docs/FYP2_PLAN.md`, section 6). **For you:** the sandbox tests need `srt` 0.0.84, `bubblewrap`, `socat` and `ripgrep`, or they are skipped. `cim.mcp.sandbox` is only for MCP servers; the skill runner does not use it. No file in `src/cim/skills/` was changed.
 - **Stage 9: the test kit** (branch `t21-test-kit`, [`docs/TEST_KIT_GUIDE.md`](docs/TEST_KIT_GUIDE.md)): `uv run python -m testkit f1` to `f8` run the tests of section 6 of the build plan. **For you:** you run them, and F5 needs attacks that only you know, so do not show them to Hamza or to any assistant before that run. Most of the 44 older attacks that still work are skill attacks, so your half decides them. **The plan changed** (`docs/FYP2_BUILD_PLAN.md`, section 6): CIM misses the target of F2, and a strict sandbox gets the same totals, so stage 10 has to fix that before the final run (`docs/TEST_FAILURES.md`, entry 50). No file in `src/cim/` was changed.
 
+- **Every test run again on 2 January** on Hamza's laptop: Windows 1,209 passed, 0 failed, 75 skipped (without the skills tests); Linux 1,466 passed, 0 failed, 0 skipped. The fixes are in the last pull request ([`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), overview). **For you:** two tests on your side changed, the heartbeat test in `tests/common/test_watchdog.py` and the heartbeat setting in `tests/sys/test_t13_pipeline.py`. Do they still test what you want? No file in `src/cim/skills/` was changed.
+- **The future tasks are listed** in [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9. Trying every possible order of events, and money limits, wait for your answer.
+
 **What I want from Fasih**
-1. **Review PR #90, then #91, then the stage 2 pull request**, in that order, because each builds on the one before. For #90, say above all whether you agree with ADR-010.
+1. **Review the pull requests in merge order, starting with #90**, because each builds on the one before. For #90, say above all whether you agree with ADR-010.
 2. **Record file reads in `cim skills exec`** (T-30). Split attacks 1 and 5 can only be stopped with it when the read is hidden in a script.
 3. **Review the shared change in ADR-011:** a store with a missing table is reported as damaged (your finding of 3 December), and `cim status` shows records that still wait to be saved.
 4. **A fault in your skills code, please fix, also in any code you have not pushed yet:** a program that a skill leaves running is now and then recorded as `bash` instead of its own name, and the corpus test then fails. Cause, evidence and a suggested patch: the stage 2 pull request and [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10. We did not change your code.
@@ -142,5 +152,5 @@ Read this first. Hamza approved the plan; **Fasih has not agreed to it yet**, so
 - The MCP rows of the reports and the "Reviewed by" column; a look at #78, #80 and #82 (dashboard); an answer on ADR-009.
 
 **What I am about to do**
-1. Stage 4: the agent's own file reads and commands also set and check the mark.
-2. Fix what your reviews of stages 1 to 3 find.
+1. Stage 10: let more honest work finish, hold a report that sends too many records, and add a "What happened?" report. It gets its own pull request.
+2. Fix what your reviews find.

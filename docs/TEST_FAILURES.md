@@ -43,9 +43,9 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 
 | Work | State |
 |---|---|
-| Stages 1 to 9 of the build plan and the dashboard | Written. In pull requests or waiting to be pushed; nothing of it is merged |
-| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | On the local branch `t34-laptop-fixes`, on top of the dashboard branch. Not pushed |
-| Stage 10 | Not started. It has to deal with entry 50 before Fasih's final test runs |
+| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's result is on each pull request |
+| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
+| Stage 10 | In work. It has to deal with entry 50 before Fasih's final test runs |
 
 **What is still open**
 

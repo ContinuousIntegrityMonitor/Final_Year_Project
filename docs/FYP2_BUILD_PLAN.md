@@ -2,7 +2,8 @@
 
 - **Date:** 29 December 2026 (second version, after the first rival test)
 - **Status:** approved by Hamza on 29 December 2026. Fasih has not agreed yet; the review is open (PR #90), so everything that touches the skills side is a proposal.
-- **Progress on 30 December 2026:** stages 1, 2 and 3 are written and in review (PRs #91, #92 and #94). Nothing is merged. Stages 4 to 10 are open, except that a read-only dashboard, part of T-34, is ready for its test run.
+- **Progress on 2 January 2027:** stages 1 to 9 and the dashboard are written and in review (#91, #92, #94 to #101, and the pull request of `t34-dashboard-stages`). Nothing is merged. Stage 10 is in work. All tests pass on Hamza's laptop, but the target of test F2 is still missed (section 6).
+- **Tasks after this plan:** [`PROJECT_FUTURE.md`](../PROJECT_FUTURE.md), section 9.
 - **Why these choices:** [ADR-010](decisions/ADR-010-fyp2-direction-and-scope.md). **Research:** [`FYP2_MCP_RESEARCH.md`](FYP2_MCP_RESEARCH.md)
 - AI-drafted, 2026-12-29; not yet verified by H or F.
 
