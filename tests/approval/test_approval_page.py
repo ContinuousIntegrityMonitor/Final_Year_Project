@@ -7,24 +7,30 @@ import threading
 from collections.abc import Iterator
 from http.client import HTTPConnection
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlencode
 
 import pytest
 from typer.testing import CliRunner
 
+from cim.approval import serve
 from cim.approval.page import STYLE
 from cim.approval.serve import make_server
 from cim.approval.waiting import entry_digest, overview, waiting_items
 from cim.cli import app
+from cim.common import wording
 from cim.common.approval import ApprovedRules, set_passphrase
+from cim.common.held import CAN_BE_APPROVED, HeldList, HeldStep, fingerprint
 from cim.common.policy import Action, decide, rules_path
 from cim.common.schema.mcp import McpPinPayload
+from cim.common.schema.session import Mark
 from cim.common.session import SessionMark, marks_path
 from cim.common.store import BaselineStore
 from cim.common.threeway import ENOUGH_USES, Ability
 from cim.common.usage import Usage
 from cim.dashboard.board import read_board
 from cim.dashboard.page import render_page
+from cim.hook.carried import CarriedFiles
 from cim.mcp.events import append_mcp
 from cim.skills.inventory import take_inventory, write_baselines
 
@@ -275,6 +281,25 @@ def test_a_private_read_the_user_did_not_see_is_not_wiped_out(store: Path, page:
     assert mark.read().marked
 
 
+def test_a_private_read_while_the_answers_are_saved_is_not_wiped_out(
+    store: Path, page: Page, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Checking the passphrase takes half a second. A read in that time must count."""
+    mark = SessionMark(store)
+    mark.mark("mcp", "mail", tool="read", rule="role:reads_private")
+    save = serve.Signer.save
+
+    def slow_save(self: Any, *given: Any, **more: Any) -> Any:
+        mark.mark("agent", "Read", rule=".env")
+        return save(self, *given, **more)
+
+    monkeypatch.setattr(serve.Signer, "save", slow_save)
+    fields = [("afresh", "yes"), ("marks", marks(page)), ("passphrase", WORDS)]
+    status, text = page.send(fields)
+    assert status == 400 and "more private data was read" in text
+    assert [found.rule for found in mark.read().marks] == ["role:reads_private", ".env"]
+
+
 def test_an_unreadable_mark_is_shown_and_does_not_break_the_page(store: Path, page: Page) -> None:
     marks_path(store).parent.mkdir(parents=True, exist_ok=True)
     marks_path(store).write_text("not a database", encoding="utf-8")
@@ -417,3 +442,81 @@ def test_an_approved_website_that_is_never_used_is_shown(store: Path, page: Page
     (lines,) = overview(store).unused.values()
     assert len(lines) == 1 and "b.example" in lines[0]
     assert "has not seen it do so" in page.get()
+
+
+def hold(store: Path, text: str = "the whole <b>text</b>", reason: str = "new_place") -> HeldStep:
+    mark = Mark(ts="2027-01-02T10:05:00Z", kind="agent", name="Read", rule=".env")
+    HeldList(store).add(
+        "mcp",
+        "mail",
+        "send",
+        reason=reason,
+        text=text,
+        places=["new.example"],
+        marks=[mark],
+        fingerprint=fingerprint(text),
+    )
+    return HeldList(store).waiting()[-1]
+
+
+def name(step: HeldStep) -> str:
+    return f"held-{step.number}-{step.fingerprint}"
+
+
+def test_everything_that_waits_is_answered_at_once(store: Path, page: Page) -> None:
+    yes, no = hold(store), hold(store, "second\u202e text")
+    shown = page.get()
+    assert "2 steps wait for you" in shown and "new.example" in shown
+    assert "the whole &lt;b&gt;text&lt;/b&gt;" in shown and "second\\u202e text" in shown
+    assert "2027-01-02 10:05:00 UTC" in shown
+    answers = [(name(yes), "approve"), (name(no), "block")]
+    assert page.send([*answers, ("passphrase", "a guess by an agent")])[0] == 400
+    assert len(HeldList(store).waiting()) == 2
+    assert page.send([*answers, ("passphrase", WORDS)])[0] == 200
+    assert HeldList(store).waiting() == ()
+
+    def may(step: HeldStep) -> bool:
+        approved = ApprovedRules(store).approvals().steps
+        return HeldList(store).use(step.fingerprint, lambda: approved.get(step.fingerprint))
+
+    assert (may(yes), may(yes), may(no)) == (True, False, False)
+
+
+def test_only_the_step_that_was_shown_is_approved(store: Path, page: Page) -> None:
+    step = hold(store)
+    other = (f"held-{step.number}-{'0' * 64}", "approve")
+    status, text = page.send([other, ("passphrase", WORDS)])
+    assert status == 400 and "Look again" in text
+    assert len(HeldList(store).waiting()) == 1
+
+
+def test_every_reason_has_its_words() -> None:
+    assert wording.HELD.keys() == CAN_BE_APPROVED
+
+
+def test_files_written_after_a_private_read_can_be_released(
+    store: Path, page: Page, tmp_path: Path
+) -> None:
+    report, later = tmp_path / "report.txt", tmp_path / "later.txt"
+    report.write_text("x")
+    later.write_text("x")
+    carried = CarriedFiles(store)
+    carried.add([str(report)])
+    found = re.search(r'name="release-list" value="([^"]+)"', page.get())
+    assert found is not None
+    fields = [("release", "yes"), ("release-list", found[1]), ("passphrase", WORDS)]
+    carried.add([str(later)])
+    assert page.send(fields)[0] == 400  # the user has not seen the second file
+    assert len(carried.every()) == 2
+    found = re.search(r'name="release-list" value="([^"]+)"', page.get())
+    assert found is not None
+    fields[1] = ("release-list", found[1])
+    assert page.send(fields)[0] == 200
+    assert carried.every() == []
+
+
+def test_starting_afresh_also_clears_the_list(store: Path, page: Page) -> None:
+    hold(store)
+    SessionMark(store).mark("agent", "Read", rule=".env")
+    assert page.send([("afresh", "yes"), ("marks", marks(page)), ("passphrase", WORDS)])[0] == 200
+    assert HeldList(store).waiting() == ()

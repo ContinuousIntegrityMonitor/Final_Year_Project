@@ -15,6 +15,9 @@ import hashlib
 import html
 from pathlib import Path
 
+from cim.common import wording
+from cim.common.happened import LIMITS, Report
+from cim.common.held import HeldStep
 from cim.dashboard import technical, words
 from cim.dashboard.board import (
     HELD_STEP_CODE,
@@ -31,6 +34,7 @@ FONT = "atkinson-hyperlegible-next.woff2"
 ROWS_SHOWN = 25  # a longer list folds, so a 150-tool provider stays readable
 LINES_SHOWN = 8
 LATEST_SHOWN = 4
+REPORTS_SHOWN = 5
 HELPER = "the person who set up CIM"  # the account can put a name here
 
 _FONT_CSS = f"""
@@ -89,7 +93,7 @@ def render_page(
         f'<body data-demo-token="{_e(demo_token) if demo else ""}"{" data-live" if live else ""}>',
         '<a class="skip" href="#main">Skip to the page</a>',
         '<div class="shell">',
-        _rail(len(cards) + len(board.rules.waiting)),
+        _rail(len(cards) + len(board.rules.waiting) + len(board.held_steps)),
         '<main id="main" tabindex="-1">',
         f'<div id="offline" role="alert" hidden>{_OFFLINE}</div>',
         _part("alarm", _alarm(board)),
@@ -99,6 +103,7 @@ def render_page(
         _view("skills", "Skills", _skills(board)),
         _view("rules", "Your rules", _rules(board)),
         _view("activity", "Activity", _activity(board)),
+        _view("happened", "What happened?", _happened(board)),
         _view("health", "CIM’s health", _health(board)),
         _view("account", "Your account", _ACCOUNT),
         _view("help", "Help", _HELP),
@@ -150,7 +155,9 @@ def _rail(waiting: int) -> str:
         f'<li><a href="#look">Needs a look{number}</a></li>'
         '<li><a href="#tools">Tools</a></li><li><a href="#skills">Skills</a></li>'
         '<li><a href="#rules">Your rules</a></li>'
-        '<li><a href="#activity">Activity</a></li><li><a href="#health">CIM’s health</a></li></ul>',
+        '<li><a href="#activity">Activity</a></li>'
+        '<li><a href="#happened">What happened?</a></li>'
+        '<li><a href="#health">CIM’s health</a></li></ul>',
     )
     return (
         '<header class="rail"><p class="brand"><strong>CIM</strong>'
@@ -204,7 +211,7 @@ def _home(board: Board, cards: list[words.Attention]) -> str:
 
 def _where(board: Board, cards: list[words.Attention]) -> str:
     """What is where, one row each, with the problem on the row it belongs to."""
-    if board.empty and not cards and not board.rules.waiting:
+    if board.empty and not cards and not board.rules.waiting and not board.held_steps:
         return ""
     providers, skills = words.providers(board), words.skills(board)
     tools = [thing for item in providers for thing in item.tools]
@@ -252,13 +259,13 @@ def _where(board: Board, cards: list[words.Attention]) -> str:
             "<h2>CIM is being careful</h2><p>Your assistant has read private data. Until you start "
             'afresh, some of its work may be stopped. <a href="#careful">What this means</a></p>'
         )
-    if board.rules.waiting:
+    titles = [*map(_held_title, board.held_steps), *(rule.title for rule in board.rules.waiting)]
+    if titles:
         body += '<h2>Waiting for your decision</h2><ul class="rows">'
         body += "".join(
-            f'<li><a href="#waiting">{_e(rule.title)}</a></li>'
-            for rule in board.rules.waiting[:LATEST_SHOWN]
+            f'<li><a href="#waiting">{_e(title)}</a></li>' for title in titles[:LATEST_SHOWN]
         )
-        more = len(board.rules.waiting) - LATEST_SHOWN
+        more = len(titles) - LATEST_SHOWN
         body += f'<li><a href="#waiting">And {more} more</a></li></ul>' if more > 0 else "</ul>"
     if cards:
         items = "".join(
@@ -314,9 +321,9 @@ def _look(board: Board, cards: list[words.Attention]) -> str:
 
 def _waiting(board: Board) -> str:
     """The rules `cim rules review` asks about. Deciding happens there, never on this page."""
-    if not board.rules.waiting:
+    if not board.rules.waiting and not board.held_steps:
         return ""
-    items = []
+    items = [_held(step) for step in board.held_steps]
     for rule in board.rules.waiting:
         warnings = "".join(f"<li>{_state('attention', warning)}</li>" for warning in rule.warnings)
         parts = [("What it allows", _lines(list(rule.sentences)))]
@@ -335,6 +342,75 @@ def _waiting(board: Board) -> str:
         "terminal yourself, type <code>cim rules review</code> and press Enter. Don’t ask your "
         f'assistant to do it.</p><ul class="rows waiting">{"".join(items)}</ul></article>'
     )
+
+
+def _held_title(step: HeldStep) -> str:
+    return f"{step.number}. {wording.source(step.kind, step.name, step.tool)}"
+
+
+def _held(step: HeldStep) -> str:
+    """One held step. What it would send is only on the approval page: this page stays open."""
+    parts = [("Why it waits", _e(wording.HELD[step.reason]))]
+    if step.places:
+        parts.append(("Where it would go", _e(words.clean(", ".join(step.places), 200))))
+    parts.append(("Since", _time(step.ts)))
+    shown = "".join(f"<dt>{name}</dt><dd>{text}</dd>" for name, text in parts)
+    return f"<li><h3>{_e(_held_title(step))}</h3><dl>{shown}</dl></li>"
+
+
+def _happened(board: Board) -> str:
+    lead = (
+        "One chat from begin to end: what was read, what may have left, what CIM stopped, and what "
+        "you can do now."
+    )
+    if not board.reports or not any(report.lines for report in board.reports):
+        body = '<p class="fold">CIM has not recorded anything for this report yet.</p>'
+    else:
+        told = [report for report in board.reports if report.lines][:REPORTS_SHOWN]
+        body = _report(told[0], "h2")
+        for number, report in enumerate(told[1:]):
+            when = _time(report.started or report.lines[0].ts)
+            body += (
+                f'<details class="fold" id="d-report-{number}"><summary>An earlier chat, from '
+                f"{when}</summary>{_report(report, 'h3')}</details>"
+            )
+    body += f'<p class="quiet fold">{_e(LIMITS)}</p>'
+    return _heading("What happened?", lead) + _part("report", body)
+
+
+_REPORT_STATES = {
+    "nothing_private": "normal",
+    "nothing_left": "normal",
+    "may_have_left": "attention",
+    "not_known": "broken",
+}
+_REPORT_PARTS = (
+    ("passed", "What may have left"),
+    ("private", "What was read"),
+    ("stopped", "What CIM stopped"),
+    ("outside", "What came in from outside"),
+    ("answer", "What you decided"),
+)
+
+
+def _report(report: Report, tag: str) -> str:
+    body = _state(_REPORT_STATES[report.verdict], report.title, tag)
+    if report.advice:
+        body += f"<p><strong>What you can do</strong></p>{_lines(list(report.advice))}"
+    for kind, title in _REPORT_PARTS:
+        lines = [line for line in report.lines if line.kind == kind]
+        if not lines:
+            continue
+        rows = "".join(
+            f"<li>{_time(line.ts)}<span>{_e(line.text)}"
+            f"{f' ({line.times} times)' if line.times > 1 else ''}</span></li>"
+            for line in lines[:ROWS_SHOWN]
+        )
+        more = len(lines) - ROWS_SHOWN
+        if more > 0:
+            rows += f"<li>And {more} more. See all of them with: cim report</li>"
+        body += f'<p><strong>{title}</strong></p><ol class="rows log">{rows}</ol>'
+    return body
 
 
 def _issue(card: words.Attention) -> str:

@@ -9,6 +9,7 @@ from html import escape
 from cim.approval.waiting import Overview, WaitingItem
 from cim.common import wording
 from cim.common.approval import MIN_PASSPHRASE, rule_digest, subject
+from cim.common.held import HeldStep
 from cim.common.schema.policy import ANY_PLACE, Rule
 from cim.common.session import SessionState
 from cim.dashboard.style import BASE_CSS
@@ -40,6 +41,8 @@ ul { list-style: disc; margin: 0.25rem 0 0.75rem; padding-left: 1.3rem; }
 .look { color: var(--warn); background: var(--warn-soft); }
 .bad { color: var(--bad); background: var(--bad-soft); }
 .ok { color: var(--ok); background: var(--ok-soft); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto;
+  padding: 0.7rem 0.9rem; border: 1px solid var(--control); border-radius: 8px; margin: 0.4rem 0; }
 fieldset { border: 0; padding: 0; margin: 0.9rem 0 0; }
 legend { font-weight: 600; padding: 0; }
 label.pick { display: flex; gap: 0.65rem; align-items: center; min-height: 2.75rem;
@@ -52,6 +55,8 @@ input[type=password] { display: block; width: 100%; max-width: 26rem; min-height
 """
 )
 
+MOST_SHOWN = 200
+
 Picks = Mapping[str, Sequence[str]]  # what was filled in, so a wrong passphrase loses nothing
 
 
@@ -63,14 +68,16 @@ def render(
     saved: str = "",
     picks: Picks | None = None,
     session: SessionState | None = None,
+    held: Sequence[HeldStep] = (),
+    carried: Sequence[str] = (),
 ) -> str:
     if not view.has_passphrase:
         return _setup(token, error)
     picks = picks or {}
-    count = len(view.waiting)
+    count = len(view.waiting) + len(held)
     head = "Nothing is waiting for your decision" if count == 0 else "Waiting for your decision"
     parts = [f"<h1>{head}</h1>"]
-    if count:
+    if view.waiting:
         parts.append(
             '<p class="quiet">An AI agent may have suggested these rules. CIM wrote the sentences '
             "below from the rules themselves. Nothing here is allowed until you approve it.</p>"
@@ -89,11 +96,19 @@ def render(
             f"</strong> What is written here fits no file on any computer:</p><ul>{listed}</ul>"
             f"<p>{wording.USELESS_PATH}</p></div>"
         )
-    form = [_card(item, picks) for item in view.waiting]
+    form = []
+    if held:
+        form.append(_held_intro(len(held)))
+        form += [_held(step, picks) for step in held]
+        if view.waiting:
+            form.append("<h2>Rules</h2>")
+    form += [_card(item, picks) for item in view.waiting]
     if view.new_private_paths:
         form.append(_private(view.new_private_paths, picks))
     if session is not None and session.marked:
         form.append(_afresh(session, picks))
+    if carried:
+        form.append(_carried(carried, picks))
     if view.approved:
         form.append("<h2>Approved</h2>")
         form += [_approved(rule, view, picks) for rule in view.approved]
@@ -220,6 +235,81 @@ def _choices(item: WaitingItem, picks: Picks) -> str:
     return "".join(parts)
 
 
+def _held_intro(count: int) -> str:
+    number = "One step waits" if count == 1 else f"{count} steps wait"
+    return (
+        f"<p>{number} for you. Your assistant went on with the rest. Nothing below has happened "
+        "yet. A yes counts once, for exactly what you see, and for one day. Then tell your "
+        "assistant that it can go on.</p>"
+    )
+
+
+def _held(step: HeldStep, picks: Picks) -> str:
+    heading, name = f"h-{step.number}", f"held-{step.number}-{step.fingerprint}"
+    parts = [
+        f'<section class="card" aria-labelledby="{heading}"><h3 id="{heading}">'
+        f"{step.number}. {_text(wording.source(step.kind, step.name, step.tool))}</h3>",
+        f"<p>{escape(wording.HELD[step.reason])}</p>",
+    ]
+    if step.places:
+        listed = ", ".join(_text(place) for place in step.places)
+        parts.append(f"<p><strong>It would go to</strong> {listed}</p>")
+    elif step.reason in wording.PLACE_UNKNOWN:
+        parts.append("<p><strong>It would go to</strong> a place that CIM does not know.</p>")
+    label = "What it would run" if step.kind == "agent" and step.name == "command" else "The text"
+    parts.append(f"<p><strong>{label}</strong></p><pre>{_whole(step.text)}</pre>")
+    if step.marks:
+        read = [
+            f"{wording.source(mark.kind, mark.name, mark.tool)}, {_clock(mark.ts)} "
+            f"({wording.shown(mark.rule)})"
+            for mark in step.marks
+        ]
+        parts.append(f"<p><strong>Private data that was read before this</strong></p>{_list(read)}")
+    if step.kind == "agent" and step.name == "command":
+        parts.append(
+            '<div class="note look"><p>CIM sees the command, not everything that a program does. '
+            "With a yes it runs with the internet and with your files.</p></div>"
+        )
+    picked = (picks.get(name) or [""])[0]
+    radios = "".join(
+        f'<label class="pick"><input type="radio" name="{name}" value="{value}"'
+        f"{' checked' if value == picked else ''}><span>{text}</span></label>"
+        for value, text in (("", "Decide later"), ("approve", "Yes, once"), ("block", "No"))
+    )
+    parts.append(f"<fieldset><legend>Your decision</legend>{radios}</fieldset></section>")
+    return "".join(parts)
+
+
+def _whole(text: str) -> str:
+    """All of it, with hidden and direction-changing characters written out."""
+    return escape(
+        "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
+    )
+
+
+def _clock(ts: str) -> str:
+    return escape(ts.replace("T", " ").replace("Z", " UTC"))
+
+
+def _carried(paths: Sequence[str], picks: Picks) -> str:
+    checked = " checked" if "release" in picks else ""
+    some = paths[:MOST_SHOWN]
+    listed = "".join(f"<li>{_text(path)}</li>" for path in some)
+    more = len(paths) - len(some)
+    if more > 0:
+        listed += f"<li>and {more} more in the same folders</li>"
+    digest = hashlib.sha256("\0".join(paths).encode()).hexdigest()
+    return (
+        '<section class="card"><h3>Files that may hold private data</h3>'
+        "<p>Your assistant wrote these after it had read private data. In a new chat, CIM is "
+        "careful again as soon as one of them is used.</p>"
+        f"<details><summary>{len(paths)} files</summary><ul>{listed}</ul></details>"
+        f'<input type="hidden" name="release-list" value="{digest}">'
+        f'<label class="pick"><input type="checkbox" name="release" value="yes"{checked}>'
+        "<span>I looked at them. They hold nothing private.</span></label></section>"
+    )
+
+
 def _approved(rule: Rule, view: Overview, picks: Picks) -> str:
     unused = view.unused.get(subject(rule), ())
     name = f"withdraw-{rule_digest(rule)}"
@@ -271,7 +361,8 @@ def _afresh(session: SessionState, picks: Picks) -> str:
 
 def marks_digest(session: SessionState) -> str:
     """Names what the user was shown, so that a later private read is not wiped out unseen."""
-    return hashlib.sha256(repr((session.marks, session.problem)).encode()).hexdigest()
+    shown = repr((session.marks, session.problem, session.latest))
+    return hashlib.sha256(shown.encode()).hexdigest()
 
 
 def _messages(error: str, saved: str) -> list[str]:

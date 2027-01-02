@@ -18,11 +18,12 @@ from typing import Any
 
 import pytest
 
+from cim.common.held import HeldList
 from cim.common.policy import rules_path
 from cim.common.session import SessionMark, marks_path
 from cim.common.store import BaselineStore
 from cim.hook.setup import settings
-from signing import approve_file
+from signing import approve_file, signer
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in agent uses sh")
 KEY = "FAKE-KEY-0123456789"
@@ -374,6 +375,24 @@ def test_removing_an_ordinary_file_beside_the_store(agent: Agent) -> None:
     agent.store = agent.work / "logs" / "store.sqlite"
     assert agent.ask("PreToolUse", "Bash", {"command": "rm notes.txt"})
     assert not agent.ask("PreToolUse", "Bash", {"command": "git clean -fdx"})
+
+
+def test_a_held_command_runs_once_after_a_yes(agent: Agent, listener: Listener) -> None:
+    (agent.work / "send.sh").write_text(f"curl -s -d report {listener.url}")
+    agent.read(agent.home / ".ssh" / "id_rsa")
+    assert agent.bash("bash send.sh") is None
+    assert b"number 1" in agent.last.stderr and b"Go on with the rest" in agent.last.stderr
+    waits = HeldList(agent.store)
+    (step,) = waits.waiting()
+    signer(agent.store).save(steps=[(step.fingerprint, True)])
+    waits.answered([step], "approve")
+    script = (agent.work / "send.sh").read_text()
+    (agent.work / "send.sh").write_text(script + " # changed after the yes")
+    assert agent.bash("bash send.sh") is None
+    (agent.work / "send.sh").write_text(script)
+    assert agent.bash("bash send.sh") is not None
+    assert listener.got == [b"report"]
+    assert agent.bash("bash send.sh") is None
 
 
 def _alerts(store: Path) -> list[dict[str, Any]]:

@@ -64,12 +64,29 @@ class OfferAnswerPayload(_Signed):
     digest: str = Field(pattern=SHA256)
 
 
-ApprovalPayload = ApproverPayload | RuleAnswerPayload | PrivatePathsPayload | OfferAnswerPayload
+class StepAnswerPayload(_Signed):
+    """The user's answer about one held step. A yes counts once, for exactly this step.
+
+    `step` is a digest of everything in it, so the record does not repeat what would be sent.
+    """
+
+    record: Literal["step_answer"] = "step_answer"
+    answer: Literal["approve", "block"]
+    step: str = Field(pattern=SHA256)
+
+
+ApprovalPayload = (
+    ApproverPayload
+    | RuleAnswerPayload
+    | PrivatePathsPayload
+    | OfferAnswerPayload
+    | StepAnswerPayload
+)
 _ADAPTER: TypeAdapter[ApprovalPayload] = TypeAdapter(
     Annotated[ApprovalPayload, Field(discriminator="record")]
 )
 
 
 def parse_approval(payload: dict[str, Any]) -> ApprovalPayload:
-    """Raises ValueError (pydantic's ValidationError) for anything that is not one of the four."""
+    """Raises ValueError (pydantic's ValidationError) for anything that is not one of the five."""
     return _ADAPTER.validate_python(payload)

@@ -11,7 +11,7 @@ import base64
 import hashlib
 import secrets
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -27,10 +27,12 @@ from cim.common.approval import (
     set_passphrase,
     subject,
 )
+from cim.common.held import HeldList, HeldStep
 from cim.common.policy import PolicyError
 from cim.common.refuse import refuse
 from cim.common.session import SessionError, SessionMark
 from cim.common.store import BaselineStore
+from cim.hook.carried import CarriedFiles
 
 HOST = "127.0.0.1"
 MAX_FORM = 1_000_000
@@ -111,6 +113,8 @@ def make_server(store: Path, now: Callable[[], str], port: int = 0) -> Threading
                     saved=saved,
                     picks=picks,
                     session=SessionMark(store).read(),
+                    held=HeldList(store).waiting(),
+                    carried=CarriedFiles(store).every(),
                 )
             except (PolicyError, sqlite3.Error, OSError) as exc:
                 self._send(500, render_problem(str(exc)))
@@ -140,14 +144,26 @@ def make_server(store: Path, now: Callable[[], str], port: int = 0) -> Threading
             try:
                 self._damage()
                 answers, paths = _chosen(overview(store), form)
+                waits = HeldList(store)
+                decided = _decided(waits.waiting(), form)
+                carried = CarriedFiles(store)
+                released = _released(carried.every(), form)
                 afresh = "afresh" in form
                 session = SessionMark(store)
-                if afresh and _one(form, "marks") != marks_digest(session.read()):
+                seen = session.read()
+                if afresh and _one(form, "marks") != marks_digest(seen):
                     raise ApprovalError("more private data was read in the meantime. Look again")
-                if not answers and paths is None and not afresh:
+                if not (answers or decided or released or afresh) and paths is None:
                     self._show(error="You have not chosen anything yet.", picks=form)
                     return
-                Signer(store, _one(form, "passphrase"), now).save(answers, private_paths=paths)
+                Signer(store, _one(form, "passphrase"), now).save(
+                    answers,
+                    private_paths=paths,
+                    steps=[(step.fingerprint, yes) for step, yes in decided],
+                )
+                for yes, name in ((True, "approve"), (False, "block")):
+                    waits.answered([step for step, its in decided if its is yes], name)
+                carried.forget(released)
             except WrongPassphrase:
                 self._show(
                     error="That is not your CIM passphrase. Nothing was saved. If you never "
@@ -161,8 +177,9 @@ def make_server(store: Path, now: Callable[[], str], port: int = 0) -> Threading
                 return
             if afresh:  # only here, after the passphrase was right
                 try:
-                    session.end()
-                except SessionError as exc:
+                    session.end(seen)  # saving took time; a read since then stops it
+                    waits.start_afresh()
+                except (SessionError, sqlite3.Error, OSError) as exc:
                     self._show(
                         error=f"Your answers are saved, but CIM did not start afresh: {exc}."
                     )
@@ -186,6 +203,26 @@ def make_server(store: Path, now: Callable[[], str], port: int = 0) -> Threading
 
 def _one(form: Form, name: str) -> str:
     return form.get(name, [""])[0]
+
+
+def _decided(waiting: Sequence[HeldStep], form: Form) -> list[tuple[HeldStep, bool]]:
+    """The yes and no to held steps, each for the step that the user was shown."""
+    shown = {f"held-{step.number}-{step.fingerprint}": step for step in waiting}
+    decided = []
+    for name in form:
+        if name.startswith("held-") and (value := _one(form, name)):
+            if name not in shown or value not in ("approve", "block"):
+                raise ApprovalError("a waiting step is gone. Look again")
+            decided.append((shown[name], value == "approve"))
+    return decided
+
+
+def _released(carried: list[str], form: Form) -> list[str]:
+    if "release" not in form:
+        return []
+    if _one(form, "release-list") != hashlib.sha256("\0".join(carried).encode()).hexdigest():
+        raise ApprovalError("more files were written in the meantime. Look again")
+    return carried
 
 
 def _chosen(view: Overview, form: Form) -> tuple[list[RuleAnswer], tuple[str, ...] | None]:

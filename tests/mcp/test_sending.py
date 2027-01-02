@@ -18,6 +18,7 @@ import pytest
 from test_blocking_gateway import Rig
 from test_blocking_proxy import START, _request, _StepByStep
 
+from cim.common.held import HeldList
 from cim.common.known import KnownSecrets
 from cim.common.policy import rules_path
 from cim.common.session import SessionMark, marks_path
@@ -27,7 +28,7 @@ from cim.mcp.guard import REASONS, Blocked, Guard, entry_digest
 from cim.mcp.http_gateway import GatewayRoute
 from cim.mcp.proxy import Mode, ProxyConfig, run_proxy
 from cim.mcp.sending import SendRules
-from signing import approve_file
+from signing import approve_file, signer
 
 KEY = "zq7RkT2mWv9LpX4sBn8YcJ6dHf3GaE5u"  # made up, gitleaks:allow
 RECORD = "Ali Raza, bed 4, asthma"
@@ -334,6 +335,13 @@ def test_a_command_that_names_a_private_file_is_held(tmp_path: Path) -> None:
     assert _reason(rules, "run", {"command": "zip a.zip '/data/patients/ali.txt'"}) is not None
 
 
+def test_a_long_command_does_not_hide_a_private_file(tmp_path: Path) -> None:
+    rules = _rules(tmp_path)
+    for filler in ("x" * 5000, "word " * 3000, " ".join(map(str, range(3000)))):
+        command = f"zip a.zip '/data/patients/ali.txt' # {filler}"
+        assert _reason(rules, "run", {"command": command}) == "send_after_private_read"
+
+
 @pytest.mark.parametrize("quote", ["'", '"'])
 def test_a_quoted_private_path_with_spaces_is_held(tmp_path: Path, quote: str) -> None:
     command = f"type {quote}/data/patients/ali khan/notes.txt{quote}"
@@ -501,6 +509,26 @@ def test_a_batch_cannot_read_and_send_in_one_step(tmp_path: Path) -> None:
     verdict = _guard(tmp_path).client(_bytes(batch))
     assert verdict.forward is None
     assert _reasons(verdict.blocked) == ["send_after_private_read"]
+
+
+def test_a_held_message_waits_and_goes_out_once_after_a_yes(tmp_path: Path) -> None:
+    rules = _marked(_rules(tmp_path))
+    ask = {"query": "asthma in a boy of six"}
+    assert _reason(rules, "search", ask) == "send_after_private_read"
+    waits = HeldList(tmp_path / "s.sqlite")
+    (step,) = waits.waiting()
+    assert step.text == "query: asthma in a boy of six" and step.tool == "search"
+    signer(tmp_path / "s.sqlite").save(steps=[(step.fingerprint, True)])
+    waits.answered([step], "approve")
+    assert _reason(rules, "search", {"query": "something else"}) is not None
+    assert _reason(rules, "search", ask) is None
+    assert _reason(rules, "search", ask) is not None
+
+
+def test_a_known_key_never_waits_for_a_yes(tmp_path: Path) -> None:
+    rules = _rules(tmp_path)
+    assert _reason(rules, "search", {"query": KEY}) == "known_secret"
+    assert HeldList(tmp_path / "s.sqlite").waiting() == ()
 
 
 def test_the_added_delay_is_small(tmp_path: Path) -> None:

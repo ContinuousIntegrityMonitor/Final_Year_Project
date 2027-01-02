@@ -39,6 +39,7 @@ from cim.common import status as monitor_status
 from cim.common import watchdog
 from cim.common.config import CimConfig, ConfigError, load_config, starter_toml
 from cim.common.runtime import read_watch_state
+from cim.common.session import SessionError
 from cim.common.store import BaselineStore
 from cim.dashboard.board import read_board, store_fault
 from cim.dashboard.page import render_page
@@ -361,6 +362,27 @@ def events(
                     show(monitor_status.select(new, since=since, kinds=kinds, side=str(side)))
         except KeyboardInterrupt:
             pass
+
+
+@app.command("report")
+def report(
+    config_path: ConfigOption = None,
+    db: DbOption = None,
+    every: Annotated[bool, typer.Option("--all", help="Every chat, not only the newest")] = False,
+) -> None:
+    """What happened? One chat in order: what was read, what may have left, and what to do.
+
+    Exit 1 when private data may have left, or when the records cannot be trusted.
+    """
+    from cim.common.happened import as_text, reports
+
+    path = _existing_store(db or _settings(config_path).store_path, "report")
+    with _readable_store("report", path, (*_UNREADABLE, SessionError)):
+        told = reports(path)
+    for number, item in enumerate(told if every else told[:1]):
+        typer.echo(("\n" if number else "") + as_text(item))
+    bad = ("may_have_left", "not_known")
+    raise typer.Exit(code=1 if told[0].verdict in bad else 0)
 
 
 @app.command("dashboard")

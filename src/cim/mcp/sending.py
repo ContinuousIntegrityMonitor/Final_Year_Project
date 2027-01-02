@@ -11,6 +11,7 @@ messages, so waiting for the reply would be too late.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from cim.common.approval import ApprovedRules
+from cim.common.held import CAN_BE_APPROVED, HeldList, fingerprint
 from cim.common.known import KnownSecrets, load_known
 from cim.common.places import find_places, is_this_computer, short_name
 from cim.common.policy import (
@@ -33,6 +35,7 @@ from cim.common.threeway import UNKNOWN, Abilities, Ability, Judgement, judge, n
 from cim.common.usage import Usage
 from cim.mcp.declared import as_paths, declared_by, used_by_call
 from cim.mcp.drift import pinned_tools
+from cim.mcp.records import count_records
 
 # These carry nothing the agent wrote. Any other request can, so it needs a rule.
 _HOUSEKEEPING = frozenset(
@@ -52,7 +55,8 @@ _HOUSEKEEPING = frozenset(
         "tasks/cancel",
     }
 )
-_MAX_PATH = 4096
+_MAX_PATH = 4096  # the longest path Linux accepts
+_MAX_WORDS = 2000  # of one text that are looked up as a path
 _SEPARATORS = re.compile(r"""[\s"'`=;|&<>(),]+""")
 _QUOTES = re.compile(r"""["'`]""")
 
@@ -63,6 +67,8 @@ VersionOf = Callable[[str | None], str | None]
 class Held:
     reason: str  # a key of cim.mcp.guard.REASONS
     subject: str  # for the record only; never holds what was being sent
+    number: int | None = None  # in the list of steps that wait for the user
+    step: str = ""  # and its digest there
 
 
 class SendRules:
@@ -78,7 +84,9 @@ class SendRules:
         session: str | None = None,
         policy: Callable[[], Policy] | None = None,
     ) -> None:
-        self._policy = policy or ApprovedRules(db).policy
+        self._approved = ApprovedRules(db)
+        self._policy = policy or self._approved.policy
+        self._list = HeldList(db, session)
         self._db = db
         self._usage = Usage(db)
         self._declared: dict[tuple[str, str], Abilities] = {}  # (tool, version) -> what it says
@@ -110,7 +118,8 @@ class SendRules:
         given = params.get("arguments") if method == "tools/call" else params
         private = _private_path(policy, rule, given)
         # A call that names a private file reads it, and may send it in the same step.
-        marked = self._mark.read().marked or private is not None
+        state = self._mark.read()
+        marked = state.marked or private is not None
         action = Action(
             kind="mcp",
             name=self._server,
@@ -125,8 +134,22 @@ class SendRules:
             declared = self._declares(tool, version_of)
         judgement = judge(policy, action, declared, folders, marked=marked)
         if judgement.held:
-            to = ", ".join(sorted({short_name(place) for place in judgement.decision.places}))
-            return Held(_reason(judgement), f"{subject} to {to}" if to else subject)
+            reason = _reason(judgement)
+            same = fingerprint("mcp", self._server, method, params, version_of(tool))
+            if reason not in CAN_BE_APPROVED or not self._may_once(same):
+                unknown = judgement.decision.places
+                to = ", ".join(sorted({short_name(place) for place in unknown}))
+                number = self._list.add(
+                    "mcp",
+                    self._server,
+                    tool,
+                    reason=reason,
+                    text=_readable(given),
+                    places=unknown or action.places,
+                    marks=state.marks,
+                    fingerprint=same,
+                )
+                return Held(reason, f"{subject} to {to}" if to else subject, number, same)
         if "reads_private" in rule.roles:
             self._mark.mark("mcp", self._server, tool=tool, rule="role:reads_private")
         elif private is not None:
@@ -160,6 +183,44 @@ class SendRules:
         if self._known.find(body) is not None:
             self._mark.mark("mcp", self._server, rule="known secret in a reply")
 
+    def reply(
+        self, method: str, params: dict[str, Any], result: dict[str, Any], version_of: VersionOf
+    ) -> Held | None:
+        """May this answer go to the agent, or does it hold more private records than allowed?"""
+        tool = params.get("name") if method == "tools/call" else None
+        rule = find_rule(self._policy(), "mcp", self._server, tool)
+        if rule is None or "reads_private" not in rule.roles:
+            return None
+        number = count_records(result)
+        source = f"{self._server}/{tool or method}"
+        if number <= rule.records_at_once and (
+            number == 0 or self._list.count_records(source, number, rule.records_in_chat)
+        ):
+            return None
+        same = fingerprint("records", self._server, method, params, version_of(tool))
+        if self._may_once(same):
+            return None
+        text = (
+            f"This answer holds {number} records. Your rule allows {rule.records_at_once} at once "
+            f"and {rule.records_in_chat} in one chat.\n\n"
+            f"What was asked:\n{_readable(params.get('arguments', params))}"
+        )
+        waits = self._list.add(
+            "mcp",
+            self._server,
+            tool,
+            reason="too_many_records",
+            text=text,
+            places=(),
+            marks=self._mark.read().marks,
+            fingerprint=same,
+        )
+        return Held("too_many_records", f"{tool or method}: {number} records", waits, same)
+
+    def _may_once(self, step: str) -> bool:
+        """Did the user allow exactly this step? That counts one time."""
+        return self._list.use(step, lambda: self._approved.approvals().steps.get(step))
+
     def _places(self, rule: Rule, given: Any, *, marked: bool) -> tuple[str, ...]:
         found = find_places(given)
         places = found.named
@@ -169,6 +230,20 @@ class SendRules:
         if marked:
             places += self._remote  # whatever a remote server is asked, it is sent
         return tuple(dict.fromkeys(places))
+
+
+def _readable(given: Any, name: str = "") -> str:
+    """The arguments as the user will read them: every text in full, nothing left out."""
+    start = f"{name}: " if name else ""
+    if isinstance(given, dict):
+        lines = [
+            _readable(item, f"{name}.{key}" if name else str(key)) for key, item in given.items()
+        ]
+        return "\n".join(lines) or f"{start}(empty)"
+    if isinstance(given, list):
+        lines = [_readable(item, f"{name}[{at}]") for at, item in enumerate(given, start=1)]
+        return "\n".join(lines) or f"{start}(empty)"
+    return start + (given if isinstance(given, str) else json.dumps(given))
 
 
 def _reason(judgement: Judgement) -> str:
@@ -189,12 +264,15 @@ def _private_path(policy: Policy, rule: Rule, given: Any) -> str | None:
             waiting += item.values()
         elif isinstance(item, list):
             waiting += item
-        elif isinstance(item, str) and len(item) <= _MAX_PATH:
+        elif isinstance(item, str):
             tried = [item]
             if "runs_code" in rule.roles:
                 # Split at quotes alone too: a quoted path can hold spaces.
                 tried += _SEPARATORS.split(item) + _QUOTES.split(item)
-            for path in (path for text in dict.fromkeys(tried) for path in as_paths(text)):
+            words = [text for text in dict.fromkeys(tried) if len(text) <= _MAX_PATH]
+            if len(words) > _MAX_WORDS:
+                return "text too long to check"
+            for path in (path for text in words for path in as_paths(text)):
                 if pattern := private_match(policy, path):
                     return pattern
     return None

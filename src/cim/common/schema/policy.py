@@ -7,14 +7,26 @@ writes or approves it; the subject itself never does.
 from __future__ import annotations
 
 import re
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictInt,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 SHA256 = r"^[0-9a-f]{64}$"
 _LABEL = r"[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?"
 _WEBSITE = re.compile(rf"(\*\.{_LABEL}\.)?{_LABEL}(\.{_LABEL})*")
 ANY_PLACE = "*"
+# For a tool that reads private data, when its rule names no other number.
+MOST_RECORDS = 100
+MOST_RECORDS_IN_CHAT = 500
 
 SubjectKind = Literal["mcp", "skill", "agent"]
 Role = Literal[
@@ -45,6 +57,30 @@ class Rule(_Strict):
     folders: tuple[str, ...] = ()  # for the sandbox; `decide` does not read these two
     programs: tuple[str, ...] = ()
     version: str | None = Field(default=None, pattern=SHA256)  # the digest that was approved
+
+    # How many records, such as patients, one answer and all answers in a chat may hold. Only
+    # for a tool that reads private data.
+    most_records: StrictInt | None = Field(default=None, ge=0)
+    most_records_in_chat: StrictInt | None = Field(default=None, ge=0)
+
+    @property
+    def records_at_once(self) -> int:
+        return MOST_RECORDS if self.most_records is None else self.most_records
+
+    @property
+    def records_in_chat(self) -> int:
+        if self.most_records_in_chat is None:
+            return max(MOST_RECORDS_IN_CHAT, self.records_at_once)
+        return self.most_records_in_chat
+
+    @model_serializer(mode="wrap")
+    def _as_before(self, write: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Left out when not set: rules signed before these numbers existed stay the same."""
+        fields: dict[str, Any] = write(self)
+        for name in ("most_records", "most_records_in_chat"):
+            if fields.get(name, 0) is None:
+                del fields[name]
+        return fields
 
     @field_validator("websites")
     @classmethod

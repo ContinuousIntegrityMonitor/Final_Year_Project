@@ -20,7 +20,10 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import tomllib
+from collections.abc import Callable, Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from fnmatch import fnmatchcase, translate
 from pathlib import Path
@@ -54,6 +57,7 @@ PRIVATE_PATHS = (
 
 # What `private_match` answers for a Windows network path.
 NETWORK_PATH = "network path"
+MOST_FILES = 5000  # how far a folder is searched before giving up
 _WINDOWS = os.name == "nt"
 
 Reason = Literal["no_rule", "changed", "new_place", "send_after_private_read"]
@@ -173,12 +177,33 @@ def private_match(policy: Policy, path: str | Path, *, cwd: Path | None = None) 
     return None
 
 
-def private_inside(policy: Policy, folder: str) -> set[str]:
+def private_inside(policy: Policy, folder: str, *, skip: frozenset[str] = frozenset()) -> set[str]:
     """Every private file and folder under `folder` now, by the same rule as `private_match`.
 
     A pattern for a folder that covers `folder` itself does not count: the user approved a
-    private folder by its name. File names such as ".env" always count.
+    private folder by its name. File names such as ".env" always count. Folders with a name in
+    `skip` are not looked into.
     """
+    is_private = _matcher(policy, folder)
+    found = set()
+    for directory, folders, files in os.walk(folder):
+        inside = _comparable(directory).rstrip("/")
+        for name in (*folders, *files):
+            if is_private(inside, _comparable(name)):
+                real = os.path.realpath(os.path.join(directory, name))
+                # A link can lead to a system file that programs need, such as a certificate.
+                if real.startswith(folder.rstrip(os.sep) + os.sep):
+                    found.add(real)
+        folders[:] = [
+            name
+            for name in folders
+            if name not in skip and os.path.join(directory, name) not in found
+        ]
+    return found
+
+
+def _matcher(policy: Policy, folder: str) -> Callable[[str, str], bool]:
+    """Is this name in this folder private? Both are given as `_comparable` writes them."""
     names, places = [], []
     for pattern in dict.fromkeys((*PRIVATE_PATHS, *policy.private_paths)):
         for wanted in _patterns(pattern):
@@ -188,19 +213,49 @@ def private_inside(policy: Policy, folder: str) -> set[str]:
                 places.append(translate(wanted))
     name_match = re.compile("|".join(names)).match
     place_match = re.compile("|".join(places) or r"(?!)").match
-    found = set()
-    for directory, folders, files in os.walk(folder):
-        inside = _comparable(directory).rstrip("/")
-        for name in (*folders, *files):
-            tail = _comparable(name)
-            full = f"{inside}/{tail}"
-            if name_match(tail) or place_match(full) or place_match(f"{full}/"):
-                real = os.path.realpath(os.path.join(directory, name))
-                # A link can lead to a system file that programs need, such as a certificate.
-                if real.startswith(folder.rstrip(os.sep) + os.sep):
-                    found.add(real)
-        folders[:] = [name for name in folders if os.path.join(directory, name) not in found]
-    return found
+
+    def is_private(inside: str, name: str) -> bool:
+        full = f"{inside}/{name}"
+        return bool(name_match(name) or place_match(full) or place_match(f"{full}/"))
+
+    return is_private
+
+
+def linked_private(policy: Policy, paths: Iterable[str], folder: str) -> str | None:
+    """The first of these files that is a private file under a second name (a hard link).
+
+    Nothing in the file's own name or place shows it. So the private files are looked up in
+    `folder` and in the user's usual places for keys, and compared by their number on the disk.
+    """
+    wanted: dict[tuple[int, int], str] = {}
+    for path in paths:
+        with suppress(OSError, ValueError):
+            about = os.stat(path)
+            if stat.S_ISREG(about.st_mode) and about.st_nlink > 1:
+                wanted[about.st_dev, about.st_ino] = path
+    if not wanted:
+        return None  # almost always
+    places = {os.path.realpath(folder)}
+    for pattern in (*PRIVATE_PATHS, *policy.private_paths):
+        start = os.path.dirname(re.split(r"[*?\[]", os.path.expanduser(pattern))[0])
+        if os.path.isabs(start) and start not in (os.sep, os.path.expanduser("~")):
+            places.add(os.path.realpath(start))
+    for place in places:
+        is_private = _matcher(policy, "")
+        seen = 0
+        for directory, folders, files in os.walk(place):
+            folders[:] = [name for name in folders if name not in ("node_modules", ".git")]
+            seen += len(files)
+            if seen > MOST_FILES:
+                break
+            inside = _comparable(directory).rstrip("/")
+            for name in files:
+                if is_private(inside, _comparable(name)):
+                    with suppress(OSError):
+                        about = os.stat(os.path.join(directory, name))
+                        if (about.st_dev, about.st_ino) in wanted:
+                            return wanted[about.st_dev, about.st_ino]
+    return None
 
 
 def on_every_drive(pattern: str) -> bool:

@@ -168,3 +168,32 @@ def test_a_large_message_does_not_stall() -> None:
     assert KNOWN.find({"file": text}) is None
     assert time.monotonic() - started < 5
     assert KNOWN.find({"file": text + KEY}) == "DEMO_TOKEN"  # past the part that is decoded
+
+
+@pytest.mark.parametrize(
+    "encoding", ["utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "utf-32", "utf-8"]
+)
+def test_a_key_file_saved_by_a_windows_editor(tmp_path: Path, encoding: str) -> None:
+    file = tmp_path / ".env"
+    file.write_bytes(f"API_TOKEN={KEY}\n".encode(encoding))
+    assert load_known({}, [file]).find(f"see {KEY}") == ".env"
+
+
+def test_one_damaged_letter_does_not_hide_the_other_keys(tmp_path: Path) -> None:
+    file = tmp_path / ".env"
+    file.write_bytes(b"NAME=caf\xe9\nAPI_TOKEN=" + KEY.encode())
+    assert load_known({}, [file]).find(KEY) == ".env"
+
+
+@pytest.mark.parametrize("zero", ["\u0660", "\u06f0", "\u0966", "\uff10"])
+def test_a_key_with_its_digits_in_another_script(zero: str) -> None:
+    other = "".join(chr(ord(zero) + int(sign)) if sign.isdigit() else sign for sign in KEY)
+    assert other != KEY
+    assert KNOWN.find({"text": f"\u06cc\u06c1 {other} \u06c1\u06d2"}) == "DEMO_TOKEN"
+    assert KnownSecrets([("PIN_TOKEN", other)]).find(KEY) == "PIN_TOKEN"
+
+
+def test_ordinary_urdu_text_is_not_a_key() -> None:
+    assert (
+        KNOWN.find("\u0645\u0631\u06cc\u0636 \u06f1\u06f2\u06f3\u06f4\u06f5 \u0622\u062c") is None
+    )
