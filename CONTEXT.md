@@ -42,12 +42,17 @@ Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has
 | 7 | Three-way check: said, declared, done | #99, [ADR-017](docs/decisions/ADR-017-three-way-check.md) |
 | 8 | Updates, rollback and a sandbox for local MCP servers | #100, [ADR-018](docs/decisions/ADR-018-updates-rollback-sandbox.md) |
 | 9 | Test kit for F1 to F8 | #101, [`docs/TEST_KIT_GUIDE.md`](docs/TEST_KIT_GUIDE.md) |
-| 10 | Honest work finishes: closed room, one list, record limit, report | its own pull request, [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md) |
+| 10 | Honest work finishes: closed room, one list, record limit, report | #103, [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md) |
 | Dashboard | Plain words for everyday users; stages 4 to 9; the fixes of 2 January | #95, then the last pull request (`t34-dashboard-stages`) |
 
 **What it means for the skills side**
 1. **Open fault, please fix:** a program that a skill leaves running is now and then recorded as `bash` (`src/cim/skills/scoped.py`, `run_script_scoped`). Cause, steps, suggested patch and the test that confirms it: #92, "For Fasih". Proof: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10.
-2. **If Fasih has skills code that is not pushed yet:** commit it locally, merge the current branches into it, put the fix in, run the skills tests, then push. #92 has the steps.
+2. **First, please review the code that is only on Fasih's laptop** (asked by Hamza on 2 January). Do this before you merge or push anything:
+   - **Find all of it:** `git status`, `git stash list`, `git branch -vv` and `git log --branches --not --remotes --oneline`, in every copy of the project. Save it first in a local branch, and delete nothing.
+   - **Compare it with GitHub's newest code,** the branch `t24-closed-room` (#103). It holds all stages. `src/cim/skills/` is unchanged there since `main`, but the shared code in `common/` is not.
+   - **For each part, say one of three things, with the reason:** it can be merged as it is, it needs changes first (which ones), or GitHub's version is better. Try the merge in a separate local branch and run the skills tests there, before and after.
+   - **Write the result in your part of this file,** then push what is good as its own branch and pull request. Put the fix of point 1 in. #92 has more steps.
+   - **Keep the F5 attacks out of it.** Nobody on Hamza's side may see them before that test.
 3. **Proposed:** record which files a script reads (first part of [T-30](progress/tasks/T-30.md)). Without it, split attacks 1 and 5 are missed when the read is hidden in a script.
 4. **Proposed:** `cim skills exec` uses the shared rules and the session mark: set the mark **before** private data is handed over, and ask `decide()` before a script runs. After a private read a script is held, unless its rule says `fixed_places = true`.
 5. **Please answer in #94:** do `folders`, `programs` and `version` fit what skills need, and is it right for skill runs that the mark never ends by itself?
@@ -140,7 +145,7 @@ Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has
 
 - **Every test run again on 2 January** on Hamza's laptop: Windows 1,209 passed, 0 failed, 75 skipped (without the skills tests); Linux 1,466 passed, 0 failed, 0 skipped. The fixes are in the last pull request ([`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), overview). **For you:** two tests on your side changed, the heartbeat test in `tests/common/test_watchdog.py` and the heartbeat setting in `tests/sys/test_t13_pipeline.py`. Do they still test what you want? No file in `src/cim/skills/` was changed.
 - **Stage 10: honest work finishes** (branch `t24-closed-room`, [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md)): on Linux a command of the agent gets private files or the internet, never both. What a person has to judge goes on one list (`cim rules review`), and a yes counts once. `cim report` tells what happened. **For you:** a skill's script that the agent starts with its shell tool also gets a room, so the cases your half should stop (attacks 1 and 5 with a hidden read) no longer leak in the lab. `cim skills exec` has no room. Contract 1.5.0 needs your review. No file in `src/cim/skills/` was changed.
-- **The future tasks are listed** in [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9. **Please answer the four questions** in [`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md): should CIM check every order of events, should it limit money, should the skills side record more of what a skill does, and should Defender scan new tools? Nothing of it is built, except a part of the third that only uses data CIM already has.
+- **The future tasks are listed** in [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9. **Please answer the five questions, after deep research on each,** in [`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md): should CIM check every order of events, should it limit money, should the skills side record more of what a skill does, should Defender scan new tools, and should the agent be kept from reading CIM's own records? Nothing of it is built, except a part of the third that only uses data CIM already has.
 
 **What I want from Fasih**
 1. **Review the pull requests in merge order, starting with #90**, because each builds on the one before. For #90, say above all whether you agree with ADR-010.

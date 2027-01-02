@@ -1,10 +1,19 @@
-# Four questions for Fasih: every order of events, money limits, visible reasons and a Defender scan
+# Five questions for Fasih
+
+Every order of events, money limits, visible reasons, a Defender scan, and the agent reading CIM's own records.
 
 - **From:** Hamza, 2 January 2027
-- **Nothing of this is built.** Hamza wants your answer first, because all four touch shared code or the skills side. One small part of question 3 is Hamza's own and is being built separately.
+- **Nothing of this is built.** Hamza wants your answer first, because all five touch shared code or the skills side. One small part of question 3 is Hamza's own and is being built separately.
 - AI-drafted; not yet verified by H or F.
 
 **Please answer with yes, later or no for each,** in the stage 10 pull request or in your part of `CONTEXT.md`.
+
+**Please research each question deeply before you decide.** Hamza asks for this. Our arguments and suggestions come from our own short research and can be wrong or miss something. For each answer, please write down:
+
+- what you read, with links, and what speaks against our suggestion,
+- whether others have built it, and what happened,
+- what it would cost in your code, in delay and in time before April, and
+- your decision and the reason for it.
 
 ## 1. Should CIM check every possible order of events?
 
@@ -87,3 +96,22 @@ Held payments would go on the same list as everything else. If CIM cannot read t
 **Hamza's side suggests: not now.** If it comes later, then as an optional extra that only warns: it says "no known virus found", "found" or "not checked", deletes nothing, and the user decides.
 
 **How sure is this?** No study of Defender alone was found, and nothing was tried on Windows. Most sources were read as summaries, so open them before you quote a number: [the study with 36 people](https://www.usenix.org/system/files/conference/usenixsecurity25/sec24winter-prepub-678-lit.pdf), [VirusTotal](https://blog.virustotal.com/2026/10/from-automation-to-infection-part-iii.html).
+
+## 5. Should CIM keep the agent from reading CIM's own records?
+
+**The problem.** The agent may look at what CIM wrote down. In a trial with the real hook in blocking mode, `cim report`, `cim events` and opening the record file were all allowed. Until now this was on purpose: the agent cannot change the records, only look. But an agent that was misled could learn what CIM noticed, and what it did not.
+
+**Three ways. They can be combined:**
+
+1. **The hook refuses the reading:** these commands, and opening the record file. The user still can, in their own terminal and on the dashboard. Small. It does not stop a program that CIM cannot see through, except in a closed room, where the records are hidden already.
+2. **The records belong to another Linux user.** Then the system refuses, whatever the agent starts. ADR-018 has this as an option. It is the stronger wall, but needs a set-up with administrator rights, and the hook then needs a small helper command to write its marks.
+3. **CIM tells the agent less.** A refusal says what to do next, and the full reason is only for the user. Much of this is so already.
+
+| | |
+|---|---|
+| **For it** | A misled agent cannot check what CIM saw and adjust to it. The records can also tell private things, such as which files were read |
+| **Against it** | An agent that helps the user with CIM can no longer explain an alert, and the skills side's own commands may need the same rule. CIM cannot hide that it is running, so it must stay safe even when it is noticed |
+| **Size** | The first way is small, in the shared agent hook. The second is medium |
+| **What we need from you** | Which of your commands and files show records (`python -m cim.skills board`, for example), and whether an agent has a good reason to read them |
+
+**Hamza's side suggests: yes, the first way,** and the second one as the stronger choice on Linux.

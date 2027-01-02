@@ -78,7 +78,8 @@
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
 | **Review and merge stages 1 to 9 and the dashboard**, in the order above | Fasih | Waiting |
 | **Stage 10:** closed room, one approval list, record limit, "What happened?" report | Fasih | Waiting for review |
-| **Four questions:** check every order of events? Limit money? Record more of what a skill does? Scan new tools with Defender? ([`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Fasih | Waiting for an answer |
+| **Review of the code that is only on Fasih's laptop:** what can be merged, what needs changes, where GitHub's version is better (`CONTEXT.md`, note for Fasih's assistant) | Fasih | Asked on 2 January |
+| **Five questions, after deep research:** check every order of events? Limit money? Record more of what a skill does? Scan new tools with Defender? Keep the agent from reading CIM's records? ([`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Fasih | Waiting for an answer |
 | A program that a skill leaves running is now and then recorded as `bash` (`docs/TEST_FAILURES.md`, entry 10) | Fasih | Open; a tested patch is in #92 |
 | `cim watch` can restart a healthy skills watcher when a scan takes more than 30 seconds (entry 41) | Fasih | Open; suggestion in the entry |
 | The skills half: record file reads, use the shared rules and the session mark (T-30) | Fasih | Proposed |
