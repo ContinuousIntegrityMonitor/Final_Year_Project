@@ -12,6 +12,8 @@ What it holds back:
 - a server that uses the user's model (sampling) or questions the user (elicitation), asked in
   the old way (its own request) or the new one (a result marked ``input_required``)
 - anything CIM cannot read or cannot match to a request, because a client might read it
+- in enforcing mode, what ``cim.mcp.sending`` holds: a call outside the approved rules, sending
+  after a private read, and a known password or key on its way out (T-29 part 2, ADR-015)
 
 The first version seen is trusted, as in watching mode. When a check itself fails, the message
 is held. The text of a refusal never repeats words chosen by the server: the agent reads it.
@@ -29,6 +31,7 @@ from typing import Any, Literal, Protocol
 
 from cim.mcp.framing import Direction
 from cim.mcp.inventory import hashable
+from cim.mcp.sending import SendRules
 
 Part = Literal["tools", "prompts", "resources", "resource_templates", "startup", "prompt_text"]
 Entries = Mapping[str, Any]
@@ -66,6 +69,12 @@ REASONS: dict[str, str] = {
     "server_asks": "a request from the server to use the model or question the user",
     "not_recorded": "a message that CIM could not record",
     "check_failed": "a message that CIM could not check",
+    "no_rule": "a tool that has no approved rule",
+    "bad_rules": "a call, because the rules file could not be read",
+    "rule_changed": "a tool that changed after its rule was approved",
+    "new_place": "a call to a place that is not approved",
+    "send_after_private_read": "a call that could send private data that was read earlier",
+    "known_secret": "a message that contains a password or key",
 }
 
 
@@ -208,8 +217,9 @@ class _Refuse(Exception):
 class Guard:
     """The checks for one server. Safe to use from several threads."""
 
-    def __init__(self, approvals: Approvals) -> None:
+    def __init__(self, approvals: Approvals, rules: SendRules | None = None) -> None:
         self._store = approvals
+        self._rules = rules
         self._lock = threading.RLock()
         self._approved: dict[Part, dict[str, str]] = {}
         self._held: dict[Part, dict[str, str]] = {}  # name -> digest of the version offered
@@ -265,6 +275,7 @@ class Guard:
     def _client_message(self, body: dict[str, Any], session: str, added: list[_Key]) -> None:
         _check_envelope(body)
         if "method" not in body:
+            self._check_rules(body)
             return  # an answer to something the server was allowed to ask
         method = body["method"]
         if not isinstance(method, str) or "result" in body or "error" in body:
@@ -279,6 +290,7 @@ class Guard:
             self._check_held("prompts", asked.get("name"))
         elif method == "resources/read":
             self._check_held("resources", asked.get("uri"))
+        self._check_rules(body)
         if "id" not in body:
             return
         if not _is_id(body["id"]):
@@ -288,6 +300,16 @@ class Guard:
             raise _Refuse("duplicate_id", method)
         self._pending[key] = _Pending(method, asked)
         added.append(key)
+
+    def _check_rules(self, body: dict[str, Any]) -> None:
+        held = self._rules.client(body, self._version) if self._rules is not None else None
+        if held is not None:
+            raise _Refuse(held.reason, held.subject)
+
+    def _version(self, tool: str | None) -> str | None:
+        """The digest a rule is tied to: of one tool, or of the whole tool list."""
+        tools = self._approved_part("tools") or {}
+        return entry_digest(tools) if tool is None else tools.get(tool)
 
     def _check_call(self, name: object) -> None:
         if not isinstance(name, str) or not name:
@@ -382,6 +404,8 @@ class Guard:
         self, body: dict[str, Any], session: str, verdict: Verdict, raw: bytes
     ) -> dict[str, Any]:
         _check_envelope(body)
+        if self._rules is not None:
+            self._rules.server(body)
         if "method" in body:
             method = body["method"]
             if not isinstance(method, str) or "result" in body or "error" in body:

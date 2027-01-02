@@ -60,16 +60,17 @@ from cim.mcp.framing import Direction, parse_frame
 from cim.mcp.guard import REASONS, Blocked, Guard, Verdict
 from cim.mcp.inventory import hashable, sha256_canonical, write_inventory
 from cim.mcp.journal import Entry, Journal, leftovers
+from cim.mcp.sending import SendRules
 
 Outcome = Literal["ok", "error", "timeout"]
 Clock = Callable[[], int]
-Mode = Literal["watch", "block"]
+Mode = Literal["watch", "block", "enforce"]
 
 
 def read_mode(text: str) -> Mode:
     """A spelling mistake must not quietly switch blocking off."""
-    if text not in ("watch", "block"):
-        raise ValueError(f"mode must be 'watch' or 'block', not {text!r}")
+    if text not in ("watch", "block", "enforce"):
+        raise ValueError(f"mode must be 'watch', 'block' or 'enforce', not {text!r}")
     return cast(Mode, text)
 
 
@@ -82,6 +83,7 @@ class ProxyConfig:
     origin: str = "vm-mon"
     root: str = "unknown"
     mode: Mode = "watch"
+    upstream: str | None = None  # the address of a remote server
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ProxyConfig:
@@ -511,7 +513,7 @@ class StoreSink:
         elif isinstance(event, ToolsSnapshot):
             tools = hashable(event.tools)
             pin = pinned_tools(self._store, self._config.server_id)
-            if pin is None and self._config.mode == "block":
+            if pin is None and self._config.mode != "watch":
                 return  # only the guard may trust a list, and it did not trust this one
             if pin is None:
                 result = write_inventory(
@@ -1010,9 +1012,12 @@ def allow_call(body: dict[str, Any]) -> bool:
 
 def make_guard(config: ProxyConfig) -> Guard | None:
     """The checks for one server, or None in watching mode."""
-    if config.mode != "block":
+    if config.mode == "watch":
         return None
-    return Guard(StoreApprovals(config.db, config.server_id, config.origin, _utc_now))
+    rules = None
+    if config.mode == "enforce":
+        rules = SendRules(config.db, config.server_id, upstream=config.upstream)
+    return Guard(StoreApprovals(config.db, config.server_id, config.origin, _utc_now), rules)
 
 
 def check_client(

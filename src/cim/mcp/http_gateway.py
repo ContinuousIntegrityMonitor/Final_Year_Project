@@ -83,7 +83,14 @@ class GatewayRoute:
     authorization_env: str | None = None
 
     def proxy_config(self, db: Path, mode: Mode = "watch") -> ProxyConfig:
-        return ProxyConfig(db=db, server_id=self.id, origin=self.origin, root=self.root, mode=mode)
+        return ProxyConfig(
+            db=db,
+            server_id=self.id,
+            origin=self.origin,
+            root=self.root,
+            mode=mode,
+            upstream=self.upstream,
+        )
 
 
 @dataclass(frozen=True)
@@ -617,7 +624,9 @@ def make_handler(
 
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length > 0 else b""
-            session = sessions.setdefault(server_id, _RouteSession(route, config.db, config.mode))
+            session = sessions.get(server_id) or sessions.setdefault(
+                server_id, _RouteSession(route, config.db, config.mode)
+            )
             header_map = {k: v for k, v in self.headers.items()}
             capture_session = _capture_session_key(header_map)
             if session.guard is None:

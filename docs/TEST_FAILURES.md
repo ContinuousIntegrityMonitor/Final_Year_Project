@@ -30,6 +30,125 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
+| 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
+| 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
+| 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
+| 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
+
+## 59. On Windows, the added delay was over the limit (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_the_added_delay_is_small` on Windows, on the stage 8 branch: 108.4 ms, and 95.8 ms when repeated alone. The limit is 50 ms. It had passed there on two earlier commits the same day |
+| **Cause** | **Likely, not proven:** for every path in a message, CIM looked up where the home folder really is once for each private rule that starts with `~`. That made 24 of the 26 lookups per message needless. On Windows a lookup may be slow; it has not been measured there yet |
+
+**What we ruled out.** The fix of entry 54 did not cause it. In the cloud the versions before and after it do the same work per message (26 lookups, 64 comparisons) and take the same time, about 2.8 ms.
+
+**What we did next.** The home folder is now looked up once for each path that is checked: 4 lookups per message instead of 26. The answer is not kept for the next path, so a home folder that moves, or a link that changes, is seen at once. The test and its limit did not change.
+
+**Proof so far.** With a pause of 3.5 ms added to each lookup, to imitate a slow disk, the check took 100 ms before and 18 ms now. New tests count the lookups and move the home folder between two checks.
+
+**What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
+
+## 54. On Windows, a private folder rule without a drive protected nothing (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_a_quoted_private_path_with_spaces_is_held`, both variants, on Windows: 45 passed, 2 failed, the same 3 of 3 times alone |
+| **Cause** | **Proven:** CIM turned the path into `D:/data/patients/...`, while the rule said `/data/patients/ali khan/*`. The two never matched. This was a real gap: the rule protected nothing, and CIM did not say so |
+
+**What we did next.** On Windows, a private rule that starts with `/` or `\` and names no drive now protects that folder on every drive (`private_match`).
+
+The agent hook compares folders in its own code (`_folder_holds`, for a search through a whole folder), so we checked it too. It had the same gap and a second fault: with the project on `D:` and the user's `.ssh` folder on `C:`, the check broke off with an error. Going by the code, the hook then reports that its own check failed, for an honest search as well. Both are fixed.
+
+**Allowed folders stay strict.** The three-way check of stage 7 and the sandbox of stage 8 do not use this rule, so an allowed folder without a drive does not open that folder on every drive. The rules page only shows the paths and compares none.
+
+**Proof that it works.** The new tests use Windows' own path rules on Linux too. With the old code 4 of them fail in `test_policy.py` and 5 in `test_folders.py`; with the fix all pass.
+
+**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`.
+
+## 53b. A test's network path was no network path on Windows (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_a_private_file_written_as_a_network_path_is_held`, first run on Windows: 38 passed, 1 failed |
+| **Cause** | **Proven:** the test was wrong, not CIM. It put a `/` in front of the home folder. On Linux that gives `//home/...`, which can also be read as a network address. On Windows it gave `/D:\...`, which names a file on the same PC, so nothing was sent anywhere and nothing had to be held |
+
+**What we did next.** The test now builds a path with two slashes on both systems. It also checks `//localhost/D$/...` and `\\localhost\D$\...`, the two real Windows spellings. The expected answer did not change.
+
+**Proof that it works.** All three spellings are held on Linux. For Windows we read the code: `private_match` calls every path that starts with two slashes private, and `find_places` reads the first name in it as a place.
+
+**What remains.** The rerun on Windows.
+
+## 53a. On Windows, a file's path was taken for a secret (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_known.py::test_values_come_from_variables_and_files`, first run on Windows: 67 passed, 1 failed, the same when repeated alone |
+| **Cause** | **Proven:** a variable such as `GOOGLE_APPLICATION_CREDENTIALS` often holds only the path of a file. CIM leaves such a value out when the file exists, but it knew only paths that start with `/`, `~` or `./`. So it protected `D:\...\.env` like a password. This was a false alarm, not a missed secret |
+
+**What we did next.** `known.py` now also knows drive letters, `.\`, `..\` and `../`. The file must still exist, so a real secret that only looks like a path stays protected. On Windows, CIM does not look up a network path such as `\\host\share`: looking would contact that computer, and the value can come from a downloaded project. It stays protected, which can cause a false alarm.
+
+We looked for the same mistake in the rest of stage 5 and found three gaps in `sending.py`, all closed:
+- `%userprofile%` in small letters, `%HOMEDRIVE%%HOMEPATH%` and PowerShell's `$env:USERPROFILE` were not read as the home folder.
+- A private path with a space in it, inside quotes in a command, was not recognised. Windows user names often have a space.
+- On Linux, `file:///C:/../` in front of a private path hid it.
+
+`places.py` had no such mistake.
+
+**Proof that it works.** The new tests run on Linux too. With the old code they fail; with the fix they pass.
+
+**What remains.** The rerun on Windows.
+
+## 22. A test expected CIM to allow packing a private file (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | Two tests of attack 5 in `tests/mcp/test_hook_and_proxy.py`, first run after joining stages 2 to 5 |
+| **Cause** | **Proven:** the test was wrong, not CIM. `zip` is a program CIM does not know, so in one command it could read the key and send it. The agent hook holds that unless the user approved the program |
+
+**What we did next.** The behaviour stays. The tests now check both cases: held without an approval, and allowed when a rule lists `zip`. In the second case the packed file still cannot be sent to a place that is not approved.
+
+**Proof that it works.** All tests in the file pass. The only difference between "held" and "allowed" is the rule.
+
+**What remains.** Honest packing of private files needs an approval once. Count this in the evaluation of honest work.
+
+## 21. The secret scan took a made-up key for a real one (29 December 2026)
+
+| | |
+|---|---|
+| **Check** | `gitleaks`, which GitHub also runs: 2 findings, rule `generic-api-key` |
+| **Cause** | **Proven:** the tests need a value that looks like a key, in `test_known.py` and `test_sending.py` |
+
+**What we did next.** Both lines carry the scanner's own mark, `gitleaks:allow`. The value was made up and opens nothing.
+
+**Proof that it works.** The same scan now reports no leaks in `src` and `tests`.
+
+## 20. A resource name was taken for a computer's address (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sending.py::test_other_requests_need_the_rule_of_the_server`, 3 of 3 variants |
+| **Cause** | **Proven:** `notes://1` names an entry inside a server, but CIM read `1` as a computer's address. Honest reading of a resource was held as "a place that is not approved" |
+
+**What we did next.** Outside web addresses, a name now counts as a place only when it looks like a real address, with a dot or a colon in it (`find_places`).
+
+**Proof that it works.** With the fix switched off, the tests fail again; with it on, they pass.
+
+**What remains.** A one-word computer name behind an unusual scheme, such as `ssh://backup`, is not seen as a place. After a private read such a call is still held, because its place is not known.
+
+## 19. A key split over two fields was not found (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_known.py::test_a_key_split_over_two_fields_is_found` |
+| **Cause** | **Proven:** all texts of a call are joined before the search, and the name of the second field ended up between the two halves of the key |
+
+**What we did next.** All values are now joined first, and the field names come after them.
+
+**Proof that it works.** With the fix switched off, the test fails again; with it on, it passes.
+
+**What remains.** Halves sent in the wrong order, or in two separate calls, are not found this way. After a private read, the session mark holds them when the place is not approved.
 
 ## 18. A key read with `Monitor` did not mark the session (30 December 2026)
 

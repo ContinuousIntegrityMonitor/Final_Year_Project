@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ntpath
+import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -230,6 +233,40 @@ def test_a_link_to_a_private_file_is_private(policy: Policy, home: Path) -> None
     assert private_match(policy, link) == "~/.ssh/*"
 
 
+def test_the_home_folder_is_looked_up_once_per_path(
+    policy: Policy, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    looked = []
+    follow = os.path.realpath
+
+    def counted(path: str) -> str:
+        looked.append(path)
+        return follow(path)
+
+    monkeypatch.setattr("os.path.realpath", counted)
+    assert private_match(policy, "notes.txt", cwd=home) is None
+    assert looked.count(str(home)) == 1
+
+
+def test_a_home_folder_that_moves_stays_private(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second, link = tmp_path / "first", tmp_path / "second", tmp_path / "me"
+    for folder in (first, second):
+        (folder / ".ssh").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(link))
+    monkeypatch.setenv("USERPROFILE", str(link))
+    try:
+        link.symlink_to(first, target_is_directory=True)
+    except OSError:
+        pytest.skip("this system does not allow links")
+    assert private_match(Policy(), first / ".ssh" / "config") == "~/.ssh/*"
+    link.unlink()
+    link.symlink_to(second, target_is_directory=True)
+    assert private_match(Policy(), second / ".ssh" / "config") == "~/.ssh/*"
+    assert private_match(Policy(), link / ".ssh" / "config") == "~/.ssh/*"
+
+
 @pytest.mark.parametrize("path", [r"\\host\share\x", "//host/share/x", r"\\?\C:\x"])
 def test_a_windows_network_path_is_private_without_opening_it(
     policy: Policy, monkeypatch: pytest.MonkeyPatch, path: str
@@ -240,3 +277,35 @@ def test_a_windows_network_path_is_private_without_opening_it(
     monkeypatch.setattr("cim.common.policy._WINDOWS", True)
     monkeypatch.setattr("os.path.realpath", opened)
     assert private_match(policy, path) == NETWORK_PATH
+
+
+@pytest.fixture
+def windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows' own path rules, also when the tests run on Linux."""
+    monkeypatch.setenv("USERPROFILE", r"C:\Users\me")
+    monkeypatch.setattr("cim.common.policy._WINDOWS", True)
+    monkeypatch.setattr("cim.common.policy.os", SimpleNamespace(path=ntpath))
+
+
+@pytest.mark.usefixtures("windows")
+@pytest.mark.parametrize(
+    ("pattern", "path", "private"),
+    [
+        ("/data/patients/*", r"D:\data\patients\ali khan\notes.txt", True),
+        ("/data/patients/*", "c:/Data/Patients/ali.txt", True),
+        ("/data/patients/*", r"D:\data\patients", True),
+        (r"\data\patients\*", r"E:\data\patients\ali.txt", True),
+        ("/data/patients/*", r"D:\old\data\patients\ali.txt", False),
+        ("/data/patients/*", r"D:\data\patients-list.txt", False),
+        ("D:/data/patients/*", r"D:\data\patients\ali.txt", True),
+        ("D:/data/patients/*", r"E:\data\patients\ali.txt", False),
+        ("*/patients/*", r"D:\data\patients\ali.txt", True),
+        ("~/patients/*", r"C:\Users\me\patients\ali.txt", True),
+        ("~/patients/*", r"D:\Users\me\patients\ali.txt", False),
+    ],
+)
+def test_a_private_path_without_a_drive_counts_on_every_drive(
+    pattern: str, path: str, private: bool
+) -> None:
+    found = private_match(Policy(private_paths=(pattern,)), path, cwd=Path("C:/work"))
+    assert found == (pattern if private else None)
