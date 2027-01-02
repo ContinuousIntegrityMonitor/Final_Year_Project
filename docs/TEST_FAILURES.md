@@ -2,7 +2,39 @@
 
 One entry for each real failure: why it happened, what we did, what fixed it, and how we know it works again. Newest first; the numbers never change. A cause is called **proven** only when we could switch the failure on and off. Otherwise it says **suspected** or **unknown**.
 
-AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet verified by H or F.
+AI-drafted by Hamza's assistant, 29 December 2026, last updated 2 January 2027; not yet verified by H or F.
+
+## Overview, 2 January 2027
+
+Every test that had failed or been skipped was run again on Hamza's laptop, on the newest version (all stages and the dashboard, `b530aab`, and today's fixes on top of it).
+
+| Run | First result | After today's corrections |
+|---|---|---|
+| Windows, every shared and MCP test file | 1,183 passed, 15 failed (entry 61), 75 skipped | The 15 pass |
+| The 75 tests that Windows skips, in Linux | All passed | |
+| The skills tests, in Linux with systemd and strace, which the cloud lacks | 182 passed, none skipped | |
+| The whole-pipeline test, in Linux | | 5 of 5 runs passed (entry 41) |
+| The rest of the suite, in the Linux container | 10 sandbox tests failed (entry 62) | The 10 pass |
+| The added delay on battery with a busy disk, Windows | Old version failed 3 of 3 runs | Passed 3 of 3 runs (entry 59) |
+
+**Why Windows skips 75 tests:** 44 use a stand-in agent or paths that need `sh`. 22 test the sandbox, which exists only on Linux. The other nine need something Windows does not have or a special way to start: links, named pipes, the executable bit, the `script` command, the closed lab (2), the systemd unit, a git checkout and coverage switched on.
+
+**What is being worked on now**
+
+| Work | State |
+|---|---|
+| Stages 1 to 9 of the build plan and the dashboard | Written. In pull requests or waiting to be pushed; nothing of it is merged |
+| Today's fixes (entries 3, 42, 43, 59, 61 and 62, and the test of entry 41) | On the local branch `t34-laptop-fixes`, on top of the dashboard branch. Not pushed |
+| Stage 10 | Not started. It has to deal with entry 50 before Fasih's final test runs |
+
+**What is still open**
+
+| Where | What | Who |
+|---|---|---|
+| Entry 10 | A program that a skill leaves running is now and then recorded as `bash`. A tested patch is in the stage 2 pull request | Fasih |
+| Entry 41 | `cim watch` can restart a healthy skills watcher when one scan takes more than 30 seconds | Fasih |
+| Entry 50 | CIM misses the target of test F2: one leak, three honest tasks held | Hamza, stage 10 |
+| Entry 52 | The sandbox fix for GitHub's machine has not run there yet | After the next push |
 
 | No. | What failed | Cause | Fix | Status |
 |---|---|---|---|---|
@@ -10,7 +42,7 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 2a | Same demo in the overloaded run | Same demo; the older code really lost those calls | Stage 1 (ADR-011) | Fixed, `233408a` and `f7ff3b3` |
 | 2b | Skills watcher heartbeat, overloaded run | Suspected: the PC was too busy | None | Passed since; can come back on a busy PC |
 | 2c | Benign skills corpus test, overloaded run | Details not kept; probably entry 10 | Entry 10 | See entry 10 |
-| 3 | Three demo tests on Windows | Proven: the console cannot print some characters | Set `PYTHONUTF8=1` | Open: the script itself is unchanged |
+| 3 | Three demo tests on Windows | Proven: the console cannot print some characters | The script replaces a character the console does not know | Fixed, 2 January 2027; passed on Windows |
 | 4 | GitHub's style check on PR 91 | Proven: two versions of ruff | Same version in both places | Fixed, `3e01cac` |
 | 5 | Four programs writing at once | Proven: one writer kept missing its turn | Look for the lock far more often | Fixed, `c628429`; a better chance, not a queue |
 | 6 | Chain check called a healthy store broken | Proven: read and counted at two moments | One read transaction | Fixed, `b0a64b3` |
@@ -48,9 +80,9 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 38 | The setup script failed with `--help` | Proven: it took it for a user name | It prints how to use it | Fixed, stage 8 |
 | 39 | The approval test at the terminal failed in every full run | Proven: test and program checked the passphrase at different costs | The test uses the program's cost | Fixed, stage 8 |
 | 40 | One of four writers got too few turns, on GitHub | Proven: a writer that has just saved can take the lock again at once | Writers now queue for their turn | Fixed on the stage 2 branch |
-| 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
-| 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
-| 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
+| 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | The test's heartbeat is 5 s instead of 1 s. In CIM: suggested below | Test fixed, 2 January 2027; **open for very slow scans** |
+| 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | The test waits for the second scan | Fixed, 2 January 2027; Fasih to review |
+| 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | More time for the shutdown, same 50 ms limit | Fixed, 2 January 2027 |
 | 44 | Two honest tasks failed only in the test kit | Proven: the lab's website was on the same computer, and the sandbox refuses that | The website is on a second private network | Fixed, stage 9 |
 | 45 | A sandbox now and then did not start in the test kit | Proven: labs running side by side shared one `/tmp` | A `/tmp` for each lab | Fixed, stage 9 |
 | 46 | The rival mcpsum blocked honest sending, and looked better on attacks | Proven: the lab used HTTP, and mcpsum's sandbox passes only HTTPS | The lab uses HTTPS | Fixed, stage 9 |
@@ -60,17 +92,43 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 50 | CIM misses the target of test F2 | Seen in the test kit: one leak, and three honest tasks held | None yet | **Open** |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is kept and saved a moment later | Fixed, stage 7; one limit stays |
 | 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
-| 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
-| 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
+| 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; passed on Windows on 2 January 2027 |
+| 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; passed on Windows on 2 January 2027 |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
 | 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
-| 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
+| 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; passed on Windows on 2 January 2027 |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
 | 57 | The test kit could not end a hanging program on Windows | Proven: it used two system calls that exist only on Linux | Windows' own `taskkill` ends the program and what it started | Fixed, stage 9; passed on Windows |
 | 58 | The dashboard did not say what a held step was | Proven: it read the wrong field of the alert | It reads the field the agent hook writes | Fixed, on the dashboard branch |
-| 59 | On Windows, the added delay was over 50 ms | Two causes: the home folder was looked up 24 times per message, and since stage 7 each message waited for its use count | Looked up once per path; the count is saved after the message has gone on | Changed, in stages 5 and 7; the laptop has not run the second change yet |
+| 59 | On Windows, the added delay was over 50 ms | Three causes: the home folder was looked up 24 times per message, since stage 7 each message waited for its use count, and each of some 250 decoded pieces was searched for secrets on its own | Looked up once per path; the count is saved later; all pieces of a layer are searched at once | Fixed, 2 January 2027; passed on the laptop on battery with disk work |
 | 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; on the laptop 4 of 5 passed, the fifth was entry 41 |
+| 61 | 15 tests of the agent hook, on Windows | Proven: the tests compared paths letter by letter, and one test's name was too long for Windows | Tests corrected; CIM was right | Fixed, 2 January 2027 |
+| 62 | Ten sandbox tests in the laptop's Linux container | Proven: they looked for Python only in `/usr/bin` | The tests find the system's Python | Fixed, 2 January 2027 |
+
+## 62. Ten sandbox tests failed in the laptop's Linux container (2 January 2027)
+
+| | |
+|---|---|
+| **Tests** | Ten tests in `tests/mcp/test_sandbox.py`. None of them starts the real sandbox |
+| **What we saw** | `no such program: /usr/bin/python3` |
+| **Cause** | **Proven, in the tests:** the container keeps Python in `/usr/local/bin`. This file had been run only in Ubuntu itself and in the cloud, where it is in `/usr/bin` |
+
+**Fix.** The tests look for the system's Python in both places. CIM was not changed.
+
+**Proof that it works.** In the container all tests of that file pass except the 12 that need the real sandbox, which are skipped there. In Ubuntu, with the sandbox installed, all 34 pass.
+
+## 61. 15 tests of the agent hook failed on Windows (2 January 2027)
+
+| | |
+|---|---|
+| **Tests** | `tests/hook/test_command.py` (10 cases of `test_the_key_is_found`, and `test_written_files`) and 4 cases of `test_what_is_not_understood_is_an_error` in `tests/hook/test_payload.py` |
+| **Failed on** | Windows, Hamza's laptop, `b530aab`. These two files had never been run on Windows |
+| **Cause** | **Proven, both in the tests.** The hook found the right file but wrote its path as `C:\Users\me/.ssh/id_rsa`, and the test wanted only one kind of slash. And pytest gave one test a name of 100,000 characters, which Windows refuses |
+
+**Was the user at risk?** No. CIM's rule for private files reads both kinds of slash as the same. The corrected test now also checks that this rule calls the path private.
+
+**Proof that it works.** All tests of `tests/hook` that can run on Windows pass. The 37 that need `sh` pass in Linux on the same laptop.
 
 ## 60. An MCP record was still unsaved when the session ended (31 December 2026)
 
@@ -94,6 +152,8 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 **What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed.
 
 **Repeated on the laptop on 1 January 2027** (Linux, `1709785`, which has this change): 4 of 5 runs passed. In the fifth, CIM restarted the skills watcher as "hung" (entry 41). No run had an unsaved MCP record. Five runs do not prove that it can no longer happen.
+
+**Repeated on 2 January 2027** with the new heartbeat of entry 41: 5 of 5 runs passed.
 
 ## 59. On Windows, the added delay was over the limit (31 December 2026)
 
@@ -132,7 +192,37 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 All 300 uses were counted each time. The new test `test_no_message_waits_while_a_use_is_saved` blocks the save on purpose. It fails when the message waits for it.
 
-**What remains.** The delay test on the laptop with this change. The user's answers are still read from the store for each message (stage 6), 1.0 to 3.0 ms there.
+**Repeated on the laptop on 2 January 2027** (Windows, charger, 5 runs each in turn, 95th percentile in ms, limit 50). All 10 runs passed:
+
+| Version | Runs |
+|---|---|
+| Stage 7 before the change, `66e043f` | 20.0, 18.2, 12.6, 18.4, 15.6 |
+| With the change, `c0314eb` | 9.0, **42.4**, 9.5, 9.6, **25.7** |
+
+**A third cause, found in the two slow runs.** They were slower in every message, from the first to the last. That had also been seen on 1 January, without a cause.
+
+- **Where (measured):** in the search for known secrets, 4.3 ms per message in a normal run and 25.8 ms in a slow one. An ordinary mail gives some 250 decoded pieces, and CIM searched each on its own: 1,285 small searches per message.
+- **Why (measured):** in a slow run, one such search takes about ten times as long (245 of them: 4.7 instead of 0.5 ms), for as long as the program runs. Plain calculations in the same program are not slower. Why Windows does this to some runs and not to others is **not known**.
+
+**What we did.** All pieces of one layer are now searched at once: 70 searches per message. A mark between the pieces keeps two of them from making up a secret together.
+
+**Proof that it works.**
+
+- The old and the new code gave the same answer for 9,233 of 9,245 made-up messages. In the other 12 only the new code found the key; in the ones we looked at, an unusual character split it. The old code never found one that the new code missed.
+- Three new tests in `tests/common/test_known.py`. Two of them fail with the old code.
+- On the charger, 20 of 20 runs passed, 7.9 to 14.6 ms. None of them was a slow run, so the gain in a slow run is worked out from the number of searches, not measured.
+
+**On battery, 2 January 2027** (Windows, 3 runs each in turn, 95th percentile in ms, limit 50):
+
+| Version | On battery | On battery, with disk work added on purpose |
+|---|---|---|
+| Before both changes, `66e043f` | 15.5, 18.2, **59.0 (failed)** | **108.8, 153.6, 146.6 (all failed)** |
+| Count saved later, `c0314eb` | 15.8, 23.8, 18.8 | 19.5, 48.9, 46.1 |
+| All pieces searched at once, `ca6c7f6` | 13.9, 12.0, 15.4 | 37.6, 22.4, 18.8 |
+
+On this day the battery alone did not make every step twice as slow, as it had on 1 January. The battery was at 97% this time; whether that is the reason is not known. Three runs each are few, so the difference between the last two versions is not proven by this table.
+
+**What remains.** The user's answers are still read from the store for each message (stage 6), 1.0 to 3.0 ms on the laptop.
 
 ## 58. The dashboard did not say what a held step was (31 December 2026)
 
@@ -732,19 +822,22 @@ Numbers 11 to 39 are left for the later branches.
 - **The event:** `collector_restarted`, component `skills-watcher`, reason `hung`, 1 restart.
 - **Why:** the watcher gives no heartbeat while it scans. `cim watch` stops a watcher that has been silent for three heartbeats. In the test that is 3 seconds.
 - **For users:** the default heartbeat is 10 s, so a scan has to take more than 30 s. That is unlikely with a few skills, but possible with many skills or a very slow disk. The watcher is then restarted, scans again and is stopped again, until `cim watch` gives up on it.
-- **Suggested fix:** a heartbeat between two skills during a scan. A scan that is really stuck on one skill would still be noticed. The scan is in the skills code, so this needs Fasih.
+- **What we did on 2 January 2027:** the test now sets a heartbeat of 5 s, so a watcher may be silent for 15 s. The default for users is 10 s. **Proof:** with every scan 3.2 s slower, the test fails 2 of 2 times with the old heartbeat, for this reason, and passes 2 of 2 times with the new one. At normal speed it passed 5 of 5 times on the laptop.
+- **Suggested fix in CIM:** a heartbeat between two skills during a scan. A scan that is really stuck on one skill would still be noticed. The scan is in the skills code, so this needs Fasih.
 
 ### 42. The skills watcher heartbeat test
 
 - **Test:** `tests/common/test_watchdog.py::test_the_skills_watcher_beats_from_its_own_loop`, mostly `assert 2 <= 1`, sometimes too few heartbeats.
 - **Why:** the second scan starts 0.6 s after the first one **ends**, and the test stops after 0.9 s. A first scan of about 0.3 s is already too slow, and it took 0.17 to 0.81 s here. With every save 40 ms slower it failed 3 of 3 times in the cloud. CIM itself does nothing wrong.
-- **Suggested to Fasih:** wait until the second scan has happened, with a generous limit, instead of a fixed 0.9 s.
+- **What we did on 2 January 2027:** the test waits until the second scan has happened, for 30 s at most, and counts the heartbeats before it. The skills code is unchanged. Fasih should review the test.
+- **Proof:** with every scan 0.5 s slower, the old test fails and the new one passes. It also passes at normal speed on Windows and in Linux.
 
 ### 43. The test of the added delay
 
 - **Test:** `tests/mcp/test_blocking_proxy.py::test_added_delay_p95_under_50ms`: `TimeoutExpired` after 30 s.
 - **Why:** after the last call the proxy still saves what is waiting. That took 7.7 to 25.7 s here, and the test allows 30 s. The delay that the test is about was 0.8 to 1.2 ms (limit 50 ms). No call is lost if the proxy is stopped early (ADR-011).
-- **Suggested fix:** give the shutdown more time and leave the 50 ms limit as it is.
+- **What we did on 2 January 2027:** the shutdown may take 120 s. The 50 ms limit is unchanged.
+- **Proof:** it passed on Windows and in Linux on the laptop. The time-out itself did not come back and was not forced.
 
 ## 10. A program left running was recorded under the wrong name (29 December 2026)
 
@@ -929,4 +1022,6 @@ The suite ran on Linux at the same time as the attack lab, before the stage 1 co
 | **Failed on** | Hamza's PC, Windows. They fail the same way on `main` at `bafcce9`, so stage 1 did not cause it |
 | **Cause** | **Proven:** the Windows console cannot print some characters the demo uses (`UnicodeEncodeError: 'charmap'`) |
 
-**What we did next.** With the setting `PYTHONUTF8=1` all three pass. The demo script itself was not changed, so without that setting they still fail on Windows. Linux is not affected.
+**What we did next.** With the setting `PYTHONUTF8=1` all three pass. Linux is not affected.
+
+**Fixed on 2 January 2027.** The script now replaces a character that the console does not know. **Proof that it works.** Without the setting, two of the three fail with the old script, and all tests of that file pass with the new one, on Windows.
