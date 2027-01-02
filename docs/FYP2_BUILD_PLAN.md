@@ -2,7 +2,7 @@
 
 - **Date:** 29 December 2026 (second version, after the first rival test)
 - **Status:** approved by Hamza on 29 December 2026. Fasih has not agreed yet; the review is open (PR #90), so everything that touches the skills side is a proposal.
-- **Progress on 2 January 2027:** stages 1 to 9 and the dashboard are written and in review (#91, #92, #94 to #101, and the pull request of `t34-dashboard-stages`). Nothing is merged. Stage 10 is written too, on top of them. Test F2: section 6.
+- **Progress on 2 January 2027:** stages 1 to 9 and the dashboard are written and in review (#91, #92, #94 to #101, and the pull request of `t34-dashboard-stages`). Nothing is merged. Stage 10 is written too, on top of them (#103), and after it the visible reasons on the dashboard ([ADR-020](decisions/ADR-020-visible-reasons.md)), which this plan did not have. Test F2: section 6.
 - **Tasks after this plan:** [`PROJECT_FUTURE.md`](../PROJECT_FUTURE.md), section 9.
 - **Why these choices:** [ADR-010](decisions/ADR-010-fyp2-direction-and-scope.md). **Research:** [`FYP2_MCP_RESEARCH.md`](FYP2_MCP_RESEARCH.md)
 - AI-drafted, 2026-12-29; not yet verified by H or F.

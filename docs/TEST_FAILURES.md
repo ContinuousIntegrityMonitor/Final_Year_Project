@@ -159,6 +159,19 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 67 | A git test of stage 10, on Windows | Proven: a web address was split into what looks like the path of another computer | Web addresses are not split | Fixed, stage 10; passed on Windows |
 | 68 | The new test of entry 67, on Windows | Proven: the test expected the Linux way of writing a path | Test corrected | Fixed, stage 10; passed on Windows |
 | 69 | In WSL2, the hook took 620 ms before a script with internet | Proven: it searched the Windows folders each time | The whole Windows drive is hidden instead | Fixed, stage 10; 33 ms on the laptop. Drives without a `Users` folder stay visible |
+| 70 | The check of names in the history, on the branch of the visible reasons | Proven: moving the commit onto a newer base wrote another name as committer | The commit was made again with Hamza's name | Fixed before the push |
+
+## 70. The check of names in the history failed (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_no_ai_coauthor.py::test_repository_history_is_clean` |
+| **Failed on** | Linux, cloud, branch `t34-visible-reasons`, before it was pushed: 1,567 passed, 1 failed, 42 skipped |
+| **Cause** | **Proven:** `git rebase` keeps the author of a commit but enters the name set on that computer as committer, and this was not Hamza's |
+
+**What we did next.** The commits were made again on the same base with Hamza's name in both places. The content did not change.
+
+**Proof that it works.** The test passes on the new commits. The other 1,567 passed in the run above, and no code changed after it.
 
 ## 69. Before a script ran, WSL2 waited half a second for the Windows folders (2 January 2027)
 

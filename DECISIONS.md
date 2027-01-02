@@ -23,14 +23,32 @@ Single index of architecture and process decisions. Detailed write-ups live unde
 | ADR-017 | Three-way check: compare what the user approved, what a tool declares and what it does; a declaration never allows anything, hidden actions are blocked, unused permissions are offered for removal | Proposed (shared code; needs Fasih) | 2026-12-29 |
 | ADR-018 | Local MCP servers run from CIM's own approved copy, in the `srt` sandbox, with placeholders for keys; an update waits, and a rollback approves the old files, tools and rules again | Proposed (shared code and contract; needs Fasih) | 2026-12-29 |
 | ADR-019 | Closed room: a command gets private files or the internet, never both (Linux); one list of held steps, answered once at the end and each yes used once; a limit on records per answer; the report "What happened?" | Proposed (shared code and contract; needs Fasih) | 2027-01-02 |
+| ADR-020 | Show why CIM calls something unusual or the same as before, for every tool and skill, from data it already records; "Looks normal" becomes "Same as before" | Proposed (Hamza approved building it; Fasih's review open) | 2027-01-02 |
 | T-13 §10 / decision 7 | MCP `--config`/`--server`; gateway TOML↔JSON auto-detect; session + heartbeat under `<store>.run/`; accept Fasih server/gateway keys | Accepted (Hamza coded) | 2026-11-25 |
 | FYP II direction | Stop attacks split between skills and MCP tools, with plain-word rules the user approves; model drafts permissions only ([`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md)). An ADR follows once agreed | Proposed (Hamza agreed 2026-12-29; needs Fasih and the advisor) | 2026-12-29 |
 | Fail-safe holding | Hold changed or unapproved items, and sending after a secret was read, when CIM's own check fails; changes part of ADR-004 | Proposed; needs an ADR (both) | 2026-12-29 |
+
+## Hamza's choices of 2 January 2027
+
+Fasih can object to each of them in the pull requests.
+
+| Choice | Why |
+|---|---|
+| Stage 10 holds the closed room, one list at the end, the record limit, the report and small fixes | They deal with what test F2 showed: honest work was stopped, and too much data leaked ([ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md)) |
+| Checking every order of events, money limits, and records of what a skill does inside wait for Fasih | They change shared code or the skills side |
+| Other languages, voice, undo, tools on web pages and a mark for each helper agent come later | The main goal of FYP II comes first |
+| Visible reasons now, Defender scan not now | The reasons repair a weakness of the page. A scan mostly repeats what Windows does already |
+| Keeping the agent from reading CIM's records is a question, not built | The hook is shared code |
+| No change to Fasih's skills code. Faults there are described with a suggested fix | It is Fasih's territory |
 
 ## Working rules (stable)
 
 - Territory: `src/cim/mcp/` = Hamza; `src/cim/skills/` = Fasih; `common/` = joint (PR + both review).
 - Branches: `tXX-slug`; PR titles: `T-XX: …`; no force-push to `main`.
+- **Read the rules before anything that puts data on GitHub** (Hamza, 2 January 2027): a push, a new or changed pull request, a comment. Every time, read this section and points 4 to 7 at the top of `CONTEXT.md`, and check the change against them first.
+- **Nothing we publish says that AI did the work** (Hamza, 2 January 2027): no such comment in code or documents, no such line in a commit, and none in the text of a pull request. The "AI-drafted" labels that documents already carry stay, and so does rule G2 of the plan, which asks for them (Hamza's answer, same day). Do not remove them, and add no new ones.
+- **Never delete a database** (Hamza, 2 January 2027). This includes CIM's record store and everything beside it. Do not empty or overwrite one either. Move it aside or make a copy instead. Tests may only remove temporary stores that they made themselves.
+- **Ask the user before creating anything on a paid or shared service** (Hamza, 2 January 2027), every time: a container, server, database or other resource on AWS or a similar service. Say what it is, what it may cost and how to remove it, and wait for the yes.
 - No AI tool as author, committer, or co-author on any commit. Enforced by `scripts/check_ai_coauthor.py` in ci-push and merge-gate (full history) and by `tests/common/test_no_ai_coauthor.py`.
 - Progress truth: `progress/tasks/T-XX.md`; history: `history/entries/`.
 - Agent skills for this workspace: copied under `.agents/skills/` (gitignored bodies); names listed in `docs/SKILLS_MANIFEST.txt`.

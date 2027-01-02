@@ -102,14 +102,14 @@ def test_few_uses_are_never_called_normal(tmp_path: Path) -> None:
     board = load_board(db)
     assert words.summary(board, words.attention(board)).overall == "learning"
     assert words.providers(board)[0].tools[0].state == "learning"
-    assert "Everything looks normal" not in render_page(board)
+    assert "Everything is the same as before" not in render_page(board)
 
 
 def test_enough_uses_and_a_running_monitor_look_normal(tmp_path: Path) -> None:
     db = _store(tmp_path / "s.sqlite", [_tool("send", "to")], calls=WARMUP)
     _watch(db, os.getpid())
     page = render_page(load_board(db))
-    assert "Everything looks normal" in page
+    assert "Everything is the same as before" in page
     assert "It is not watching live right now" not in page
 
 
@@ -119,7 +119,7 @@ def test_a_stopped_monitor_is_never_shown_as_all_well(tmp_path: Path) -> None:
     _watch(db, 0)
     page = render_page(load_board(db))
     assert "CIM is not watching right now" in page
-    assert "Everything looks normal" not in page
+    assert "Everything is the same as before" not in page
     _watch(db, os.getpid(), "failed")
     assert "Part of CIM is not working" in render_page(load_board(db))
 

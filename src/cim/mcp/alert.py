@@ -116,6 +116,47 @@ def _mentions(server_id: str, tool: str) -> tuple[str, str]:
     )
 
 
+def observation_of(payload: dict[str, Any]) -> Observation | None:
+    """The scorer's view of one ``behaviour`` payload; None for a pre-1.1 payload."""
+    digest = payload.get("argument_shape_digest")
+    classes = payload.get("value_classes")
+    size = payload.get("response_bytes")
+    outcome = payload.get("outcome")
+    if not isinstance(digest, str) or not digest:
+        return None
+    if not isinstance(classes, list):
+        return None
+    if not isinstance(size, int) or isinstance(size, bool):
+        return None
+    if not isinstance(outcome, str) or not outcome:
+        return None
+    return Observation(
+        categorical={
+            "argument_shape": frozenset({digest}),
+            "value_class": frozenset(str(item) for item in classes),
+            "outcome": frozenset({outcome}),
+        },
+        numeric={"result_size": size},
+    )
+
+
+def kept_out(payload: dict[str, Any]) -> bool:
+    """Whether the run behind this alert stays out of later windows (A1).
+
+    Finding 2: an alert whose drifted features are only ``outcome`` does **not**
+    exclude the run, so a flaky error can join the baseline and stop repeating.
+    """
+    features = payload.get("features")
+    if not isinstance(features, list) or not features:
+        return True
+    names = {
+        str(item.get("feature"))
+        for item in features
+        if isinstance(item, dict) and item.get("feature") is not None
+    }
+    return bool(names & _A1_FEATURES)
+
+
 def _observations(store: BaselineStore, server_id: str, tool: str) -> list[tuple[int, Observation]]:
     """Scorable behaviour rows for one tool, in chain order. Skips pre-1.1 payloads."""
     found: list[tuple[int, Observation]] = []
@@ -128,36 +169,14 @@ def _observations(store: BaselineStore, server_id: str, tool: str) -> list[tuple
             continue
         if payload.get("server_id") != server_id or payload.get("tool_id") != tool:
             continue
-        digest = payload.get("argument_shape_digest")
-        classes = payload.get("value_classes")
-        size = payload.get("response_bytes")
-        outcome = payload.get("outcome")
-        if not isinstance(digest, str) or not digest:
-            continue
-        if not isinstance(classes, list):
-            continue
-        if not isinstance(size, int) or isinstance(size, bool):
-            continue
-        if not isinstance(outcome, str) or not outcome:
-            continue
-        obs = Observation(
-            categorical={
-                "argument_shape": frozenset({digest}),
-                "value_class": frozenset(str(item) for item in classes),
-                "outcome": frozenset({outcome}),
-            },
-            numeric={"result_size": size},
-        )
-        found.append((row.id, obs))
+        obs = observation_of(payload)
+        if obs is not None:
+            found.append((row.id, obs))
     return found
 
 
 def _alerted_observation_ids(store: BaselineStore, server_id: str, tool: str) -> set[int]:
-    """Ids kept out of later windows (A1).
-
-    Finding 2: an alert whose drifted features are only ``outcome`` does **not**
-    exclude the run, so a flaky error can join the baseline and stop repeating.
-    """
+    """Ids kept out of later windows (A1); see ``kept_out``."""
     found: set[int] = set()
     for row in store.read_records(containing=_mentions(server_id, tool)):
         if row.kind != "alert":
@@ -173,18 +192,8 @@ def _alerted_observation_ids(store: BaselineStore, server_id: str, tool: str) ->
         oid = payload.get("observation_record_id")
         if not isinstance(oid, int) or isinstance(oid, bool):
             continue
-        features = payload.get("features")
-        if not isinstance(features, list) or not features:
+        if kept_out(payload):
             found.add(oid)
-            continue
-        names = {
-            str(item.get("feature"))
-            for item in features
-            if isinstance(item, dict) and item.get("feature") is not None
-        }
-        if names & _A1_FEATURES:
-            found.add(oid)
-        # else: outcome-only (or unknown-only) — run may join the window
     return found
 
 

@@ -36,8 +36,11 @@
     menu.setAttribute("aria-expanded", "false");
     var target = document.getElementById(location.hash.slice(1));
     if (target && target !== open && open.contains(target)) {
+      for (var fold = target; fold; fold = fold.parentElement) {
+        if (fold.tagName === "DETAILS") fold.open = true;
+      }
       target.scrollIntoView();
-      target.querySelector("h2").focus({ preventScroll: true });
+      target.querySelector("h2, summary").focus({ preventScroll: true });
     } else {
       window.scrollTo(0, 0);
       open.querySelector("h1").focus({ preventScroll: true });
@@ -115,14 +118,18 @@
     var active = words !== "" || state !== "";
     var found = 0;
     view.querySelectorAll(".things > li").forEach(function (row) {
-      var hit = row.textContent.toLowerCase().indexOf(words) >= 0 &&
+      var text = "";  // without "Why CIM says this", which says "internet" about every skill
+      Array.prototype.forEach.call(row.children, function (part) {
+        if (!part.classList.contains("why")) text += " " + part.textContent;
+      });
+      var hit = text.toLowerCase().indexOf(words) >= 0 &&
         (state === "" || row.getAttribute("data-state") === state);
       row.hidden = !hit;
       if (hit) found += 1;
     });
     view.querySelectorAll(".group").forEach(function (group) {
       group.hidden = active && !group.querySelector(".things > li:not([hidden])");
-      group.querySelectorAll("details").forEach(function (fold) {
+      group.querySelectorAll("details:not(.why)").forEach(function (fold) {
         if (active && !fold.open) { fold.open = true; fold.dataset.auto = "1"; }
         if (!active && fold.dataset.auto) { fold.open = false; delete fold.dataset.auto; }
       });

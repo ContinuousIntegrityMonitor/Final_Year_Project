@@ -18,7 +18,7 @@ from pathlib import Path
 from cim.common import wording
 from cim.common.happened import LIMITS, Report
 from cim.common.held import HeldStep
-from cim.dashboard import technical, words
+from cim.dashboard import reasons, technical, words
 from cim.dashboard.board import (
     HELD_STEP_CODE,
     PRIVATE_READ_CODE,
@@ -26,6 +26,7 @@ from cim.dashboard.board import (
     Careful,
     RuleInForce,
 )
+from cim.dashboard.evidence import Evidence, Key
 from cim.dashboard.style import BASE_CSS
 from cim.mcp.envelope import WARMUP
 
@@ -315,7 +316,7 @@ def _look(board: Board, cards: list[words.Attention]) -> str:
         "Read what happened and decide what to do. A warning alone does not stop anything. Where "
         "CIM did stop something, it says so."
     )
-    body = waiting + "".join(_issue(card) for card in cards)
+    body = waiting + "".join(_issue(card, board) for card in cards)
     return _part("issues", f'{_heading("Needs a look", lead)}<div class="issues">{body}</div>')
 
 
@@ -413,16 +414,27 @@ def _report(report: Report, tag: str) -> str:
     return body
 
 
-def _issue(card: words.Attention) -> str:
+def _issue(card: words.Attention, board: Board) -> str:
+    usual = ""
+    evidence = board.evidence.get(card.about) if card.about else None
+    if card.about and evidence and (lines := reasons.facts(card.about, evidence)):
+        usual = (
+            f"<dt>What is usual for it</dt><dd>{_lines(lines)}"
+            f'<p><a href="#{_why_id(card.about)}">See everything CIM compared</a></p>'
+            "</dd>"
+        )
     when = f", {_time(card.last_ts)}" if card.last_ts else ""
     shown = "\n".join(_e(line) for line in card.technical)
+    told = ""
+    if card.about and any(report.lines for report in board.reports):
+        told = '<p><a href="#happened">See what was read and sent in your chats</a></p>'
     return (
         f'<article class="issue" id="issue-{_key(card.key)}">'
         f'<header><h2 tabindex="-1">{_e(card.title)}</h2>'
         f"<p>{_e(card.where)}{when}</p></header>"
-        f"<dl><dt>What happened</dt><dd>{_lines(card.happened)}</dd>"
+        f"<dl><dt>What happened</dt><dd>{_lines(card.happened)}</dd>{usual}"
         f"<dt>What it could mean</dt><dd>{_text(card.meaning)}</dd>"
-        f"<dt>What you can do</dt><dd>{_text(card.advice)}</dd></dl>"
+        f"<dt>What you can do</dt><dd>{_text(card.advice)}{told}</dd></dl>"
         f'<details id="d-issue-{_key(card.key)}"><summary>Technical details'
         f'<span class="hidden"> about {_e(card.title)}</span></summary>'
         f"<pre>{shown}</pre></details></article>"
@@ -466,7 +478,7 @@ def _tools(board: Board) -> str:
     groups = [
         f'<div class="group"><h2>From {_e(words.quoted(item.name))}</h2>'
         + (_UPDATE if item.name in board.updates else "")
-        + _things(f"d-tools-{_key(item.name)}", item.tools, "tool")
+        + _things(f"d-tools-{_key(item.name)}", item.tools, "tool", board)
         + "</div>"
         for item in words.providers(board)
     ]
@@ -479,7 +491,9 @@ def _skills(board: Board) -> str:
         "Your assistant follows these stored instructions for certain jobs. Some of them start "
         "small programs."
     )
-    body = f'<div class="group fold">{_things("d-skills", words.skills(board), "skill")}</div>'
+    body = (
+        f'<div class="group fold">{_things("d-skills", words.skills(board), "skill", board)}</div>'
+    )
     return _heading("Skills", lead) + _find("skill") + _part("skill-list", body)
 
 
@@ -549,33 +563,77 @@ def _careful(careful: Careful) -> str:
     )
 
 
-def _things(fold_id: str, things: tuple[words.Thing, ...] | list[words.Thing], noun: str) -> str:
+def _things(
+    fold_id: str, things: tuple[words.Thing, ...] | list[words.Thing], noun: str, board: Board
+) -> str:
     if not things:
         return f'<p class="quiet">CIM has not recorded any {noun}s here yet.</p>'
-    body = _rows(things[:ROWS_SHOWN])
+    body = _rows(things[:ROWS_SHOWN], board)
     if len(things) > ROWS_SHOWN:
         label = f"Show {words.count(len(things) - ROWS_SHOWN, f'more {noun}')}"
         body += (
             f'<details class="fold" id="{fold_id}"><summary>{label}</summary>'
-            f"{_rows(things[ROWS_SHOWN:])}</details>"
+            f"{_rows(things[ROWS_SHOWN:], board)}</details>"
         )
     return body
 
 
-def _rows(things: tuple[words.Thing, ...] | list[words.Thing]) -> str:
+def _rows(things: tuple[words.Thing, ...] | list[words.Thing], board: Board) -> str:
     rows = []
     for thing in things:
         about = f'<p class="quiet">Described as: “{_e(thing.about)}”</p>' if thing.about else ""
         note = _e(thing.note)
         if thing.state == "attention":
             note = '<a href="#look">See what happened</a>'
+        evidence = board.evidence.get(thing.key)
+        online = reasons.internet(evidence) if thing.key[0] == "skill" else ""
+        if online:
+            online = f'<p class="ask">{_e(online)} Does it need that for its job?</p>'
+        why = _why(thing, evidence)
         tally = _tally(thing.uses) if thing.state == "learning" else ""
         rows.append(
             f'<li data-state="{thing.state}"><div><p class="name">{_e(words.clean(thing.name))}</p>'
-            f'{about}<p class="quiet">{note}</p></div>'
-            f"<div>{_state(thing.state, words.STATE_WORDS[thing.state])}{tally}</div></li>"
+            f'{about}<p class="quiet">{note}</p>{online}</div>'
+            f"<div>{_state(thing.state, words.STATE_WORDS[thing.state])}{tally}</div>{why}</li>"
         )
     return f'<ul class="rows things">{"".join(rows)}</ul>'
+
+
+def _why_id(key: Key) -> str:
+    return f"d-why-{_key(chr(0).join(key))}"
+
+
+def _why(thing: words.Thing, evidence: Evidence | None) -> str:
+    """What is usual, what CIM compared, and what it made of it."""
+    key, evidence = thing.key, evidence or Evidence(())
+    usual = reasons.facts(key, evidence)
+    body = f"<p>{_e(thing.files)}</p>"
+    body += f"<p><strong>What is usual for it</strong></p>{_lines(usual)}" if usual else ""
+    found = reasons.rows(evidence)
+    if found:
+        which = "The use that raised the alert" if evidence.alerted else "Its last use"
+        body += f"<p><strong>{which}</strong>, {_time(evidence.judged_ts)}</p>"
+    body += f"<p>{_e(reasons.verdict(evidence))}</p>"
+    body += "".join(f'<p class="quiet">{_e(note)}</p>' for note in reasons.notes(key, evidence))
+    if found:
+        lines = "".join(
+            f'<tr{' class="over"' if row.unusual else ""}><th scope="row">{_e(row.name)}</th>'
+            f"<td>{_e(row.usual)}</td><td>{_e(row.seen)}</td>"
+            f"<td>{_state('attention', row.result) if row.unusual else _e(row.result)}</td>"
+            f"<td>{_e(row.score)}</td></tr>"
+            for row in found
+        )
+        body += (
+            '<div class="table-wrap" tabindex="0" role="group" aria-label="Table: what CIM '
+            'compared"><table><thead><tr><th scope="col">What CIM compared</th><th scope="col">'
+            'Before</th><th scope="col">This use</th><th scope="col">Result</th>'
+            f'<th scope="col">Score</th></tr></thead><tbody>{lines}</tbody></table></div>'
+            f'<p class="quiet">{_e(reasons.scale(evidence))}</p>'
+        )
+    return (
+        f'<details class="why" id="{_why_id(key)}"><summary>Why CIM says this'
+        f'<span class="hidden"> about {_e(words.clean(key[2]))}</span></summary>{body}</details>'
+    )
 
 
 def _tally(uses: int) -> str:
@@ -700,8 +758,10 @@ servers.</dd>
 <dt>Skill</dt>
 <dd>A folder of instructions on this computer that shows your assistant how to do one job.</dd>
 <dt>{words.STATE_WORDS["normal"]}</dt>
-<dd>It is the same as when CIM first saw it, and it behaves the way it usually does. This is not a
-promise that it is safe: CIM did not check whether it was safe on the first day.</dd>
+<dd>It is the same as when CIM first saw it, and it does what it usually does. This is not a promise
+that it is safe: CIM compares it only with its own past. A skill that did something harmful from
+the first day on is also “the same as before”. Open “Why CIM says this” to see what is usual for it
+and what CIM compared.</dd>
 <dt>{words.STATE_WORDS["learning"]}</dt>
 <dd>CIM has seen fewer than {WARMUP} uses, so it can’t yet tell what is usual for it. Each stroke
 stands for one use.</dd>

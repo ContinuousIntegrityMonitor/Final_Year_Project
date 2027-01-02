@@ -3,7 +3,7 @@
 Every order of events, money limits, visible reasons, a Defender scan, and the agent reading CIM's own records.
 
 - **From:** Hamza, 2 January 2027
-- **Nothing of this is built.** Hamza wants your answer first, because all five touch shared code or the skills side. One small part of question 3 is Hamza's own and is being built separately.
+- **Nothing of this is built.** Hamza wants your answer first, because all five touch shared code or the skills side. One small part of question 3 is Hamza's own. It is built, in the pull request of `t34-visible-reasons` ([ADR-020](decisions/ADR-020-visible-reasons.md)).
 - AI-drafted; not yet verified by H or F.
 
 **Please answer with yes, later or no for each,** in the stage 10 pull request or in your part of `CONTEXT.md`.
@@ -63,9 +63,9 @@ Held payments would go on the same list as everything else. If CIM cannot read t
 
 ## 3. Visible reasons: should the skills side record more?
 
-**The problem.** CIM compares a skill only with its own past. In a trial with CIM's real scorer, a made-up skill contacted the internet in every run. There was no alert, and from its code the dashboard would then say "Looks normal". The user never learns what "usual" means for this skill.
+**The problem.** CIM compares a skill only with its own past. In a trial with CIM's real scorer, a made-up skill contacted the internet in every run. There was no alert, and the dashboard said "Looks normal". The user never learned what "usual" means for this skill.
 
-**What Hamza builds now, without you.** For every tool and skill, the dashboard shows what is usual, what was new and how CIM decided, from data that CIM already records. For example: "It contacted the internet in 30 of 30 uses."
+**What Hamza's side has built, without you** ([ADR-020](decisions/ADR-020-visible-reasons.md)). For every tool and skill, the dashboard now shows what is usual, what was new and how CIM decided, from data that CIM already records. For example: "It contacted the internet in 30 of 30 uses."
 
 **What only the skills side can add:**
 
