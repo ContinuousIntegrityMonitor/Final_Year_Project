@@ -1,7 +1,7 @@
-# Two questions for Fasih: every order of events, and money limits
+# Four questions for Fasih: every order of events, money limits, visible reasons and a Defender scan
 
 - **From:** Hamza, 2 January 2027
-- **Nothing of this is built.** Hamza wants your answer first, because both touch shared code.
+- **Nothing of this is built.** Hamza wants your answer first, because all four touch shared code or the skills side. One small part of question 3 is Hamza's own and is being built separately.
 - AI-drafted; not yet verified by H or F.
 
 **Please answer with yes, later or no for each,** in the stage 10 pull request or in your part of `CONTEXT.md`.
@@ -51,3 +51,39 @@ Held payments would go on the same list as everything else. If CIM cannot read t
 | **What we need from you** | Agreement on the rule format, and whether it belongs to FYP II at all |
 
 **Hamza's side suggests: later,** after the tests F1 to F8, unless you or the advisor want it in the demo.
+
+## 3. Visible reasons: should the skills side record more?
+
+**The problem.** CIM compares a skill only with its own past. In a trial with CIM's real scorer, a made-up skill contacted the internet in every run. There was no alert, and from its code the dashboard would then say "Looks normal". The user never learns what "usual" means for this skill.
+
+**What Hamza builds now, without you.** For every tool and skill, the dashboard shows what is usual, what was new and how CIM decided, from data that CIM already records. For example: "It contacted the internet in 30 of 30 uses."
+
+**What only the skills side can add:**
+
+- which program started which, and
+- which files a skill reads. T-30 already proposes this, and split attacks 1 and 5 need it too.
+
+| | |
+|---|---|
+| **For it** | The user sees what a skill really did, not only that it was "the same as before". In a study with 36 people, beginners judged 68% of programs correctly, and 79% with a better view of what the programs did. Practice may explain a part of that |
+| **Against it** | More to record means more delay and more private detail in the records: names of files can tell something about a person. The shared record format changes |
+| **Size** | Medium |
+| **What we need from you** | Whether you want to build it, and which fields the record needs |
+
+**Hamza's side suggests: yes,** the files first, because T-30 needs them anyway. Show the reasons to the user only, never to the agent, and never write "safe".
+
+## 4. Should CIM ask Windows Defender to scan a new MCP server or skill?
+
+**The idea.** When something new is added, Defender scans its folder for known viruses and spyware. The dashboard shows the result. Hamza asked for this idea to be looked into.
+
+| | |
+|---|---|
+| **For it** | Easy to understand, and no new scanner has to be installed. CIM already copies a new version of a local server before the user approves it, which is a good moment to scan |
+| **Against it** | Windows already checks new files by itself, so this mostly repeats that. VirusTotal reports that 62% of harmful skills contain no harmful code, only instructions, which are hard for an antivirus. "No threat found" can make people too sure. Developer tools are sometimes reported by mistake |
+| **Limits** | Windows only, where Defender is the active antivirus. Linux would need another scanner, such as ClamAV. MCP servers on the web have no folder to scan |
+| **Size** | Small to medium for MCP servers (Hamza), then small for skills (you) |
+| **What we need from you** | Whether you would want it for skills at all |
+
+**Hamza's side suggests: not now.** If it comes later, then as an optional extra that only warns: it says "no known virus found", "found" or "not checked", deletes nothing, and the user decides.
+
+**How sure is this?** No study of Defender alone was found, and nothing was tried on Windows. Most sources were read as summaries, so open them before you quote a number: [the study with 36 people](https://www.usenix.org/system/files/conference/usenixsecurity25/sec24winter-prepub-678-lit.pdf), [VirusTotal](https://blog.virustotal.com/2026/10/from-automation-to-infection-part-iii.html).

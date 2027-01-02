@@ -229,6 +229,8 @@ Written up in [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md). Res
 |---|---|---|
 | **Try every possible order of events** ([question](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | A program goes through all orders in which two parts of CIM can act, and so finds race conditions without guessing. Small | Fasih's agreement, because it also covers shared code |
 | **Money limits** ([question](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Agents can already use payment tools. CIM would hold a payment above a limit, or to a new receiver. Medium | Fasih's agreement on the rule format |
+| **Record what a skill does inside** ([question 3](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | The dashboard could then say which program started which, and which files were read. Medium. The part that uses data CIM already has is being built by Hamza's side | Fasih's agreement; changes the shared record format |
+| **Defender scan of new tools and skills** ([question 4](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Known viruses only, Windows only. Advice after research: not now, and later only as an optional warning | Fasih's opinion |
 | **Skills half of the protection** (T-30) | 7 of the 8 lab attacks that still work are skill attacks | Record which files a script reads; use the shared rules and the session mark |
 | **Two faults in the skills code** | `docs/TEST_FAILURES.md`, entries 10 and 41 | A fix by Fasih; suggestions are in the entries |
 | **Tests F1 to F8** | The final result must not come only from the person who wrote the code | Fasih runs them when stage 10 is merged, F5 with own attacks |
