@@ -35,7 +35,15 @@ from cim.mcp.drift import diff_tools, pinned_tools, record_sweep, server_artefac
 from cim.mcp.envelope import envelopes
 from cim.mcp.http_gateway import load_gateway_config, run_gateway
 from cim.mcp.inventory import hashable, load_tools_list, write_inventory
+from cim.mcp.local import (
+    LOCAL_ERRORS,
+    end_sessions,
+    offer_version,
+    run_local,
+    show_offer,
+)
 from cim.mcp.proxy import Mode, ProxyConfig, read_mode, run_proxy
+from cim.mcp.versions import Versions
 
 # Defaults of the original `cim inventory` (the HexStrike lab server).
 DEFAULT_SERVER_ID = "hexstrike"
@@ -368,6 +376,8 @@ def register(app: typer.Typer) -> None:
     app.command("http-gateway")(http_gateway)
     app.command("mcp-approve")(mcp_approve)
     app.command("mcp-attack")(mcp_attack)
+    app.command("mcp-version")(mcp_version)
+    app.command("mcp-rollback")(mcp_rollback)
 
 
 def proxy(
@@ -400,14 +410,21 @@ def proxy(
     stdout carries the MCP stream, so this command never prints to it.
     """
     command = [arg for arg in ctx.args if arg != "--"]
-    if not command:
-        typer.echo("proxy: missing server command after --", err=True)
-        raise typer.Exit(code=2)
     try:
         proxy_config = resolve_proxy_config(config_path=config, server=server, db=db, mode=mode)
+        named = load_config(config).server(proxy_config.server_id)
     except ValueError as exc:
         typer.echo(f"cim proxy: {exc}", err=True)
         raise typer.Exit(code=2) from exc
+    if named is not None and named.local is not None:
+        if command:
+            # Whoever starts CIM may be the agent, so it does not get to choose the command.
+            typer.echo("proxy: this server's command comes from cim.toml, not from --", err=True)
+            raise typer.Exit(code=2)
+        raise typer.Exit(code=run_local(named.local, proxy_config))
+    if not command:
+        typer.echo("proxy: missing server command after --", err=True)
+        raise typer.Exit(code=2)
     raise typer.Exit(code=run_proxy(command, proxy_config, sys.stdin.buffer, sys.stdout.buffer))
 
 
@@ -470,3 +487,76 @@ def mcp_attack(
     report = run_a1(work, db=db) if attack == "A1" else run_a2(work, db=db, warmup=warmup)
     typer.echo(report.render())
     raise typer.Exit(code=0 if report.passed else 1)
+
+
+ServerArgument = Annotated[str, typer.Argument(help="\\[mcp.servers.<id>] with a local section")]
+ServerConfigOption = Annotated[
+    Path | None, typer.Option("--config", help="cim.toml (default discovery, as for proxy)")
+]
+ServerDbOption = Annotated[
+    Path | None, typer.Option("--db", help="Baseline store path (default: \\[store].path)")
+]
+
+
+def _signer(store: Path, question: str) -> Signer:
+    """The user's yes: their passphrase, typed at a terminal. Nothing typed means no."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        typer.echo("this needs your answer: run it yourself in a terminal", err=True)
+        raise typer.Exit(code=2)
+    if read_approvals(store).approver is None:
+        raise ValueError("set your passphrase first, with: cim rules review")
+    typer.echo(question)
+    passphrase = typer.prompt(
+        "Your CIM passphrase (only Enter: no)", default="", hide_input=True, show_default=False
+    )
+    if not passphrase:
+        typer.echo("nothing changed")
+        raise typer.Exit(code=1)
+    return Signer(store, passphrase, utc_now)
+
+
+def mcp_version(
+    server: ServerArgument, config: ServerConfigOption = None, db: ServerDbOption = None
+) -> None:
+    """Show a local server's new files and, if you agree, let that version run."""
+    try:
+        settings = resolve_proxy_config(config_path=config, server=server, db=db)
+        settings.db.parent.mkdir(parents=True, exist_ok=True)
+        with BaselineStore(settings.db) as store:
+            versions = Versions(store, server, settings.origin)
+            offer = offer_version(versions, load_config(config).server(server))
+            if offer is None:
+                typer.echo(f"mcp-version: {server} already runs these files")
+                return
+            for line in show_offer(server, offer):
+                typer.echo(line)
+            versions.approve(offer.version, _signer(store.path, "Let this version run?"), utc_now())
+        ended = end_sessions(settings.db, server)
+    except (ValueError, OSError, sqlite3.Error, *LOCAL_ERRORS) as exc:
+        typer.echo(f"mcp-version: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(f"mcp-version: approved; {ended} running session(s) ended, so restart the server")
+
+
+def mcp_rollback(
+    server: ServerArgument,
+    to: Annotated[str | None, typer.Option("--to", help="Id of an earlier version")] = None,
+    config: ServerConfigOption = None,
+    db: ServerDbOption = None,
+) -> None:
+    """Go back to the version of a local server that you approved before this one."""
+    try:
+        settings = resolve_proxy_config(config_path=config, server=server, db=db)
+        if not settings.db.is_file():
+            raise ValueError(f"no store at {settings.db}")
+        signer = _signer(settings.db, f"Go back to the earlier version of {server}?")
+        with BaselineStore(settings.db) as store:
+            version = Versions(store, server, settings.origin).rollback(signer, utc_now(), to)
+        ended = end_sessions(settings.db, server)
+    except (ValueError, OSError, sqlite3.Error, *LOCAL_ERRORS) as exc:
+        typer.echo(f"mcp-rollback: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        f"mcp-rollback: {server} runs {version.digest[:12]} again; "
+        f"{ended} running session(s) ended, so restart the server"
+    )

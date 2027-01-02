@@ -36,17 +36,30 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 26 | An honest backup was blocked | Proven: the test's stand-in tools listed no arguments | The stand-ins list them, as real servers do | Fixed, stage 7; one limit stays |
 | 27 | The usage list held more than it should | Proven: it also kept the warnings of a rule | Only websites, folders and programs are kept | Fixed, stage 7 |
 | 28 | The MCP side could not start with stages 6 and 7 together | Proven: four files needed each other in a circle | One function moved to another file | Fixed, stage 7 |
+| 29 | The saved stage 8 patch missed two files | Proven: they were already in the base it was compared with | Patch made again on a clean base | Fixed, stage 8 |
+| 30 | A test file did not import a name | Proven: missing import | Import added | Fixed, stage 8 |
+| 31 | The sandbox did not start with the home folder hidden | Proven: one of its own programs was hidden too | Its folder can be read inside | Fixed, stage 8 |
+| 32 | An approved website could not be reached | Proven: the sandbox's own socket was hidden | A folder of its own for each start | Fixed, stage 8 |
+| 33 | A test passed although its protection was off | Proven: it searched shortened text | The test reads the full command; the server now ends with CIM | Fixed, stage 8 |
+| 34 | The approval test at the terminal got no answer | Proven: it typed before the prompt was ready | The test waits for the prompt | Fixed, stage 8 |
+| 35 | A rollback brought back only one prompt text | Proven: their approvals add up, and the rollback took the last | They are added up | Fixed, stage 8; one limit stays |
+| 36 | The author check failed on a practice commit | Proven: the cloud machine's default name | Made again with another name | Fixed; never on GitHub |
+| 37 | Three protections could be switched off unnoticed | Proven: no test covered them | Two tests added | Fixed, stage 8 |
+| 38 | The setup script failed with `--help` | Proven: it took it for a user name | It prints how to use it | Fixed, stage 8 |
+| 39 | The approval test at the terminal failed in every full run | Proven: test and program checked the passphrase at different costs | The test uses the program's cost | Fixed, stage 8 |
 | 40 | One of four writers got too few turns, on GitHub | Proven: a writer that has just saved can take the lock again at once | Writers now queue for their turn | Fixed on the stage 2 branch |
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 | 51 | A use of a permission was not counted, on Windows | Proven: after one second without the lock the count was dropped | It is kept and saved a moment later | Fixed, stage 7; one limit stays |
+| 52 | Ten sandbox tests on GitHub's machine | **Suspected:** an Ubuntu security profile stops the sandbox there | The setup step removes it on that machine; CIM says clearly when the sandbox cannot start | **Open** until the fix has run on GitHub |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
 | 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
 | 53d | A path written as an address could leave an approved folder unseen | Proven: `%2e%2e` was not decoded | One function reads paths everywhere | Fixed, stage 7 |
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
 | 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
+| 56 | The sandbox left some private files open | Proven: it read the user's patterns in its own way | It now uses the same rule as the proxy and the agent hook | Fixed, stage 8 |
 | 59 | On Windows, the added delay was over 50 ms | Two causes: the home folder was looked up 24 times per message, and since stage 7 each message waited for its use count | Looked up once per path; the count is saved after the message has gone on | Changed, in stages 5 and 7; the laptop has not run the second change yet |
 | 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; on the laptop 4 of 5 passed, the fifth was entry 41 |
 
@@ -112,6 +125,35 @@ All 300 uses were counted each time. The new test `test_no_message_waits_while_a
 
 **What remains.** The delay test on the laptop with this change. The user's answers are still read from the store for each message (stage 6), 1.0 to 3.0 ms there.
 
+## 56. The sandbox left some private files open (31 December 2026)
+
+Found while checking that the sandbox still hides private folders after entry 54, not by a failing test.
+
+| The user's private path, inside an approved folder | What a sandboxed server could read |
+|---|---|
+| `*/patients/*` | Every file in those folders |
+| `/data/*/secret.txt`, `/data/*.txt` | The files more than one folder deep |
+| `.env`, but the file is called `.ENV` | That file |
+
+The built-in private folders such as `~/.ssh` were hidden, and so were paths without `*` in the middle.
+
+**Why it happened (proven).** In CIM's rules `*` also crosses folders, and capital letters make no difference. Stage 8 handed the patterns to `srt`, which reads them in another way. The approval page (entry 54) now even suggests `*/patients/*`, so this mattered more.
+
+**Fix.** `private_inside` in `src/cim/common/policy.py` looks through the approved folders before the start and lists every private file and folder, by the same rule as `private_match`. `srt` gets that list and no patterns.
+
+**Proof that it works.** `test_the_sandbox_hides_what_the_rule_calls_private` compares the two for five patterns. It fails with the old code. The same comparison with a server in the real sandbox: six patterns, nine files each, no difference.
+
+**What remains.** The list is made once, when the server starts. We tried what happens after that, in the real sandbox:
+
+| After the start | Can the server read it? |
+|---|---|
+| A new file in a private folder that was already there | No |
+| The server renames or moves a hidden file or folder, or a folder above it | Refused |
+| A new `.env` or a new `patients` folder | **Yes, until its next start** |
+| A hidden `.env` that an editor saves by replacing it with a new file | **Yes, until its next start** |
+
+The old code had the same limit. It is open and listed in ADR-018, Limits. Looking through 84,000 files took about one second in the cloud.
+
 ## 53d. A path written as an address could leave an approved folder unseen (31 December 2026)
 
 Found by reading the code after entry 53a, not by a failing test.
@@ -131,6 +173,23 @@ Found by reading the code after entry 53a, not by a failing test.
 
 **What was not affected.** The check for private files (stage 5) already read these forms, so a private file named this way was still noticed.
 
+## 52. The sandbox could not start on GitHub's machine (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | Ten tests in `tests/mcp/test_sandbox.py`, in GitHub's check of pull request 100: 1,296 passed, 10 failed. The same tests pass in the cloud and passed on Hamza's laptop |
+| **What we saw** | `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted ...): Permission denied` in three tests, and an empty answer in the other seven |
+| **Cause** | **Suspected, not proven.** The sandbox `srt` makes a second user namespace inside the one of bubblewrap. Ubuntu's AppArmor profile `bwrap-userns-restrict` allows the first and takes every right from the second, which fits the message. Ubuntu 26.04 installs this profile and Ubuntu 24.04 does not (both packages were checked). We have not seen yet whether it is loaded on GitHub's machine |
+
+**What we did next.**
+
+1. **On GitHub's machine only:** `scripts/github_sandbox.sh` installs the tools, prints the Ubuntu version and the loaded profiles, and tries to start a sandbox. If that fails, it removes the profile and tries again. If it still fails, the step stops with the reason, before the tests. No test was skipped or made easier.
+2. **In CIM:** a user with the same limit saw only `srt`'s own words. Now CIM says that the sandbox cannot start on this computer, why, and that it does not run the server without it. The server never ran without its sandbox, before or after this change.
+
+**Proof for part 2.** `test_a_sandbox_that_cannot_start_is_said_clearly` uses an `srt` that fails in the same way. `test_a_server_that_fails_is_not_blamed_on_the_sandbox` shows that a server's own fault is not called a sandbox problem. With the new check switched off, the first one fails.
+
+**What remains.** Part 1 has not run on GitHub. Its output will prove the suspected cause or show another one; then this entry is corrected.
+
 ## 51. A use of a permission was not counted (30 December 2026)
 
 Numbers 44 to 50 are left for the later branches.
@@ -148,6 +207,132 @@ Numbers 44 to 50 are left for the later branches.
 **Proof that it works.** `test_a_use_that_could_not_be_saved_is_saved_later` holds the lock on purpose, so it does not depend on speed. The test that failed now also counts the uses that were saved late. On Windows, on the same laptop, all 7 tests of this file passed with the first fix (commit `03e3bd4`).
 
 **What remains.** If the program is stopped by force before the save, its last uses are not counted. The page therefore says "CIM has not seen it do so" and no longer "it has never done so".
+
+## 39. The approval test at the terminal failed in every full run (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sandbox.py::test_a_yes_at_the_terminal_approves_and_ends_running_sessions`, found by the full run of stage 9 |
+| **What we saw** | `cim mcp-version` ended with code 2: "that is not your CIM passphrase" |
+| **Cause** | **Proven:** the test was wrong, not CIM. Other test files make the passphrase cheap to check, to save time. That holds for the whole test process, but not for the real `cim` program that this test starts, so the two worked out different keys |
+
+**Why we missed it.** The cloud runs were split into four parts to save time, and this file ran in a part of its own. Alone it passes every time: 160 of 160 tries, 20 at once. In one full run it fails every time.
+
+**Fix.** This test uses the real cost, as the program does. It also shows what the program said when it fails.
+
+**Proof that it works.** Together with `test_sending.py` it failed before the change and passes after it. The whole suite was then run in one process, as GitHub does.
+
+## 38. GitHub would have refused the setup script (30 December 2026)
+
+| | |
+|---|---|
+| **Check** | GitHub runs every file in `scripts/` with `--help`. `setup_cim_user.sh --help` ended with an error |
+| **Cause** | **Proven:** the script took `--help` for a user name. pytest does not run this check, so the full test run was green |
+
+**What we did next.** `--help` prints how to use the script. **Proof that it works.** It now ends without an error. Nothing had been pushed.
+
+## 37. Three protections could be switched off without a test noticing (30 December 2026)
+
+| | |
+|---|---|
+| **Check** | 21 protections of stage 8 were switched off, one at a time. For 18 a test failed, for 3 none did |
+| **Cause** | **Proven:** no test covered an edited record store at the start, a command such as `npx` that fetches code at each start, or a command that does not use the approved copy. The protections themselves worked |
+
+**What we did next.** Two tests were added, with four cases. The first try of one of them failed for its own reason: it put the store into a folder that did not exist.
+
+**Proof that it works.** With each of the 21 protections switched off, a test now fails; with all of them on, all tests pass.
+
+**Also found.** Without `srt` the sandbox tests are skipped, so GitHub would have been green without running them. GitHub's checks now install the tools, and there these tests fail instead of being skipped when a tool is missing. This has not run on GitHub yet.
+
+## 36. A practice commit carried the wrong author (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_no_ai_coauthor.py::test_repository_history_is_clean`, the only failure in the full run of stages 2 to 8 |
+| **Cause** | **Proven:** a local practice commit in the cloud used the cloud machine's own default author name. CIM's code was not involved |
+
+**What we did next.** The practice commit was made again with a neutral draft name. It exists only in the cloud; real commits are made separately.
+
+**Proof that it works.** The test passes.
+
+## 35. A rollback brought back only one of the approved prompt texts (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_versions.py::test_rollback_brings_back_what_blocking_mode_had_approved`, first run with stage 2's real records |
+| **Cause** | **Proven:** stage 2 stores prompt texts one at a time, so their approvals add up. The rollback treated them like the other parts and wrote back only the last record. The earlier test used records written by hand and could not show this |
+
+**What we did next.** `approvals_before` now adds the prompt texts up, as blocking mode does. The new test writes and reads the records with blocking mode's own code.
+
+**Proof that it works.** The test failed before the change and passes after it. It also fails when the old tool list is written back without `approved`.
+
+**What remains.** Prompt texts approved only for the newer version stay approved after a rollback.
+
+## 34. The approval test at the terminal never got an answer (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sandbox.py::test_a_yes_at_the_terminal_approves_and_ends_running_sessions`, timed out |
+| **Cause** | **Proven:** the test was wrong, not CIM. The passphrase prompt throws away everything typed before it hides the typing. The test typed too early |
+
+**What we did next.** The test waits until the terminal hides the typing, then types the passphrase.
+
+**Proof that it works.** The test passes, and also checks that the passphrase never appears on the screen.
+
+## 33. A test passed although its protection was switched off (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sandbox.py::test_stopping_cim_stops_a_server_that_does_not_want_to_stop` |
+| **Cause** | **Proven:** the test looked for the server in the output of `ps`, which cuts long lines. It never found the server, so it always passed. In truth a server that ignores the stop signal kept running after CIM was gone |
+
+**What we did next.** The test reads the full command of each process and first checks that the server is running. CIM now starts the sandbox with `setpriv --pdeathsig TERM`, so it ends when CIM ends, and CIM leaves properly when it is asked to stop.
+
+**Proof that it works.** With `setpriv` removed, the case where CIM is killed fails; with it, both cases pass.
+
+**What remains.** Removing only CIM's own stop handler is not noticed by a test: a small temporary folder may then stay behind.
+
+## 32. An approved website could not be reached (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_sandbox.py::test_only_an_approved_website_is_reached` |
+| **Cause** | **Proven:** the sandbox reaches the network through a small socket file in `/tmp`, and CIM had hidden `/tmp` |
+
+**What we did next.** Each start gets its own short folder `/tmp/cim-...`, and only that folder is visible inside.
+
+**Proof that it works.** The approved website answers and another one is refused.
+
+## 31. The sandbox did not start when the home folder was hidden (29 December 2026)
+
+| | |
+|---|---|
+| **Test** | The first tests in `tests/mcp/test_sandbox.py` that start a real server |
+| **Cause** | **Proven:** `srt` was installed in the home folder and needs one of its own programs inside the sandbox. That program was hidden too |
+
+**What we did next.** `srt`'s own folder can be read inside the sandbox. It cannot be changed there.
+
+**Proof that it works.** The servers start, and the test for hidden files still passes.
+
+## 30. A test file did not import a name it used (29 December 2026)
+
+| | |
+|---|---|
+| **Check** | `ruff`, rule F821, in `tests/mcp/test_versions.py` |
+| **Cause** | **Proven:** `Version` was used without an import |
+
+**What we did next.** The import was added. **Proof that it works.** `ruff` reports nothing and the tests pass.
+
+## 29. The saved patch missed two files (29 December 2026)
+
+| | |
+|---|---|
+| **Check** | Applying the saved patch on a clean copy: `versions.py` and `sandbox.py` were missing |
+| **Cause** | **Proven:** both had been saved into the base the patch was compared with, by mistake |
+
+**What we did next.** The base was built again from the published commit, and the patch was made again.
+
+**Proof that it works.** The patch applies on a clean copy and the tests pass there.
 
 ## 28. The MCP side could not start with stages 6 and 7 together (29 December 2026)
 

@@ -17,6 +17,7 @@ from cim.common.schema.mcp import (
     McpOfferPayload,
     McpPinPayload,
     McpSessionPayload,
+    McpVersionPayload,
 )
 from cim.common.schema.skills import (
     SkillArtefactPayload,
@@ -43,6 +44,7 @@ _MCP_ARTEFACT_RECORDS: dict[str, type[BaseModel]] = {
     "session": McpSessionPayload,
     "pin": McpPinPayload,
     "offer": McpOfferPayload,
+    "version": McpVersionPayload,
 }
 # Which artefact types each listed alert code may sit under.
 _ALERT_ARTEFACTS: dict[str, tuple[str, ...]] = {

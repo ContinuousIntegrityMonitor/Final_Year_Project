@@ -65,6 +65,10 @@ jobs:
             | tar -xz -C /usr/local/bin gitleaks
           gitleaks detect --source . --verbose --redact
 
+      # The sandbox of local MCP servers (ADR-018). It fails here, with the reason, if srt cannot start.
+      - name: Install the sandbox tools
+        run: bash scripts/github_sandbox.sh
+
       - name: Unit + contract + sys (not lab) + coverage
         run: >
           uv run pytest -m "not lab"

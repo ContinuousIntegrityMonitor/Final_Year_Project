@@ -1163,8 +1163,12 @@ def run_proxy(
     client_out: IO[bytes],
     *,
     clock: Clock = time.monotonic_ns,
+    env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
 ) -> int:
     """Run one proxied session. Returns the server's exit code.
+
+    ``env`` and ``cwd`` are the server's own; without them it gets CIM's.
 
     Registers ``<store>.run/sessions/proxy-<pid>.json`` for the session lifetime
     (T-13 decision 7) so ``cim status`` / ``cim watch`` can list live wrappers.
@@ -1174,7 +1178,9 @@ def run_proxy(
     from cim.mcp.runtime import proxy_session
 
     with proxy_session(config.db, server_id=config.server_id, command=command):
-        return _run_proxy_body(command, config, client_in, client_out, clock=clock)
+        return _run_proxy_body(
+            command, config, client_in, client_out, clock=clock, env=env, cwd=cwd
+        )
 
 
 def _run_proxy_body(
@@ -1184,9 +1190,13 @@ def _run_proxy_body(
     client_out: IO[bytes],
     *,
     clock: Clock,
+    env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
 ) -> int:
     try:
-        child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        child = subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, cwd=cwd
+        )
     except OSError as exc:
         # Nothing else has been started yet, so there is nothing left waiting.
         _log(f"cannot start the server: {exc}")

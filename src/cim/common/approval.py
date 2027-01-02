@@ -182,6 +182,19 @@ def read_approvals(store: Path) -> Approvals:
     return ApprovedRules(store).approvals()
 
 
+def approvals_before(store: Path, record_id: int) -> Approvals:
+    """What the user had approved just before one record was written."""
+    state = Approvals()
+    try:
+        _, rows = _rows_after(store, 0)
+    except (sqlite3.Error, OSError) as exc:
+        raise ApprovalError(f"cannot read the user's answers: {exc}") from exc
+    for row_id, text in rows:
+        if row_id < record_id:
+            state = _add(state, row_id, text)
+    return state
+
+
 def _rows_after(store: Path, seen: int) -> tuple[int, list[tuple[int, str]]]:
     store.stat()  # FileNotFoundError here, instead of SQLite's "unable to open"
     uri = f"{store.absolute().as_uri()}?mode=ro"

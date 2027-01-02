@@ -153,6 +153,8 @@ CIM blocks no data today, readable or not. In our lab, a plain secret in a searc
 4. **Do not guess from unreadable data alone.** Images and zip files also look random. Before a secret is read, only warn. After that, hold and ask.
 5. **Do not break open the laptop's HTTPS traffic.** It is risky, breaks some apps and costs trust.
 
+**Changed on 30 December 2026 (ADR-018):** for a local MCP server the sandbox puts the real key in, not the proxy, so the server itself never sees it. The next paragraph is the first plan.
+
 **Swapping secrets for placeholders (second step, for keys only).** The agent sees `{{GITHUB_KEY}}` instead of the real key. The MCP proxy puts the real key in only when the call goes to the server that key belongs to, and swaps it back out of replies. If the agent encrypts what it has, it only encrypts the placeholder. This is a [known, recommended method](https://code.claude.com/docs/en/agent-sdk/secure-deployment), so do not claim it as new.
 
 - **Works for:** passwords and API keys, which the agent never needs to read.
