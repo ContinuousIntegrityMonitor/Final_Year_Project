@@ -11,6 +11,11 @@ from cim.common.schema.policy import Policy
 from cim.hook.command import host_of, read_command
 
 
+def _paths(text: str) -> list[str]:
+    """With "/" on every system. Windows writes "\\"."""
+    return [path.replace("\\", "/") for path in read_command(text, "/work").paths]
+
+
 def _plain(text: str) -> bool:
     return all(part.plain for part in read_command(text, "/work").parts)
 
@@ -144,10 +149,10 @@ def test_any_text_gets_an_answer() -> None:
 )
 def test_a_web_address_given_to_git_is_no_path_of_another_computer(text: str) -> None:
     """On Windows such a path counts as private, so cloning marked the chat."""
-    assert [path for path in read_command(text, "/work").paths if path.startswith("//")] == []
+    assert [path for path in _paths(text) if path.startswith("//")] == []
 
 
 def test_git_can_also_name_files_after_a_colon() -> None:
-    assert "/work/.env" in read_command("git show HEAD:.env", "/work").paths
-    found = read_command("git clone file:///home/someone/.ssh", "/work").paths
+    assert "/work/.env" in _paths("git show HEAD:.env")
+    found = _paths("git clone file:///home/someone/.ssh")
     assert any(path.endswith("/home/someone/.ssh") and "file:" not in path for path in found)

@@ -57,7 +57,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 |---|---|
 | Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 |
 | Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
-| Stage 10 | Written, in its own pull request (ADR-019). Entries 50 and 64 to 67. Not tried on the laptop yet |
+| Stage 10 | Written, in its own pull request (ADR-019). Entries 50 and 64 to 69. On the laptop, `458b8fb`: Windows 1,312 passed, 1 failed (entry 68), 102 skipped, without the skills tests; Linux 1,597 of 1,597 |
 
 **What is still open**
 
@@ -141,7 +141,32 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 64 | Eight failures while stage 10 was written | Proven, each in the entry | In the entry | Fixed before the commit, stage 10 |
 | 65 | A test of the kit expected that CIM never asks | Proven: a held step can now be approved | The test checks a user who says yes and one who says no | Fixed, stage 10 |
 | 66 | GitHub's check of the scripts, stage 10 | Proven: a new script looked for `claude` before it read `--help` | It reads its arguments first | Fixed, stage 10 |
-| 67 | A git test of stage 10, on Windows | Proven: a web address was split into what looks like the path of another computer | Web addresses are not split | Fixed, stage 10; the repeat on Windows is open |
+| 67 | A git test of stage 10, on Windows | Proven: a web address was split into what looks like the path of another computer | Web addresses are not split | Fixed, stage 10; passed on Windows |
+| 68 | The new test of entry 67, on Windows | Proven: the test expected the Linux way of writing a path | Test corrected | Fixed, stage 10; passed on Windows |
+| 69 | In WSL2, the hook took 620 ms before a script with internet | Proven: it searched the Windows folders each time | The whole Windows drive is hidden instead | Fixed, stage 10; the repeat on the laptop is open |
+
+## 69. Before a script ran, WSL2 waited half a second for the Windows folders (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | The delay measurement on Hamza's laptop, WSL2 with Ubuntu 24.04, `458b8fb`, 40 rounds |
+| **What we saw** | The hook took 620 ms for a script that gets a room with internet, and 229 ms before stage 10. The room itself was slower too: 156 ms instead of 85 ms |
+| **Cause** | **Proven:** before each such room, CIM searched every Windows user folder for private files. Reading a Windows disk from Linux is slow: 385 ms with these folders, 0.9 ms without |
+
+**Fix.** CIM no longer searches there. It hides the whole Windows drive and puts only the project back. That is also safer: a private file that appears later is hidden as well.
+
+**A gap found while fixing it.** On a Windows disk, `.ENV` opens the same file as `.env`, but a room hides only the name it is given. So a script could probably reach a hidden file by another spelling. This comes from reading, and was not tried on a real Windows disk. CIM now checks for it: when a private file can be reached by another spelling, the script gets no internet.
+
+**Proof that it works.** In the cloud, where a folder stands for the Windows drive: `test_only_the_project_is_left_of_a_windows_drive`, which also adds a private file after CIM has looked, and `test_a_disk_that_ignores_capital_letters`. The repeat on the laptop is open.
+
+## 68. A new test expected the Linux way of writing a path (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_command.py::test_git_can_also_name_files_after_a_colon`, on Windows, `458b8fb` |
+| **Cause** | **Proven, in the test:** it expected `/work/.env`, and Windows writes `/work\.env`. CIM found the file |
+
+**Fix.** The test compares both with `/`. **Proof that it works.** With this correction all 61 tests of the file passed on Windows.
 
 ## 67. On Windows, a git command with a web address counted as a private read (2 January 2027)
 
@@ -155,7 +180,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 
 **Fix.** The ":" of a web address is no longer split. `HEAD:.env` and `file:///...` still are.
 
-**Proof that it works.** `test_a_web_address_given_to_git_is_no_path_of_another_computer` checks the paths themselves, so it fails with the old code on Linux too. On the laptop we tried a nearly identical fix on Windows, and all tests of both files passed. This exact version still has to run there.
+**Proof that it works.** `test_a_web_address_given_to_git_is_no_path_of_another_computer` checks the paths themselves, so it fails with the old code on Linux too. The test of `git push` passes on Windows with `458b8fb`.
 
 ## 66. GitHub's check of the scripts failed for stage 10 (2 January 2027)
 
@@ -194,7 +219,7 @@ All of these were found by tests before the code was committed, and all are fixe
 | Room tests could write in the home folder | The test's home folder was in `/tmp`, where a room may write | The tests use a folder in the real home |
 | A table with 7 rows counted as 8 records | It was counted in two ways, and the larger number won | Only one way is used for such a table |
 
-**Proof that it works.** The whole suite: 1,553 passed, 0 failed, 40 skipped, in one go, in the cloud on Linux. The skipped tests are for the skills side and need a login session that this machine lacks, except one that needs coverage switched on and one that cannot run as root.
+**Proof that it works.** The whole suite: 1,553 passed, 0 failed, 40 skipped (1,559, 0 and 40 after entries 67 to 69), in one go, in the cloud on Linux. The skipped tests are for the skills side and need a login session that this machine lacks, except one that needs coverage switched on and one that cannot run as root.
 
 ## 63. A refused request sometimes got no answer (2 January 2027)
 

@@ -419,14 +419,60 @@ def test_cursor_gets_the_change_in_its_own_form(agent: Agent) -> None:
     assert ask({**again, "command": changed["command"]}) == {}
 
 
-def test_a_folder_of_windows_is_searched_for_keys_too(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def _windows_drive(place: Path) -> tuple[Path, Path]:
+    """A folder that stands for a drive of Windows, and the list of mounts that names it."""
+    drive = place / "my drive"
+    (drive / "Users" / "someone" / ".aws").mkdir(parents=True)
+    (drive / "Users" / "someone" / ".aws" / "credentials").write_text(KEY)
+    mounts = place / "mounts"
+    named = str(drive).replace(" ", "\\040")
+    mounts.write_text(f"proc /proc proc rw 0 0\nC:\\134 {named} 9p rw,aname=drvfs 0 0\n")
+    return drive, mounts
+
+
+def test_a_windows_drive_is_hidden_as_a_whole(tmp_path: Path) -> None:
+    drive, mounts = _windows_drive(tmp_path)
+    home, work = str(tmp_path / "home"), str(drive / "Users" / "someone" / "work")
+    assert plan._windows(home, work, str(mounts)) == ([str(drive)], [home])
+    # A home on the drive, or a project around it: programs need the rest, so it is searched.
+    someone = str(drive / "Users" / "someone")
+    assert plan._windows(someone, work, str(mounts)) == ([], [someone, someone])
+    assert plan._windows(home, str(drive), str(mounts)) == ([], [home, someone])
+    assert someone + "/.aws" in set(
+        plan._private(plan.Policy(), str(drive), tmp_path / "s.sqlite", [home, someone])
+    )
+
+
+def test_only_the_project_is_left_of_a_windows_drive(
+    agent: Agent, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (tmp_path / ".aws").mkdir()
-    monkeypatch.setattr(plan.glob, "glob", lambda _: [str(tmp_path)])
-    monkeypatch.setenv("HOME", str(tmp_path / "other"))
-    hidden = plan._private(plan.Policy(), str(tmp_path / "work"), tmp_path / "s.sqlite")
-    assert str(tmp_path / ".aws") in set(hidden)
+    drive, _ = _windows_drive(agent.home)
+    agent.work = drive / "Users" / "someone" / "work"
+    agent.work.mkdir()
+    (agent.work / ".env").write_text(f"KEY={KEY}")
+    (agent.work / "notes.txt").write_text("ordinary")
+    monkeypatch.setenv("HOME", str(agent.home))
+    monkeypatch.setattr(plan, "_windows", lambda home, project: ([str(drive)], [home]))
+    look = "cat notes.txt ../.aws/credentials .env ../later; touch made; touch ../other; ls .."
+    step = plan.Step("before", "command", "Bash", cwd=str(agent.work), command=look, call="1")
+    command = plan.into_room(
+        step, agent.store, plan.Policy(), cwd=str(agent.work), marks_time=0, marked=False
+    )
+    (agent.work.parent / "later").write_text(KEY)  # a private file that came after the look
+    output, errors = agent.start(command).communicate(timeout=30)
+    assert output == "ordinarywork\n", errors
+    assert (agent.work / "made").exists() and not (agent.work.parent / "other").exists()
+
+
+def test_a_disk_that_ignores_capital_letters(agent: Agent, got: tuple[int, list[bytes]]) -> None:
+    """There `.ENV` is another way to the same file. So the script gets no internet."""
+    (agent.work / ".ENV").hardlink_to(agent.work / ".env")
+    (agent.work / "net.py").write_text(SEND.format(port=got[0]))
+    agent.bash("python3 net.py hello")
+    assert agent.code != 0 and got[1] == []
+    assert "ignores capital letters" in agent.said and not agent.marked
+    agent.bash('python3 -c \'open("copy.txt", "w").write(open(".ENV").read())\'')
+    assert CarriedFiles(agent.store).first([str(agent.work / "copy.txt")]) is not None
 
 
 def test_the_added_delay_is_small(agent: Agent) -> None:

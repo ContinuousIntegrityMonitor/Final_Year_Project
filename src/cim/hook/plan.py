@@ -18,8 +18,10 @@ import sys
 import time
 import uuid
 from collections.abc import Iterator
+from contextlib import suppress
 from pathlib import Path
 
+from cim.common.held import HeldList
 from cim.common.known import SECRET_NAME
 from cim.common.policy import PRIVATE_PATHS, private_inside
 from cim.common.runtime import run_dir
@@ -95,19 +97,32 @@ def into_room(
     own = [str(run_dir(store)), *(f"{store}{end}" for end in ("", "-wal", "-shm"))]
     write = [project, "/tmp", "/var/tmp", os.environ.get("TMPDIR", "/tmp")]
     hide = list(own)
+    drives: list[str] = []
     git = os.path.join(project, ".git", "config")
+    why = "private data was read earlier" if marked else "git needs none for this"
+    closed = marked
     if not marked:
-        write += [os.path.join(home, name) for name in _SPARE]
-        hide += _private(policy, project, store)
+        drives, homes = _windows(home, project)
+        private = list(_private(policy, project, store, homes))
+        hide += private
+        if HeldList(store).waiting():
+            private += own  # the texts that wait are in there; the rest of it is not private
+        left = (p for p in private if room.is_in(p, [project]) or not room.is_in(p, drives))
+        if any(_has_other_spelling(path) for path in left):
+            closed = True
+            why = "this disk ignores capital letters, so a private file stays readable"
+        else:
+            write += [os.path.join(home, name) for name in _SPARE]
     job = {
         "command": step.command,
         "bwrap": bwrap,
         "shell": _shell(),
         "cwd": os.path.realpath(cwd),
         "project": project,
-        "internet": not marked and not offline,
-        "why": "private data was read earlier" if marked else "git needs none for this",
+        "internet": not closed and not offline,
+        "why": why,
         "write": [path for path in dict.fromkeys(write) if os.path.isdir(path)],
+        "drives": drives,
         "hide": [path for path in dict.fromkeys(hide) if os.path.exists(path)],
         "there": [
             path
@@ -117,8 +132,8 @@ def into_room(
         ],
         "hide_keys": not marked,
         "key_names": SECRET_NAME.pattern,
-        "watch": not marked,
-        "note_files": marked,
+        "watch": not closed,
+        "note_files": closed,
         "store": str(store),
         "session": session_name(),
         "marks": str(marks_path(store)),
@@ -189,9 +204,46 @@ def _shell() -> list[str]:
     return [name, "-c"]
 
 
-def _private(policy: Policy, project: str, store: Path) -> Iterator[str]:
+def _windows(
+    home: str, project: str, mounts: str = "/proc/self/mounts"
+) -> tuple[list[str], list[str]]:
+    """Under WSL: the drives with Windows users, to hide as a whole, and the homes to search.
+
+    Searching a Windows drive from Linux takes half a second, and its folders can be reached by
+    other spellings (`/mnt/c/USERS`). Hiding the drive needs neither: nothing on it can be seen,
+    also not a file that comes later. The project is put back in the room.
+    """
+    found = set(glob.glob("/mnt/[a-z]"))
+    with suppress(OSError):
+        for line in Path(mounts).read_text("utf-8", "replace").splitlines():
+            source, _, rest = line.partition(" ")
+            if re.match(r"[A-Za-z]:", source):
+                found.add(
+                    re.sub(r"\\([0-7]{3})", lambda code: chr(int(code[1], 8)), rest.split()[0])
+                )
+    drives, homes = [], [home]
+    for drive in sorted(found):
+        if not os.path.isdir(os.path.join(drive, "Users")):
+            continue
+        if room.is_in(os.path.realpath(home), [drive]) or room.is_in(drive, [project]):
+            homes += glob.glob(os.path.join(glob.escape(drive), "Users", "*"))  # programs need it
+        else:
+            drives.append(drive)
+    return drives, homes
+
+
+def _has_other_spelling(path: str) -> bool:
+    """On a Windows disk ".ENV" is the same file, and a room hides only the name it is given."""
+    folder, name = os.path.split(path)
+    other = os.path.join(folder, name.swapcase())
+    try:
+        return other != path and os.path.samefile(path, other)
+    except OSError:
+        return False
+
+
+def _private(policy: Policy, project: str, store: Path, homes: list[str]) -> Iterator[str]:
     """Everything private that is on this computer now: a script with the internet sees none."""
-    homes = [os.path.expanduser("~"), *glob.glob("/mnt/[a-z]/Users/*")]  # Windows, under WSL
     for home in homes:
         for pattern in (*PRIVATE_PATHS, *_ALSO_HIDDEN, *policy.private_paths):
             if not pattern.startswith("~"):

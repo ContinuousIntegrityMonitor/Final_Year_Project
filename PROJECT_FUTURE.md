@@ -241,7 +241,7 @@ Written up in [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md). Res
 - **A new or replaced `.env` file** can be read by a sandboxed MCP server until its next start. Close this gap or list it as a limit.
 - **One-day test of the sandbox on normal Windows.** Today it needs Linux.
 - **Sandbox on Ubuntu 26.04.** Its security profile for bubblewrap stops the sandbox, so CIM does not start the server (`docs/TEST_FAILURES.md`, entry 52). Find a way that does not weaken the computer.
-- **The closed room on other computers:** WSL2, Ubuntu 26.04 and Cursor. A smaller delay per command, if it is noticed.
+- **The closed room on other computers:** Ubuntu 26.04 and Cursor. It works in WSL2 with Ubuntu 24.04. A smaller delay per command, if it is noticed.
 - **Demo and defence** (T-36): two full rehearsals, snapshots and a backup video.
 
 ### 9.4 Later, after FYP II's main goal is reached

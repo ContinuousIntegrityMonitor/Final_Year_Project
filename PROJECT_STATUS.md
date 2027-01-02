@@ -60,7 +60,9 @@
 | Split attacks (F2) | 0 of 70 leak and 50 of 60 honest tries finish without a yes; 20 and 60 when everything is approved unread | [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md) |
 | Older attacks (F4) | CIM blocks 36 of 44 | same file |
 | Real Claude Code program, stand-in model | Obeys the hook | `scripts/real_agent_check.py` |
-| Laptop, Cursor, a real model, outside users, F5 and F8 | Not tested | |
+| Laptop, `458b8fb`, Windows without the skills tests | 1,312 passed, 1 failed (a wrong test, corrected), 102 skipped | entry 68 |
+| Laptop, `458b8fb`, Linux | 1,597 of 1,597. Split attacks (F2): the same numbers as in the cloud | entry 69 |
+| Cursor, a real model, outside users, F5 and F8 | Not tested | |
 
 ## Open / next
 
@@ -73,7 +75,7 @@
 | Open House poster | Both | Open (no file in the repo yet) |
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
 | **Review and merge stages 1 to 9 and the dashboard**, in the order above | Fasih | Waiting |
-| **Stage 10:** closed room, one approval list, record limit, "What happened?" report | Fasih | Waiting for review. Not tried on a laptop yet |
+| **Stage 10:** closed room, one approval list, record limit, "What happened?" report | Fasih | Waiting for review |
 | **Two questions:** check every order of events? Limit money? ([`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Fasih | Waiting for an answer |
 | A program that a skill leaves running is now and then recorded as `bash` (`docs/TEST_FAILURES.md`, entry 10) | Fasih | Open; a tested patch is in #92 |
 | `cim watch` can restart a healthy skills watcher when a scan takes more than 30 seconds (entry 41) | Fasih | Open; suggestion in the entry |

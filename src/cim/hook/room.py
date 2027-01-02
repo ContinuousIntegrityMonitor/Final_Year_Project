@@ -74,9 +74,10 @@ def main(argv: list[str]) -> int:
             "end. Go on with the rest"
         )
     elif code != 0:
+        also = f". All of {', '.join(job['drives'])} is hidden too" if job["drives"] else ""
         _say(
-            "ran this with the internet and without private files, such as .env and keys. If "
-            "that is why it failed, run the same command again with CIM_ASK=1 in front. The "
+            f"ran this with the internet and without private files, such as .env and keys{also}. "
+            "If that is why it failed, run the same command again with CIM_ASK=1 in front. The "
             "user is then asked at the end. Go on with the rest"
         )
     return problem or code
@@ -122,10 +123,14 @@ def _mounts(job: dict[str, Any], empty: str) -> Iterator[str]:
     yield from ("--unshare-ipc", "--die-with-parent", "--new-session", "--chdir", job["cwd"])
     if not job["internet"]:
         yield "--unshare-net"
+    for drive in job["drives"]:
+        yield from ("--tmpfs", drive)
     for path in job["write"]:
         if os.path.isdir(path):
             yield from ("--bind", path, path)
     for path in job["hide"]:
+        if is_in(path, job["drives"]) and not is_in(path, job["write"]):
+            continue  # not there any more
         if os.path.isdir(path):
             yield from ("--tmpfs", path, "--remount-ro", path)
         elif os.path.exists(path):
@@ -133,6 +138,12 @@ def _mounts(job: dict[str, Any], empty: str) -> Iterator[str]:
     for path in _guarded(job):
         if os.path.exists(path):
             yield from ("--ro-bind", path, path)
+    for drive in job["drives"]:
+        yield from ("--remount-ro", drive)  # last: the project had to be put back in it first
+
+
+def is_in(path: str, folders: list[str]) -> bool:
+    return any(f"{path}/".startswith(f"{folder}/") for folder in folders)
 
 
 def _guarded(job: dict[str, Any]) -> list[str]:

@@ -154,5 +154,5 @@ Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has
 - The MCP rows of the reports and the "Reviewed by" column; a look at #78, #80 and #82 (dashboard); an answer on ADR-009.
 
 **What I am about to do**
-1. Try stage 10 on the laptop: Windows, WSL2 and Linux.
+1. Try stage 10 with a real model, and in Cursor.
 2. Fix what your reviews find.

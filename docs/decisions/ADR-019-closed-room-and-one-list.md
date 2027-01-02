@@ -15,6 +15,7 @@ Until stage 9, CIM refused every script after a private read, because it cannot 
 1. **Closed room.** In blocking mode on Linux, a command whose effect CIM cannot read from its text runs in a closed-off space. It gets **the private files or the internet, never both**.
    - Before a private read: internet works, known private files are empty, and variables with a key's name are removed.
    - After a private read: no internet at all. Everything that was read can be used.
+   - In WSL2, a Windows drive with user folders is hidden as a whole, except the project. So nothing there has to be searched, and a private file that comes later is hidden too.
    - If private data is read while a command with internet runs, that command is stopped (CIM looks every 0.1 s).
 2. **The agent's command is replaced, not only judged.** The hook answers with a new command that starts the room. It gives no permission, so the user's own permission settings still decide. One prepared command runs once, and only with exactly the text that CIM looked at.
 3. **The room is `bwrap` with a small filter for the kernel.** Only the project and temporary folders can be written. Sockets of other programs, such as Docker, are closed, because such a program could send for the script. Settings that would switch CIM off are moved away, and a changed `.git/config` that starts a program is put back.
@@ -44,10 +45,19 @@ Until stage 9, CIM refused every script after a private read, because it cannot 
 | F4, older attacks blocked, of 44 | 26 | 36 |
 | F6, steps of ten popular servers held | 0 | 0 |
 | F7, disguised key or record after a private read that CIM saw | nothing arrives | nothing arrives without a yes |
-| The hook's own time per step, median of 25 | 207 ms | 221 ms |
-| Extra time for a command in a room, median of 30 | - | about 50 ms with internet, 100 ms without |
 
-All in the cloud, on Linux, 2 January 2027. What this means:
+F2 gave the same numbers on Hamza's laptop (WSL2, Ubuntu 24.04), for version `458b8fb`. The other tests ran in the cloud only.
+
+| Delay, median | Cloud, before | Cloud, stage 10 | Laptop, before | Laptop, stage 10 (`458b8fb`) |
+|---|---|---|---|---|
+| The hook, for `ls` | 207 ms | 221 ms | 227 ms | 245 ms |
+| The hook, for a script that gets a room with internet | 207 ms | 220 ms | 229 ms | **620 ms** |
+| Added to the command, room with internet | - | about 50 ms | - | 113 ms |
+| Added to the command, room without internet | - | 75 to 100 ms | - | 75 ms |
+
+The 620 ms came from searching the Windows drives for private files. The version after it hides those drives as a whole and does not search them (`docs/TEST_FAILURES.md`, entry 69). The repeat on the laptop is open.
+
+All on 2 January 2027; the laptop was charging. What this means:
 
 - **The user decides what the list lets through.** Whoever approves everything unread also approves the attack. No tool can prevent that; the page shows the full text and what was read before it.
 - **In F2 the clinic's rule now says one record per answer,** because the tool is called `get_record`. No other product in the comparison has such a setting. With the normal limit of 100, this attack would still work.
@@ -58,6 +68,8 @@ All in the cloud, on Linux, 2 January 2027. What this means:
 
 - **Linux and WSL2 only,** with `bwrap`. On Windows, macOS or where `bwrap` is not allowed, it works as in stage 9: scripts are held after a private read. The set-up command says so. Ubuntu 26.04's security profile may block the room as it blocks `srt` (`docs/TEST_FAILURES.md`, entry 52); not tried.
 - **Before a private read, CIM hides only what it knows to be private:** its list, the user's private folders and hard links among the first 5,000 files. A script can send any other file.
+- **In WSL2, a script with internet sees nothing of a Windows drive except the project,** also no ordinary files. After a private read, or with `CIM_ASK=1` and a yes, it does. When the home folder itself is on that drive, CIM searches it as before, which is slow.
+- **A project on a Windows disk:** there `.ENV` and `.env` are the same file, but a room hides only one spelling. When a private file is in such a project, its scripts get no internet at all, also before a private read, and need `CIM_ASK=1` for it. A project inside Linux's own folders avoids this.
 - **Delay.** A command in a room takes longer to start than the plan's 50 ms (numbers above). Steps without a room are not affected.
 - Work that needs `.env` **and** the internet, such as many deploy scripts, waits for the user each time. A rule that names the program avoids that, and then nothing limits that program.
 - Docker, databases reached through a local socket, and Python's `multiprocessing.Manager` do not work in a room. Approve the program in a rule.
