@@ -24,6 +24,7 @@ htmlcov/
 # Runtime / experiments (plan Sec 5.6–5.7)
 logs/
 scratch/
+testkit-results/
 
 # OS / editor
 .DS_Store

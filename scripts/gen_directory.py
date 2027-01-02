@@ -21,6 +21,7 @@ TOP_FOLDERS = [
     ("src/cim/attestation/", "hostagent/ [H], verifier/ [F] (FYP II placeholders)"),
     ("src/cim/adjudicator/", "[H leads] LLM adjudication (FYP II placeholder)"),
     ("tests/", "mcp/ [H], skills/ [F], common/ and sys/ [JOINT]"),
+    ("testkit/", "[H] the tests F1 to F8: attacks, rival products, result tables"),
     ("corpora/", "mcp/ [H] HexStrike pin and tool lists; skills/ [F] seed skills + MANIFEST.json"),
     ("config/", "[H] example HTTP gateway routes; the real file is gitignored"),
     ("scripts/", "[JOINT] bootstrap, checks, generators, demo and measurement scripts"),
