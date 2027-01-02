@@ -10,6 +10,7 @@ runbook §6.
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import shutil
 import subprocess
@@ -179,6 +180,9 @@ def step_status(work: Path, db: Path) -> bool:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):  # a Windows console may not know every character
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "steps",

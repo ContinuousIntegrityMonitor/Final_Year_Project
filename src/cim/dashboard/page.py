@@ -1,8 +1,9 @@
 """Render the status board as a page a person without a coding background can read.
 
 Each section answers one question: is everything all right (Home), what needs a look, what is
-installed (Tools, Skills), what happened (Activity), can I believe CIM (CIM's health). The
-account and help come last. Without scripts all sections follow each other on one page.
+installed (Tools, Skills), what is allowed (Your rules), what happened (Activity), can I believe
+CIM (CIM's health). The account and help come last. Without scripts all sections follow each other
+on one page.
 
 The server renders everything, once. The script fetches the same page every few seconds and
 swaps the parts (`data-part`) that differ, so the first paint and the live view cannot disagree.
@@ -15,7 +16,13 @@ import html
 from pathlib import Path
 
 from cim.dashboard import technical, words
-from cim.dashboard.board import Board
+from cim.dashboard.board import (
+    HELD_STEP_CODE,
+    PRIVATE_READ_CODE,
+    Board,
+    Careful,
+    RuleInForce,
+)
 from cim.dashboard.style import BASE_CSS
 from cim.mcp.envelope import WARMUP
 
@@ -90,6 +97,7 @@ def render_page(
         _view("look", "Needs a look", _look(board, cards)),
         _view("tools", "Tools", _tools(board)),
         _view("skills", "Skills", _skills(board)),
+        _view("rules", "Your rules", _rules(board)),
         _view("activity", "Activity", _activity(board)),
         _view("health", "CIM’s health", _health(board)),
         _view("account", "Your account", _ACCOUNT),
@@ -141,6 +149,7 @@ def _rail(waiting: int) -> str:
         '<ul><li><a href="#home">Home</a></li>'
         f'<li><a href="#look">Needs a look{number}</a></li>'
         '<li><a href="#tools">Tools</a></li><li><a href="#skills">Skills</a></li>'
+        '<li><a href="#rules">Your rules</a></li>'
         '<li><a href="#activity">Activity</a></li><li><a href="#health">CIM’s health</a></li></ul>',
     )
     return (
@@ -222,12 +231,27 @@ def _where(board: Board, cards: list[words.Attention]) -> str:
         ),
         ("health", "CIM itself", "Keeps the history that this page is built on", (own, watching)),
     ]
+    steps = [a for a in board.alerts if a.code in (HELD_STEP_CODE, PRIVATE_READ_CODE)]
+    held = sum(1 for card in cards if card.kind == "agent")
+    if steps or board.careful:
+        seen = ("normal", "Nothing to look at")
+        if held:
+            seen = ("attention", f"{held} to look at")
+        elif board.careful:
+            seen = ("learning", "CIM is being careful")
+        about = "The steps it takes by itself, such as opening a file or running a command"
+        rows.insert(2, ("look" if held else "rules", "Your assistant", about, seen))
     listed = "".join(
         f'<li><div><a href="#{link}"><strong>{title}</strong></a><p class="quiet">{about}</p></div>'
         f"<div>{_state(*state)}</div></li>"
         for link, title, about, state in rows
     )
     body = f'<ul class="rows where">{listed}</ul>'
+    if board.careful:
+        body += (
+            "<h2>CIM is being careful</h2><p>Your assistant has read private data. Until you start "
+            'afresh, some of its work may be stopped. <a href="#careful">What this means</a></p>'
+        )
     if board.rules.waiting:
         body += '<h2>Waiting for your decision</h2><ul class="rows">'
         body += "".join(
@@ -383,6 +407,72 @@ def _skills(board: Board) -> str:
     return _heading("Skills", lead) + _find("skill") + _part("skill-list", body)
 
 
+def _rules(board: Board) -> str:
+    """What the user decided. Changing it happens in the approval window, never here."""
+    lead = (
+        "A rule says what a tool, a skill or your assistant may do. Only you can approve one, "
+        "with your CIM passphrase."
+    )
+    rules, body = board.rules, ""
+    if board.careful:
+        body += _careful(board.careful)
+    if rules.waiting:
+        number = words.count(len(rules.waiting), "rule")
+        body += f'<p class="fold"><a href="#waiting">{number} waiting for your decision</a></p>'
+    if not board.chain_ok or rules.problem:
+        body += '<p class="fold">CIM can’t show your rules, because it can’t trust them now.</p>'
+        return _heading("Your rules", lead) + _part("rule-list", body)
+    body += "<h2>What you approved</h2>"
+    if rules.approved:
+        items = "".join(_rule(rule) for rule in rules.approved)
+        body += f'<ul class="rows">{items}</ul>'
+    else:
+        body += '<p class="quiet">You have not approved a rule yet.</p>'
+    if rules.refused_by_user:
+        items = "".join(f"<li>{_e(title)}</li>" for title in rules.refused_by_user)
+        body += f'<h2>What you said no to</h2><ul class="rows">{items}</ul>'
+    body += (
+        "<h2>Files kept private</h2><p>CIM always treats well-known places for passwords and keys "
+        "as private.</p>"
+    )
+    if rules.private_paths:
+        items = "".join(f"<li>{_e(words.clean(path, 200))}</li>" for path in rules.private_paths)
+        body += f'<p>You added:</p><ul class="rows fold">{items}</ul>'
+    body += (
+        "<h2>To change a rule</h2><p>Open a terminal yourself, type <code>cim rules review</code> "
+        "and press Enter. Don’t ask your assistant to do it.</p>"
+    )
+    return _heading("Your rules", lead) + _part("rule-list", body)
+
+
+def _rule(rule: RuleInForce) -> str:
+    unused = f"<p>{_state('learning', ' '.join(rule.unused))}</p>" if rule.unused else ""
+    return (
+        f'<li><details id="d-rule-{_key(rule.title)}"><summary>{_e(rule.title)}</summary>'
+        f"{_lines(list(rule.sentences))}</details>{unused}</li>"
+    )
+
+
+def _careful(careful: Careful) -> str:
+    if careful.unreadable:
+        why = "CIM can’t read its note about private data, so it is careful to be safe."
+    else:
+        why = (
+            f"Private data was read. The first time: {_time(careful.since)}. Read by: "
+            f"{_e('; '.join(careful.sources))}."
+        )
+    return (
+        '<div class="issues"><article class="issue" id="careful"><header>'
+        '<h2 tabindex="-1">CIM is being careful</h2>'
+        f"</header><p>{why}</p><dl><dt>What it means</dt><dd>This is not a problem by itself. "
+        "Where CIM is set to block, it stops steps that could send this data out, so some of your "
+        "assistant’s work may not go through.</dd><dt>How to end it</dt><dd>Close that chat and "
+        "open a new one. Then open a terminal yourself, type <code>cim rules review</code> and "
+        "choose to start afresh. Don’t do this while the old chat is open: your assistant still "
+        "remembers what it read there.</dd></dl></article></div>"
+    )
+
+
 def _things(fold_id: str, things: tuple[words.Thing, ...] | list[words.Thing], noun: str) -> str:
     if not things:
         return f'<p class="quiet">CIM has not recorded any {noun}s here yet.</p>'
@@ -437,7 +527,7 @@ def _activity(board: Board) -> str:
                 '<details class="fold" id="d-log"><summary>Show earlier activity</summary>'
                 f"{_log(lines[ROWS_SHOWN:])}</details>"
             )
-    return _heading("Activity", "What your tools and skills did, newest first.") + _part(
+    return _heading("Activity", "What happened and what you decided, newest first.") + _part(
         "log", body
     )
 
@@ -541,6 +631,15 @@ promise that it is safe: CIM did not check whether it was safe on the first day.
 stands for one use.</dd>
 <dt>{words.STATE_WORDS["attention"]}</dt>
 <dd>It was changed, or it did something it does not usually do. That can be harmless.</dd>
+<dt>Rule</dt>
+<dd>What you allow a tool, a skill or your assistant to do, in plain sentences. It counts only after
+you approve it with your passphrase.</dd>
+<dt>Private data</dt>
+<dd>Files such as passwords and keys, and the places you added yourself. After your assistant reads
+one, CIM is careful with everything that could send it out, until you start afresh.</dd>
+<dt>Update</dt>
+<dd>New program files for a provider. Where CIM keeps the approved copy, that copy goes on running
+until you approve the new one, and you can go back to the version before.</dd>
 <dt>CIM’s history</dt>
 <dd>The list of everything CIM has recorded. Entries are tied together, so an edit to an old one can
 be noticed.</dd>
@@ -595,8 +694,11 @@ def _key(name: str) -> str:
 
 
 def _text(value: str) -> str:
-    """CIM's own sentence, with the helper's place marked so that the account can fill it."""
-    return _e(value).replace(HELPER, _HELPER_SPAN)
+    """CIM's own sentence, with its commands marked, and the helper's place for the account."""
+    shown = _e(value).replace(HELPER, _HELPER_SPAN)
+    for command in ("cim rules review", "cim mcp-version"):
+        shown = shown.replace(command, f"<code>{command}</code>")
+    return shown
 
 
 def _e(value: object) -> str:

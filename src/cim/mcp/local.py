@@ -19,12 +19,16 @@ from cim.common.config import McpLocalSettings, McpServerSettings
 from cim.common.policy import PolicyError
 from cim.common.runtime import read_sessions, utc_now
 from cim.common.store import BaselineStore
+from cim.mcp.drift import server_artefact
+from cim.mcp.events import append_mcp
 from cim.mcp.proxy import ProxyConfig, run_proxy
 from cim.mcp.sandbox import Key, Program, SandboxError, sandboxed, why_no_sandbox
-from cim.mcp.versions import FOLDER, Offer, VersionError, Versions
+from cim.mcp.versions import FOLDER, NotApproved, Offer, VersionError, Versions
 
 LOCAL_ERRORS = (VersionError, SandboxError, PolicyError)
 CANNOT_START = 126
+NOT_STARTED_CODE = "mcp_not_started"
+_DETAIL = 300
 # These fetch code when they start, so what the user approved is not what would run.
 _FETCHERS = frozenset({"npx", "bunx", "pnpx", "uvx", "pipx", "docker", "podman"})
 _SHOWN = 20
@@ -53,13 +57,55 @@ def run_local(local: McpLocalSettings, config: ProxyConfig) -> int:
             return code
     except (*LOCAL_ERRORS, sqlite3.Error, ValueError, OSError) as exc:
         print(f"cim proxy: {config.server_id} was not started: {exc}", file=sys.stderr)
+        _note_not_started(config, exc)
         return CANNOT_START
+
+
+def _note_not_started(config: ProxyConfig, exc: Exception) -> None:
+    """Leave an alert, because most programs hide what a server prints when it fails."""
+    if isinstance(exc, NotApproved):
+        reason = "not_approved"
+    elif isinstance(exc, VersionError):
+        reason = "bad_copy"
+    elif isinstance(exc, SandboxError):
+        reason = "no_sandbox"
+    elif isinstance(exc, PolicyError):
+        reason = "bad_rules"
+    else:
+        reason = "failed"
+    if not config.db.is_file():
+        return  # nothing was set up yet, so there is no store to write in
+    try:
+        with BaselineStore(config.db) as store:
+            if not store.verify_chain().ok:
+                return  # the dashboard and `cim status` already say it, louder than an alert
+            artefact = server_artefact(store, config.server_id)
+            if artefact is None:
+                artefact = store.get_or_create_artefact(
+                    "mcp_server", config.server_id, config.origin
+                )
+            append_mcp(
+                store,
+                artefact,
+                artefact_type="mcp_server",
+                server_id=config.server_id,
+                kind="alert",
+                payload={
+                    "code": NOT_STARTED_CODE,
+                    "server_id": config.server_id,
+                    "reason": reason,
+                    "detail": str(exc)[:_DETAIL],
+                },
+                ts=utc_now(),
+            )
+    except Exception as problem:  # noqa: BLE001 - the server stays stopped without its record
+        print(f"cim proxy: not recorded: {type(problem).__name__}", file=sys.stderr)
 
 
 def approved_program(local: McpLocalSettings, config: ProxyConfig) -> Program:
     """The approved version, checked. A newer one in the installer's folder is only noted."""
     if not config.db.is_file():
-        raise VersionError(_not_approved(config.server_id))
+        raise NotApproved(_not_approved(config.server_id))
     with BaselineStore(config.db) as store:
         chain = store.verify_chain()
         if not chain.ok:
@@ -67,7 +113,7 @@ def approved_program(local: McpLocalSettings, config: ProxyConfig) -> Program:
         versions = Versions(store, config.server_id, config.origin)
         version = versions.approved()
         if version is None:
-            raise VersionError(_not_approved(config.server_id))
+            raise NotApproved(_not_approved(config.server_id))
         folder = versions.folder(version)
         try:
             waiting = versions.waiting(local.folder, local.command)

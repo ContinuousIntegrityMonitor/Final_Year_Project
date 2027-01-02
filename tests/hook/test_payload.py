@@ -82,7 +82,7 @@ def test_mcp_and_unknown_tools() -> None:
         b"",
         b"[]",
         b"\xff",
-        b"[" * 100_000,
+        pytest.param(b"[" * 100_000, id="deep"),  # Windows cannot hold this as a test's name
         _claude("Later"),
         _claude("PreToolUse"),
         _claude("PreToolUse", "Read"),

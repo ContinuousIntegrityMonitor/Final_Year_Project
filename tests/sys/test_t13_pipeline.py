@@ -129,7 +129,9 @@ def test_the_pipeline_end_to_end(work: Path) -> None:
     with (work / "cim.toml").open("a", encoding="utf-8") as config:
         config.write(
             '\n[mcp.servers.sdk]\nroot = "tests/mcp/sdk_server.py"\n'
-            "\n[watchdog]\nheartbeat_s = 1\nbackoff_max_s = 4\n"
+            # A watcher is "hung" after three silent heartbeats, and it gives none during a scan.
+            # With 1 s, a scan of 3 s on a slow disk got a healthy watcher restarted.
+            "\n[watchdog]\nheartbeat_s = 5\nbackoff_max_s = 4\n"
         )
     text = (work / "cim.toml").read_text(encoding="utf-8")
     (work / "cim.toml").write_text(text.replace("[skills]\n", "[skills]\nsweep_interval_s = 2\n"))

@@ -1,10 +1,12 @@
 # PROJECT_STATUS — CIM (Layer-1 snapshot)
 
-- **Updated:** 2026-12-29 (FYP II direction, attack lab, Linux tests, #77 and #89 merged)
-- **Phase:** between FYP I and FYP II. The FYP I presentation took place on **4 December 2026**. FYP II (T-19 to T-36) has not started; its plan is a draft. The Open House poster is still open ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
+- **Updated:** 2027-01-02 (stages 1 to 9 written, every test run again; AI-drafted, not yet verified by H or F)
+- **Phase:** FYP II, started on 29 December 2026 with the MCP side. The FYP I presentation took place on **4 December 2026**. Hamza approved the FYP II plan; Fasih and the advisor have not confirmed it yet. The Open House poster is still open ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
 - **Milestone:** December 2026 demo (C1–C6), the FYP I targets the advisor confirmed. **All six met.** C1–C5 live on VM-MON against real HexStrike (2026-12-02, and again 2026-12-03: PASS 5/5 twice); C6: the whole demo recorded live (2026-12-02)
 - **Org `main` tip:** `bafcce9` (through **#89**; #77 and #86 to #88 are merged too). **VM-MON last at `ca99d1c`**.
-- **In review:** branch `t24-fyp2-plan` holds the FYP II plan, build plan, MCP research, ADR-010, T-19 to T-36, the attack lab results and `PROJECT_FUTURE.md`. PR #90, waiting for Fasih. **Hamza approved the build plan on 29 December 2026; stage 1 (no lost records, ADR-011) passes the full Linux suite (565 passed, 1 skipped) and is in review.** Failures and their causes: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md). **Stage 2 (MCP blocking, ADR-012) is in review:** all MCP and shared tests pass; one skills test fails now and then because of a fault in the skills code, reported to Fasih.
+- **In review, nothing merged:** stages 1 to 9 of the [build plan](docs/FYP2_BUILD_PLAN.md) and the dashboard. All wait for Fasih. Merge in this order: #90 (plan), #91, #92, #94 (stages 1 to 3), #95 (dashboard), #96 to #101 (stages 4 to 9), then the pull request of `t34-dashboard-stages`. Each is built on the one before.
+- **In work:** stage 10. It has to reach the target of test F2, which CIM still misses: 10 of 70 attack tries leak, and 30 of 60 honest tries finish.
+- **Failures, causes and fixes:** [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md)
 - **Roadmap:** [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md) · Findings: [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
 ## Remotes
@@ -38,6 +40,18 @@
 | Harmless activity in the lab | About 3,100 ordinary calls: 0 alerts. 6 of 11 kinds of harmless activity flagged | same file |
 | **Records lost when a session closes** | Reproduced with an added delay per save: 0 s kept 37 of 37 calls, 0.15 s kept 11, 0.3 s kept 4. The last alert was lost too | `progress/tasks/T-09.md` |
 
+## Checked on 2027-01-02 (Hamza's laptop, all stages and the dashboard together)
+
+| What | Result | Where written up |
+|------|--------|------------------|
+| Every test, Windows, without the skills tests | 1,209 passed, 0 failed, 75 skipped. All 75 pass in Linux | [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), overview |
+| Every test, Linux, with the skills tests | 1,466 passed, 0 failed, 0 skipped (15 of them ran separately) | same file |
+| Added delay, on battery with a busy disk | 19 to 38 ms, limit 50 ms; 109 to 154 ms before the fixes | entry 59 |
+| Older attacks that CIM blocks (test F4, cloud) | 26 of 44; 0 on 29 December. 17 of the other 18 are skill attacks | pull request #101 |
+| Split attacks (test F2, cloud) | **Target missed:** 10 of 70 attack tries leak, 30 of 60 honest tries finish | entry 50 |
+| GitHub's own checks, one stage after the other | Green for stages 5 to 9: 1,101, 1,237, 1,357, 1,410 and 1,437 passed; 0 failed, 0 skipped | pull requests #97 to #101 |
+| A real agent, outside users, F5 and F8 | Not tested | |
+
 ## Open / next
 
 | Item | Owner | Status |
@@ -48,9 +62,15 @@
 | A joint rehearsal of both halves with both presenters | Both | Probably closed by the presentation on 4 December; both to confirm (T-18) |
 | Open House poster | Both | Open (no file in the repo yet) |
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
-| **Fix lost records** when an MCP session closes (`src/cim/mcp/`): write each call to disk straight away | Hamza | Proposed; needs Hamza's approval |
-| FYP II plan (draft): stop attacks split between skills and MCP tools, plain-word rules, update checks, handling of disguised and encrypted data | Fasih and the advisor confirm; Hamza agreed to the direction 2026-12-29; only partly new | [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md), `progress/tasks/T-19.md` to `T-36.md` |
-| Auto-disconnect + facade request (#77, merged as a document, [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md)) | FYP II (ADR-008); scope and timing not yet agreed | Not started |
+| **Review and merge stages 1 to 9 and the dashboard**, in the order above | Fasih | Waiting |
+| **Stage 10:** let more honest work finish, stop sending too much data, a "What happened?" report | Hamza | In work |
+| A program that a skill leaves running is now and then recorded as `bash` (`docs/TEST_FAILURES.md`, entry 10) | Fasih | Open; a tested patch is in #92 |
+| `cim watch` can restart a healthy skills watcher when a scan takes more than 30 seconds (entry 41) | Fasih | Open; suggestion in the entry |
+| The skills half: record file reads, use the shared rules and the session mark (T-30) | Fasih | Proposed |
+| Tests F1 to F8 when CIM is complete; F5 needs attacks that only Fasih knows | Fasih | After stage 10 |
+| Later tasks | Both | [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9 |
+| FYP II plan: stop attacks split between skills and MCP tools, plain-word rules, update checks, handling of disguised and encrypted data | Fasih and the advisor confirm; Hamza agreed to the direction 2026-12-29; only partly new | [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md), `progress/tasks/T-19.md` to `T-36.md` |
+| Auto-disconnect + facade request (#77, merged as a document, [`docs/FASIH_ASK_2026-12-02_eval_enforce.md`](docs/FASIH_ASK_2026-12-02_eval_enforce.md)) | FYP II (ADR-008); blocking on the MCP side is stage 2 | MCP side written, in review |
 | ADR-009 repository layout | Hamza agrees or amends, after the presentation | Proposed |
 | FYP II (advisor 2026-12-02): desktop app, agent bridge with no bypass, auto-disconnect, monitor as own user, cloud, full adversarial evaluation | — | Deferred |
 | FYP II learned runtime IDS / fine-tune direction (advisor novelty feedback) | — | Replaced by the plan above; background: `docs/FYP2_LEARNED_RUNTIME_IDS.md`, `docs/FASIH_ASK_2026-12-04_fyp2_direction.md` |

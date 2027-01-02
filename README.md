@@ -12,6 +12,8 @@ AI agents such as Cursor and Claude are extended by **MCP servers** (tools the a
 
 **FYP I report:** [`docs/report/`](docs/report/) (chapters, filled into the university's report template by `scripts/report/build_thesis.py`; a short version from [`docs/report/short/`](docs/report/short/) with `--short`); **SRS:** [`docs/report/srs/`](docs/report/srs/) (`scripts/report/build_srs.py`). Group ID 58. **Demo runbooks:** [`docs/demo/`](docs/demo/). **Lab:** [`docs/setup/lab.md`](docs/setup/lab.md). Plan: [`docs/plan/Final_Year_Project_Latest.pdf`](docs/plan/Final_Year_Project_Latest.pdf).
 
+**FYP II:** CIM can also block. Plan and progress: [`docs/FYP2_BUILD_PLAN.md`](docs/FYP2_BUILD_PLAN.md). Future tasks: [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md), section 9.
+
 **Status:** [`PROJECT_STATUS.md`](PROJECT_STATUS.md) · **Decisions:** [`DECISIONS.md`](DECISIONS.md) · **Context:** [`CONTEXT.md`](CONTEXT.md)
 
 ## Try it
@@ -20,7 +22,7 @@ AI agents such as Cursor and Claude are extended by **MCP servers** (tools the a
 git clone https://github.com/ContinuousIntegrityMonitor/Final_Year_Project.git
 cd Final_Year_Project
 bash scripts/bootstrap.sh && source .venv/bin/activate
-pytest -m "not lab"                                   # 500+ unit and system tests
+pytest -m "not lab"                                   # 1,400+ unit and system tests on Linux
 uv run python scripts/demo_mcp_beat.py --no-pause all # MCP half of the demo (stand-in)
 bash scripts/demo_skills_beat.sh --no-pause           # skills half of the demo (Linux, strace)
 ```

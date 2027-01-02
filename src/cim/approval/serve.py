@@ -28,6 +28,7 @@ from cim.common.approval import (
     subject,
 )
 from cim.common.policy import PolicyError
+from cim.common.refuse import refuse
 from cim.common.session import SessionError, SessionMark
 from cim.common.store import BaselineStore
 
@@ -65,7 +66,7 @@ def make_server(store: Path, now: Callable[[], str], port: int = 0) -> Threading
         def do_POST(self) -> None:
             path = urlsplit(self.path).path
             if path not in ("/answers", "/passphrase"):
-                self.send_error(404)
+                refuse(self, 404)
                 return
             form = self._form()
             if form is None:
@@ -84,11 +85,11 @@ def make_server(store: Path, now: Callable[[], str], port: int = 0) -> Threading
             origin = self.headers.get("Origin")
             same = origin is None or origin == f"http://{self.headers.get('Host', '')}"
             if not self._is_local() or not same:
-                self.send_error(403)
+                refuse(self, 403)
                 return None
             length = self.headers.get("Content-Length", "")
             if not length.isdecimal() or int(length) > MAX_FORM:
-                self.send_error(413)
+                refuse(self, 413)
                 return None
             try:
                 form = parse_qs(self.rfile.read(int(length)).decode(), keep_blank_values=True)

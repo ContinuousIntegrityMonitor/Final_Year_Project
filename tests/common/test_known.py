@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 import pytest
 
+from cim.common import known
 from cim.common.known import KnownSecrets, load_known
 
 KEY = "zq7RkT2mWv9LpX4sBn8YcJ6dHf3GaE5u"  # made up, gitleaks:allow
@@ -58,6 +59,28 @@ def test_a_key_split_over_two_fields_is_found() -> None:
 
 def test_a_key_used_as_a_field_name_is_found() -> None:
     assert KNOWN.find({KEY: 1}) == "DEMO_TOKEN"
+
+
+def test_two_decoded_pieces_never_make_up_a_key_together() -> None:
+    halves = [KEY[10:18], KEY[18:26]]
+    short = KnownSecrets([("A", KEY[10:26])])
+    assert short._match("".join(halves)) == "A"
+    assert short._match(known._joined(halves)) is None
+
+
+def test_the_mark_between_pieces_cannot_hide_a_key() -> None:
+    gap = known._GAP
+    assert KNOWN.find({"q": gap.join(KEY)}) == "DEMO_TOKEN"
+    assert KNOWN.find({"q": _b64(KEY)[:20] + gap + _b64(KEY)[20:]}) == "DEMO_TOKEN"
+
+
+def test_many_small_pieces_are_searched_together(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One search for each layer, not for each piece: on Windows every search can be slow."""
+    searched: list[str] = []
+    squash = known._squash
+    monkeypatch.setattr(known, "_squash", lambda text: searched.append(text) or squash(text))
+    assert KNOWN.find({"body": "An ordinary message of some length. " * 60}) is None
+    assert len(searched) <= 1 + known.LAYERS
 
 
 def test_ordinary_text_is_not_a_key() -> None:

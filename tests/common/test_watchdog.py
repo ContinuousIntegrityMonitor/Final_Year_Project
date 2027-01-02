@@ -268,7 +268,7 @@ def test_children_follow_the_config(tmp_path: Path) -> None:
 
 def test_the_skills_watcher_beats_from_its_own_loop(tmp_path: Path) -> None:
     beats: list[float] = []
-    sweeps: list[object] = []
+    sweeps: list[float] = []
     stop = threading.Event()
     thread = threading.Thread(
         target=watch,
@@ -277,17 +277,22 @@ def test_the_skills_watcher_beats_from_its_own_loop(tmp_path: Path) -> None:
             "interval": 0.6,
             "use_inotify": False,
             "stop": stop,
-            "report": sweeps.append,
+            "report": lambda _: sweeps.append(time.monotonic()),
             "heartbeat": lambda: beats.append(time.monotonic()),
             "heartbeat_s": 0.1,
         },
     )
     thread.start()
-    time.sleep(0.9)
+    # Until the second sweep, however long a sweep takes on this disk.
+    deadline = time.monotonic() + 30
+    while len(sweeps) < 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
     stop.set()
-    thread.join(timeout=5)
-    assert len(beats) >= 6  # every 0.1 s
-    assert 2 <= len(sweeps) <= 3  # once at start, then every 0.6 s: beats do not sweep
+    thread.join(timeout=30)
+    assert len(sweeps) >= 2
+    first, second = sweeps[:2]
+    assert second - first >= 0.6  # beats do not sweep
+    assert sum(first < beat < second for beat in beats) >= 3  # about every 0.1 s in between
 
 
 def test_sessions_live_and_left_behind(tmp_path: Path) -> None:

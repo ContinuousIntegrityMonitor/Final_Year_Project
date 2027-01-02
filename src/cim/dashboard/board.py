@@ -6,13 +6,24 @@ import json
 import sqlite3
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from cim.approval.waiting import overview
-from cim.common.approval import ApprovalError, Approvals, read_approvals
+from cim.common import wording
+from cim.common.approval import (
+    COMPONENT,
+    ApprovalError,
+    Approvals,
+    read_approvals,
+    subject,
+)
 from cim.common.policy import PolicyError
 from cim.common.runtime import read_sessions, read_watch_state
+from cim.common.schema.approval import RuleAnswerPayload
+from cim.common.schema.policy import Rule
+from cim.common.session import SessionError, SessionView, every_session
 from cim.common.store import BaselineStore
+from cim.hook.payload import tool_kind
 from cim.mcp.approved import offer_digest
 from cim.mcp.envelope import ToolEnvelope, envelopes
 from cim.mcp.journal import waiting
@@ -21,6 +32,13 @@ from cim.skills.board import SkillsBoard, rail_label, skills_board
 from cim.skills.board import as_dict as skills_dict
 
 HELD_REASONS = frozenset({"changed", "new"})  # what `cim mcp-approve` can let through
+HELD_STEP_CODE = "agent_step_held"  # the agent hook did not allow a step (ADR-014)
+PRIVATE_READ_CODE = "agent_private_read"
+NOT_STARTED_CODE = "mcp_not_started"
+SEND_REASON = "send_after_private_read"
+# What an answer in `cim rules review` can change, for a tool and for the agent's own steps.
+RULE_REASONS = frozenset({"no_rule", "rule_changed", "new_place", "new_folder", "undeclared"})
+STEP_REASONS = frozenset({"no_rule", "changed", "new_place"})
 UPDATE_CODE = "mcp_version_waiting"  # a new version waits, the approved one still runs
 _CALL_LIMIT = 40
 _LINK_LIMIT = 18
@@ -58,6 +76,16 @@ class SchemaChange:
 class Approval:
     ts: str
     server_id: str
+    kind: Literal["offer", "files", "rolled_back"] = "offer"  # what it lists, or its own files
+
+
+@dataclass(frozen=True)
+class Decision:
+    """One answer the user signed about a rule."""
+
+    ts: str
+    answer: str  # approve, block or withdraw
+    title: str
 
 
 @dataclass(frozen=True)
@@ -92,6 +120,7 @@ class FrameAlert:
     component: str = ""  # the CIM part a monitor alert is about
     settled: bool = False  # a later approval covers it
     features: tuple[DriftedFeature, ...] = ()
+    happened: bool = False  # CIM only watched, so the step it would have held was done
 
 
 @dataclass(frozen=True)
@@ -106,12 +135,32 @@ class WaitingRule:
 
 
 @dataclass(frozen=True)
+class RuleInForce:
+    title: str
+    sentences: tuple[str, ...]
+    unused: tuple[str, ...]  # permissions that were never needed
+
+
+@dataclass(frozen=True)
 class Rules:
     """What `cim rules review` would show. The dashboard only reads it."""
 
     waiting: tuple[WaitingRule, ...] = ()
+    approved: tuple[RuleInForce, ...] = ()
+    refused_by_user: tuple[str, ...] = ()  # titles of rules the user said no to
+    private_paths: tuple[str, ...] = ()  # the user's own, beside the ones CIM always protects
+    useless_paths: tuple[str, ...] = ()  # meant to protect files, but they fit no file
     refused: int = 0  # records that look like an approval but were not made by the user
     problem: str = ""  # why the rules or the answers cannot be trusted
+
+
+@dataclass(frozen=True)
+class Careful:
+    """Private data was read, and no fresh start has followed (ADR-013)."""
+
+    since: str = ""
+    sources: tuple[str, ...] = ()  # in CIM's words, such as: Tool "x" from provider "y"
+    unreadable: bool = False  # CIM's note cannot be read, so it is careful to be safe
 
 
 @dataclass(frozen=True)
@@ -145,6 +194,8 @@ class Board:
     skills: SkillsBoard | None = None
     monitor: Monitor = Monitor()
     rules: Rules = Rules()
+    careful: Careful | None = None
+    decisions: tuple[Decision, ...] = ()  # about rules, oldest first
     skill_features: dict[int, tuple[DriftedFeature, ...]] = field(default_factory=dict)
     approvals: tuple[Approval, ...] = ()  # changed versions let through, oldest first
     updates: tuple[str, ...] = ()  # providers with a new version the user has not approved
@@ -157,6 +208,11 @@ def load_board(db: Path) -> Board:
     with BaselineStore(db) as store:
         chain = store.verify_chain()
         records = store.read_records()
+        answers = {
+            item.id
+            for item in store.read_artefacts()
+            if (item.type, item.name) == ("monitor", COMPONENT)
+        }
     try:
         signed = read_approvals(db)
     except ApprovalError:  # then no approval counts, and what was approved shows as waiting
@@ -171,11 +227,21 @@ def load_board(db: Path) -> Board:
     servers: list[str] = []
     updates: dict[str, str] = {}
     approvals: list[Approval] = []
+    decisions: list[Decision] = []
     held: dict[tuple[str, str], dict[str, Any]] = {}
     skill_features: dict[int, tuple[DriftedFeature, ...]] = {}
     for record in records:
         payload = _object(record.payload)
         if payload is None:
+            continue
+        if payload.get("record") == "rule_answer":
+            real = record.artefact_id in answers and record.id not in signed.refused
+            if real and signed.approver is not None:
+                answer = RuleAnswerPayload.model_validate(payload)
+                title = wording.title(answer.rule)
+                decisions.append(Decision(record.ts, answer.answer, title))
+                if answer.answer != "withdraw":
+                    alerts = [_decided(alert, answer.rule) for alert in alerts]
             continue
         if _approves(payload, held, signed):
             server = _text(payload.get("server_id"))
@@ -211,12 +277,20 @@ def load_board(db: Path) -> Board:
         server_id = payload.get("server_id")
         _remember_server(servers, server_id)
         if record.kind == "artefact" and payload.get("tool_id") is None:
+            server = _text(server_id)
             if payload.get("record") == "version" and (
-                payload.get("how") == "approved"
-                or payload.get("digest") == updates.get(_text(server_id))
+                (server, "files", payload.get("digest")) in signed.offers
             ):
-                # The user approved what was there, or went back to it: nothing waits now.
-                updates.pop(_text(server_id), None)
+                back = payload.get("how") == "rolled_back"
+                if not back or payload.get("digest") == updates.get(server):
+                    # The user approved what was there, or went back to it: nothing waits now.
+                    updates.pop(server, None)
+                if back:  # it approves the old tool list again, which is not news of its own
+                    approvals = [a for a in approvals if (a.ts, a.server_id) != (record.ts, server)]
+                approvals.append(Approval(record.ts, server, "rolled_back" if back else "files"))
+                alerts = [_started(alert, server, approved=True) for alert in alerts]
+            elif payload.get("record") == "session":
+                alerts = [_started(alert, server) for alert in alerts]
             parsed = _pinned_tools(payload, params_by_server, schemas_by_server)
             if parsed is not None and isinstance(server_id, str):
                 tools_by_server[server_id] = parsed
@@ -257,11 +331,12 @@ def load_board(db: Path) -> Board:
                     input_change=_text(payload.get("input_change")),
                     output_change=_text(payload.get("output_change")),
                     server_id=_text(server_id),
-                    tool=_text(payload.get("tool_id")),
+                    tool=_text(payload.get("tool_id")) or _text(payload.get("tool")),
                     reason=_text(payload.get("reason")),
                     direction=_text(payload.get("direction")),
                     component=_text(payload.get("component")),
                     features=_features(payload),
+                    happened=payload.get("blocked") is False,
                 )
             )
             links_all.append(ChainLink(record.id, "alert", detail, record.ts))
@@ -285,7 +360,14 @@ def load_board(db: Path) -> Board:
             patterns.extend(found)
             seen.update({(server_id, item.tool): item.observations for item in found})
     still_held = summarise(records, signed).waiting
-    alerts = [replace(a, settled=False) if a.server_id in still_held else a for a in alerts]
+    alerts = [
+        replace(a, settled=False)
+        if a.server_id in still_held and a.code == BLOCKED_CODE and a.reason in HELD_REASONS
+        else a
+        for a in alerts
+    ]
+    sessions = _sessions(db)
+    alerts = [replace(a, settled=True) if _afresh_since(a, sessions) else a for a in alerts]
     tools = tuple(tool for server_id in servers for tool in tools_by_server.get(server_id, []))
     skills = skills_board(records)
     return Board(
@@ -305,6 +387,8 @@ def load_board(db: Path) -> Board:
         skills=skills,
         monitor=read_monitor(db),
         rules=read_rules(db) if chain.ok else Rules(),
+        careful=_careful(sessions),
+        decisions=tuple(decisions),
         skill_features=skill_features,
         seen=seen,
         updates=tuple(updates),
@@ -323,8 +407,76 @@ def read_rules(db: Path) -> Rules:
             WaitingRule(item.title, item.sentences, item.warnings, item.changes, item.covered)
             for item in found.waiting
         ),
+        approved=tuple(
+            RuleInForce(
+                wording.title(rule),
+                tuple(wording.sentences(rule)),
+                found.unused.get(subject(rule), ()),
+            )
+            for rule in found.approved
+        ),
+        refused_by_user=tuple(item.title for item in found.blocked),
+        private_paths=(*found.private_paths, *found.new_private_paths),
+        useless_paths=found.useless_private_paths,
         refused=found.refused,
     )
+
+
+def _decided(alert: FrameAlert, rule: Rule) -> FrameAlert:
+    """Settled when the user has now answered the question that this alert was about."""
+    same = False
+    if rule.kind == "agent" and alert.code == HELD_STEP_CODE:
+        same = alert.reason in STEP_REASONS and tool_kind(alert.tool) == rule.name
+    elif rule.kind == "mcp" and alert.code == BLOCKED_CODE and alert.server_id == rule.name:
+        # The proxy ends the detail with "(tool)" or "(tool to place)".
+        named = rule.tool is None or any(
+            f"({rule.tool}{end}" in alert.detail for end in (")", " to ")
+        )
+        same = alert.reason in RULE_REASONS and named
+    return replace(alert, settled=True) if same else alert
+
+
+def _started(alert: FrameAlert, server: str, *, approved: bool = False) -> FrameAlert:
+    """Settled when the provider ran after it, or when the version it lacked was approved."""
+    if alert.code != NOT_STARTED_CODE or alert.server_id != server:
+        return alert
+    if approved and alert.reason not in ("not_approved", "bad_copy"):
+        return alert
+    return replace(alert, settled=True)
+
+
+def _sessions(db: Path) -> tuple[SessionView, ...] | None:
+    try:
+        return every_session(db)
+    except SessionError:
+        return None
+
+
+def _careful(sessions: tuple[SessionView, ...] | None) -> Careful | None:
+    if sessions is None:
+        return Careful(unreadable=True)
+    marks = sorted((mark for item in sessions for mark in item.marks), key=lambda mark: mark.ts)
+    if not marks:
+        return None
+    names = [
+        "Your assistant itself"
+        if mark.kind == "agent"
+        else wording.source(mark.kind, mark.name, mark.tool)
+        for mark in marks
+    ]
+    return Careful(marks[0].ts, tuple(dict.fromkeys(names)))
+
+
+def _afresh_since(alert: FrameAlert, sessions: tuple[SessionView, ...] | None) -> bool:
+    """The user started afresh after this held send. Unsure means no: the alert then stays.
+
+    An alert does not say which session it was in, so no session may still be marked from then.
+    """
+    if alert.reason != SEND_REASON or not sessions:
+        return False
+    if any(item.marks and item.marks[0].ts <= alert.ts for item in sessions):
+        return False
+    return any(item.ended is not None and item.ended >= alert.ts for item in sessions)
 
 
 def read_monitor(db: Path) -> Monitor:
@@ -439,6 +591,7 @@ def as_dict(board: Board) -> dict[str, Any]:
                 "output_change": alert.output_change,
                 "server_id": alert.server_id,
                 "tool": alert.tool,
+                "reason": alert.reason,
             }
             for alert in board.alerts
         ],
@@ -468,7 +621,9 @@ def as_dict(board: Board) -> dict[str, Any]:
             "waiting": [item.title for item in board.rules.waiting],
             "refused": board.rules.refused,
             "problem": board.rules.problem,
+            "unprotected": list(board.rules.useless_paths),
         },
+        "careful": board.careful is not None,
         "monitor": {
             "watching": board.monitor.watching,
             "stopped": board.monitor.stopped,

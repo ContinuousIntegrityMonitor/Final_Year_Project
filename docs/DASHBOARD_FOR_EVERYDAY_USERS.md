@@ -15,6 +15,7 @@ Someone who uses Claude or Cursor with a few tools and skills, and does not writ
 | Is everything all right? Where is the problem? | **Home:** one sentence, then a row each for tools, skills and CIM itself |
 | What happened, and what should I do? | **Needs a look:** what happened, what it could mean and what to do. The menu shows how many |
 | What is installed? | **Tools** and **Skills**, problems first, with a search box |
+| What did I allow? Is CIM being careful? | **Your rules:** what the user approved or refused, the private files, and whether private data was read |
 | What was it doing? | **Activity**, newest first |
 | Can I believe this page? | **CIM's health:** is the history intact, and is CIM watching now |
 | Who can help me? | **Your account:** the reader's name, their helper and how to reach them, colours and text size |
@@ -56,18 +57,23 @@ The old page said "All clear" with no uses seen, and also when `cim watch` had s
 | Recognise, don't recall (Nielsen 6) | Each state has a word and its own shape. Help explains each word |
 | Show less, offer more (Nielsen 8) | Long lists and technical data are folded |
 | Help people recover (Nielsen 9) | Every card ends with what to do |
-| Contrast, keyboard, zoom, no colour-only signs (WCAG 2.2 AA) | Checked with axe-core in light, dark and phone width: no violations in 8 sections and 5 situations. Automatic checks find only part of the problems, so a person still has to try it with a keyboard and a screen reader |
+| Contrast, keyboard, zoom, no colour-only signs (WCAG 2.2 AA) | Checked with axe-core in light, dark and phone width: no violations in 9 sections and 6 situations. Automatic checks find only part of the problems, so a person still has to try it with a keyboard and a screen reader |
 
 ## Safety of the page itself
 
 - It only reads. Approving happens in a separate window (stage 6), so an agent that can reach this page can't approve anything.
 - Names from tools and skills are cleaned, shortened, quoted and escaped, so a tool can't name itself "Everything looks normal" and pass for CIM.
 
-## To change when other stages land
+## What each stage shows
 
 - **Stage 2 (blocking):** done for `mcp_blocked` alerts: one card per provider says what CIM stopped. A card goes away when the changed version was approved with `cim mcp-approve`. The store does not record whether blocking is on, so the page never claims that it is or is not.
 - **Stage 8 (updates):** done for `mcp_version_waiting`. An update that waits is a calm notice on Home and under Tools, not something that needs a look, because the approved version keeps running. It goes away when the user approves a version.
-- **Stage 6 (approval), done:** the dashboard shows what waits for a decision, from `cim.approval.waiting.waiting_items`, with the command `cim rules review`.
+- **Stage 4 (the agent's own steps):** a held step is on one card called "your assistant", with what it wanted to do and why CIM held it. If CIM only watched, the card says that the step was not stopped. A private read is a calm line under Activity.
+- **Private data (stages 3 to 5):** Home and "Your rules" say that CIM is being careful, since when, who read the data and how to start afresh. This covers every session on the store, whatever `CIM_SESSION` says for the dashboard.
+- **Stage 8 (starting):** a provider that CIM did not start has a card, from the alert `mcp_not_started`. It goes away when the provider runs, or when the version it lacked is approved. A rollback is a line under Activity.
+- **When a card goes away:** a missing rule or an unapproved website or folder, when the user answers that rule; a send held after a private read, when the user starts afresh after it. The other stopped messages and steps stay, because nothing in the store says that they were solved.
+- **Not recorded, so not shown:** whether CIM blocks or only watches, and that a private file replaced while a provider runs can be read until its next start (ADR-018, Limits).
+- **Stage 6 (approval), done:** the dashboard shows what waits for a decision, from `cim.approval.waiting.waiting_items`, with the command `cim rules review`. It also names private paths that protect no file.
 
 ## Usability check (T-34 asks for at least 3 outside users)
 

@@ -78,7 +78,7 @@ A record can have the right shape and still not count: `cim.common.approval` che
 | `McpVersionPayload` (`record: "version"`): `server_id`, `digest`, `command`, `how` (`approved` or `rolled_back`) | The files and command of a local server that the user approved | `mcp.py` |
 | `part: "files"` in `offer_answer` | The user's signature under that digest. Without it the record does not count | `approval.py` |
 
-Additions only. The alert code `mcp_version_waiting` (`server_id`, `reason`, `version`) is not in `ALERT_PAYLOADS` yet.
+Additions only. The alert code `mcp_version_waiting` (`server_id`, `reason`, `version`) is not in `ALERT_PAYLOADS` yet. The same goes for `mcp_not_started` (`server_id`, `reason`, `detail`), where `reason` is `not_approved`, `bad_copy`, `no_sandbox`, `bad_rules` or `failed`.
 
 ## 3. What each side does to adopt it (later PRs)
 

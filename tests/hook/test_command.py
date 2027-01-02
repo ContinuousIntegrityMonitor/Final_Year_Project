@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from cim.common.policy import private_match
+from cim.common.schema.policy import Policy
 from cim.hook.command import host_of, read_command
 
 
@@ -83,7 +85,9 @@ def test_the_key_is_found(text: str, tmp_path: Path, monkeypatch: pytest.MonkeyP
     (tmp_path / ".ssh").mkdir()
     key = tmp_path / ".ssh" / "id_rsa"
     key.write_text("fake")
-    assert str(key) in read_command(text, "/work").paths
+    paths = read_command(text, "/work").paths
+    assert key in map(Path, paths)  # on Windows one path can hold both kinds of slash
+    assert any(private_match(Policy(), path) for path in paths)
 
 
 @pytest.mark.parametrize(
@@ -116,12 +120,13 @@ def test_host_of_refuses_what_two_programs_could_read_differently() -> None:
 
 
 def test_written_files() -> None:
-    assert read_command("cat a > out.txt; cp a b; tee c d < a", "/work").written == (
+    written = read_command("cat a > out.txt; cp a b; tee c d < a", "/work").written
+    assert [Path(path).as_posix() for path in written] == [
         "/work/out.txt",
         "/work/b",
         "/work/c",
         "/work/d",
-    )
+    ]
 
 
 def test_any_text_gets_an_answer() -> None:

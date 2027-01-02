@@ -71,6 +71,14 @@ class SessionState:
         return bool(self.marks) or self.problem is not None
 
 
+@dataclass(frozen=True)
+class SessionView:
+    """One session on this store, for a page that only shows it."""
+
+    marks: tuple[Mark, ...]  # since it last started afresh
+    ended: str | None  # when it last started afresh
+
+
 def session_name(env: Mapping[str, str] | None = None) -> str:
     name = (os.environ if env is None else env).get(SESSION_ENV, "").strip() or DEFAULT_SESSION
     if _NAME.fullmatch(name) is None:
@@ -80,6 +88,35 @@ def session_name(env: Mapping[str, str] | None = None) -> str:
 
 def marks_path(store: Path) -> Path:
     return run_dir(store) / "session.sqlite"
+
+
+def every_session(store: Path) -> tuple[SessionView, ...]:
+    """All sessions of this store, whatever CIM_SESSION says here. Changes nothing.
+
+    Raises SessionError when the marks cannot be read.
+    """
+    path = marks_path(store)
+    if not path.is_file():
+        return ()
+    marks: dict[str, list[Mark]] = {}
+    ended: dict[str, str] = {}
+    try:
+        uri = f"{path.absolute().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=WAIT_S)) as db:
+            if db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0] == 0:
+                return ()  # another process has created the file but not yet the table
+            rows = db.execute(
+                "SELECT session, ended, ts, kind, name, tool, rule FROM event ORDER BY n"
+            ).fetchall()
+        for session, end, ts, kind, name, tool, rule in rows:
+            if end:
+                marks[session], ended[session] = [], ts
+            else:
+                mark = Mark(ts=ts, kind=kind, name=name, tool=tool, rule=rule)
+                marks.setdefault(session, []).append(mark)
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        raise SessionError(f"cannot read the session marks: {exc}") from exc
+    return tuple(SessionView(tuple(found), ended.get(name)) for name, found in marks.items())
 
 
 class SessionMark:

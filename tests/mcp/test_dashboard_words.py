@@ -182,7 +182,17 @@ def test_a_stopped_message_says_so_and_keeps_the_provider_out_of_cims_words(tmp_
 
 def test_every_section_can_be_reached_and_only_the_page_font_is_served(tmp_path: Path) -> None:
     page = render_page(load_board(tmp_path / "none.sqlite"), live=True)
-    for name in ("home", "look", "tools", "skills", "activity", "health", "account", "help"):
+    for name in (
+        "home",
+        "look",
+        "tools",
+        "skills",
+        "rules",
+        "activity",
+        "health",
+        "account",
+        "help",
+    ):
         assert f'href="#{name}"' in page
         assert f'<section class="view" id="{name}"' in page
     assert (STATIC / FONT).is_file()
@@ -215,6 +225,7 @@ def test_a_waiting_update_is_a_calm_notice_until_it_is_approved(tmp_path: Path) 
 
     def answer(digit: str, how: str) -> None:
         add("artefact", {"record": "version", "digest": digit * 64, "command": ["x"], "how": how})
+        signer(db).save(offers=[("mail", "files", digit * 64)])
 
     wait("1")
     board = load_board(db)

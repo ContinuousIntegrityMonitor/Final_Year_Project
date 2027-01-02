@@ -45,6 +45,10 @@ class VersionError(RuntimeError):
     """The server must not start, or the version cannot be used. The message says why."""
 
 
+class NotApproved(VersionError):
+    """The user has not approved any version of this server yet."""
+
+
 @dataclass(frozen=True)
 class Version:
     """One approved or offered version."""

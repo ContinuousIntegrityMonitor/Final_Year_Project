@@ -375,7 +375,7 @@ def test_added_delay_p95_under_50ms(tmp_path: Path) -> None:
             assert b'"result"' in child.stdout.readline()
             times.append((time.perf_counter() - start) * 1000)
         child.stdin.close()
-        child.wait(30)
+        child.wait(120)  # it still saves its records, which is slow on a slow disk; not measured
         return times[5:]  # start-up and the first list are not part of a normal call
 
     direct, checked = measure(fake), measure([sys.executable, "-c", code])
