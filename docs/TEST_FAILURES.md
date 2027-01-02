@@ -6,7 +6,20 @@ AI-drafted by Hamza's assistant, 29 December 2026, last updated 2 January 2027; 
 
 ## Overview, 2 January 2027
 
-Every test that had failed or been skipped was run again on Hamza's laptop, on the newest version (all stages and the dashboard, `b530aab`, and today's fixes on top of it).
+**How to read this file.** The first tables show the newest results. Then comes one list of all failures, 1 to 69, with cause, fix and state. Below it, each failure has its own entry with the details and the proof. Of the 69, **two wait for Fasih (entries 10 and 41)**, and entries 50 and 52 are limits that stay.
+
+**Newest: stage 10, the pull request that holds everything**
+
+| Where | Code | Passed / failed / skipped |
+|---|---|---|
+| Hamza's laptop, Windows, without the skills tests | `458b8fb` | 1,312 / 1 / 102. The one was a wrong test (entry 68); it passes with `90f6bd7` |
+| Hamza's laptop, Linux, every test at least once | `458b8fb` | 1,597 / 0 / 0 |
+| Cloud, Linux, in one go | `90f6bd7` | 1,559 / 0 / 40 |
+| GitHub's checks | `350aa56` | 1,596 / 0 / 0. Only documents changed after it |
+
+After `458b8fb` the code changed once more, for entry 69. On the laptop, only the failed test and the delay were repeated with it. Stage by stage, with the attack test and the delays: [`docs/results/FYP2_stage10_laptop.md`](results/FYP2_stage10_laptop.md).
+
+**Before stage 10, the same day.** Every test that had failed or been skipped was run again on Hamza's laptop, on the newest version (all stages and the dashboard, `b530aab`, and today's fixes on top of it).
 
 | Run | First result | After today's corrections |
 |---|---|---|
@@ -48,6 +61,8 @@ Every test that had failed or been skipped was run again on Hamza's laptop, on t
 | 7 | `c0314eb` | 1,357 / 0 / 0 |
 | 8 | `7083e7a` | 1,410 / 0 / 0 |
 | 9 | `29bcf51` | 1,437 / 0 / 0 |
+| Dashboard | `e66a280` | 1,463 / 0 / 0 |
+| 10 | `350aa56` | 1,596 / 0 / 0 |
 
 GitHub leaves out three tests in each run. They need the lab or the whole system running.
 
@@ -55,9 +70,9 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 
 | Work | State |
 |---|---|
-| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 |
-| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
-| Stage 10 | Written, in its own pull request (ADR-019). Entries 50 and 64 to 69. On the laptop, `458b8fb`: Windows 1,312 passed, 1 failed (entry 68), 102 skipped, without the skills tests; Linux 1,597 of 1,597 |
+| Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 and the dashboard |
+| Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In #102 (`t34-dashboard-stages`) |
+| Stage 10 | Written, in #103 (ADR-019), GitHub's checks green. Entries 50 and 64 to 69. On the laptop, `458b8fb`: Windows 1,312 passed, 1 failed (entry 68), 102 skipped, without the skills tests; Linux 1,597 of 1,597 |
 
 **What is still open**
 

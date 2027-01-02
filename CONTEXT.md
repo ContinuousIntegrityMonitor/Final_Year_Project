@@ -45,6 +45,8 @@ Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has
 | 10 | Honest work finishes: closed room, one list, record limit, report | #103, [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md) |
 | Dashboard | Plain words for everyday users; stages 4 to 9; the fixes of 2 January | #95, then the last pull request (`t34-dashboard-stages`) |
 
+**Every failure so far,** with its cause, the fix and the proof: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md). Please read its overview before you test. Results of stage 10: [on Hamza's laptop](docs/results/FYP2_stage10_laptop.md) and [the attack tests F2, F4, F6 and F7](docs/results/FYP2_stage10_kit.md).
+
 **What it means for the skills side**
 1. **Open fault, please fix:** a program that a skill leaves running is now and then recorded as `bash` (`src/cim/skills/scoped.py`, `run_script_scoped`). Cause, steps, suggested patch and the test that confirms it: #92, "For Fasih". Proof: [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 10.
 2. **First, please review the code that is only on Fasih's laptop** (asked by Hamza on 2 January). Do this before you merge or push anything:
@@ -52,7 +54,7 @@ Updated on 2 January 2027. Read this first. Hamza approved the plan; **Fasih has
    - **Compare it with GitHub's newest code,** the branch `t24-closed-room` (#103). It holds all stages. `src/cim/skills/` is unchanged there since `main`, but the shared code in `common/` is not.
    - **For each part, say one of three things, with the reason:** it can be merged as it is, it needs changes first (which ones), or GitHub's version is better. Try the merge in a separate local branch and run the skills tests there, before and after.
    - **Write the result in your part of this file,** then push what is good as its own branch and pull request. Put the fix of point 1 in. #92 has more steps.
-   - **Keep the F5 attacks out of it.** Nobody on Hamza's side may see them before that test.
+   - **Keep the F5 attacks out of it.** Nobody on Hamza's side, and no assistant, may see them before that test. If you come across them, don't open them.
 3. **Proposed:** record which files a script reads (first part of [T-30](progress/tasks/T-30.md)). Without it, split attacks 1 and 5 are missed when the read is hidden in a script.
 4. **Proposed:** `cim skills exec` uses the shared rules and the session mark: set the mark **before** private data is handed over, and ask `decide()` before a script runs. After a private read a script is held, unless its rule says `fixed_places = true`.
 5. **Please answer in #94:** do `folders`, `programs` and `version` fit what skills need, and is it right for skill runs that the mark never ends by itself?
