@@ -4,8 +4,10 @@
 - **Phase:** FYP II, started on 29 December 2026 with the MCP side. The FYP I presentation took place on **4 December 2026**. Hamza approved the FYP II plan; Fasih and the advisor have not confirmed it yet. The Open House poster is still open ([ADR-008](docs/decisions/ADR-008-fyp1-committee-date.md); the advisor answered on 2026-12-02: research-outline report, cloud and the product items in FYP II)
 - **Milestone:** December 2026 demo (C1–C6), the FYP I targets the advisor confirmed. **All six met.** C1–C5 live on VM-MON against real HexStrike (2026-12-02, and again 2026-12-03: PASS 5/5 twice); C6: the whole demo recorded live (2026-12-02)
 - **Org `main` tip:** `bafcce9` (through **#89**; #77 and #86 to #88 are merged too). **VM-MON last at `ca99d1c`**.
-- **In review, nothing merged:** stages 1 to 9 of the [build plan](docs/FYP2_BUILD_PLAN.md) and the dashboard. All wait for Fasih. Merge in this order: #90 (plan), #91, #92, #94 (stages 1 to 3), #95 (dashboard), #96 to #101 (stages 4 to 9), then the pull request of `t34-dashboard-stages`. Each is built on the one before.
-- **Stage 10** ([ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md)) is written, as its own pull request on top of those. Test F2: 0 of 70 attack tries leak and 50 of 60 honest tries finish when the user says no to everything on the list; 20 leak and 60 finish when the user approves everything unread.
+- **In review, nothing merged:** stages 1 to 9 of the [build plan](docs/FYP2_BUILD_PLAN.md) and the dashboard. All wait for Fasih. Merge in this order: #90 (plan), #91, #92, #94 (stages 1 to 3), #95 (dashboard), #96 to #101 (stages 4 to 9), then #102 (`t34-dashboard-stages`), #103 (stage 10) and the pull request of `t34-visible-reasons`. Each is built on the one before, so the last branch holds everything.
+- **Stage 10** ([ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md)) is written, as #103. Test F2: 0 of 70 attack tries leak and 50 of 60 honest tries finish when the user says no to everything on the list; 20 leak and 60 finish when the user approves everything unread.
+- **Visible reasons** ([ADR-020](docs/decisions/ADR-020-visible-reasons.md)): the dashboard shows why CIM calls a tool or skill unusual or the same as before. Last pull request in the order.
+- **Result tables of F2 to F7 and of the laptop runs:** [`docs/results/FYP2_README.md`](docs/results/FYP2_README.md)
 - **Failures, causes and fixes:** [`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md)
 - **Roadmap:** [`PROJECT_FUTURE.md`](PROJECT_FUTURE.md) · Findings: [`docs/HAMZA_REVIEW.md`](docs/HAMZA_REVIEW.md) · Exchange: [`CONTEXT.md`](CONTEXT.md) · Log: [`ACTION.md`](ACTION.md)
 
@@ -66,6 +68,14 @@
 | Laptop, `90f6bd7`: all hook tests, a project on a Windows drive, other spellings of `.env` | Not tested | entry 69 |
 | Cursor, a real model, outside users, F5 and F8 | Not tested | |
 
+## Checked on 2027-01-02, visible reasons (cloud, Linux)
+
+| What | Result | Where written up |
+|------|--------|------------------|
+| Every test, in one go | 1,568 passed, 0 failed, 42 skipped (38 need a login session, 2 the closed lab). One of them failed first, because of a wrong name in a commit ([`docs/TEST_FAILURES.md`](docs/TEST_FAILURES.md), entry 70) | pull request of `t34-visible-reasons` |
+| Page checked with axe-core, light at 1280 and dark at 390 pixels wide | No violations in Home, Needs a look, Tools and Skills | same |
+| Windows, outside users | Not tested | |
+
 ## Open / next
 
 | Item | Owner | Status |
@@ -78,6 +88,7 @@
 | Repo collaborators (`undergradoffice.fos@itu.edu.pk` + advisor accounts, still to be given) | Whoever holds `fyp26_cim@gmail.com` | Open |
 | **Review and merge stages 1 to 9 and the dashboard**, in the order above | Fasih | Waiting |
 | **Stage 10:** closed room, one approval list, record limit, "What happened?" report | Fasih | Waiting for review |
+| **Visible reasons on the dashboard** (ADR-020) | Fasih | Waiting for review |
 | **Review of the code that is only on Fasih's laptop:** what can be merged, what needs changes, where GitHub's version is better (`CONTEXT.md`, note for Fasih's assistant) | Fasih | Asked on 2 January |
 | **Five questions, after deep research:** check every order of events? Limit money? Record more of what a skill does? Scan new tools with Defender? Keep the agent from reading CIM's records? ([`docs/FASIH_ASK_2027-01-02_every_order_and_money.md`](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Fasih | Waiting for an answer |
 | A program that a skill leaves running is now and then recorded as `bash` (`docs/TEST_FAILURES.md`, entry 10) | Fasih | Open; a tested patch is in #92 |

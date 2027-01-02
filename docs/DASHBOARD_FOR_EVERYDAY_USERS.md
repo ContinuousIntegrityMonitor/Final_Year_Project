@@ -2,7 +2,7 @@
 
 - **Date:** 29 December 2026
 - **Status:** draft for T-34. Not yet checked by H or F, and not yet tried with outside users
-- **Code:** `src/cim/dashboard/`: `words.py` (sentences about what CIM found), `page.py` (sections), `technical.py` (tables for developers), `style.py` (colours and buttons, shared with the approval page), `static/` (layout, script, typeface), `board.py` (facts from the store)
+- **Code:** `src/cim/dashboard/`: `words.py` (sentences about what CIM found), `evidence.py` and `reasons.py` (why CIM says it), `page.py` (sections), `technical.py` (tables for developers), `style.py` (colours and buttons, shared with the approval page), `static/` (layout, script, typeface), `board.py` (facts from the store)
 
 ## Who it is for
 
@@ -15,6 +15,7 @@ Someone who uses Claude or Cursor with a few tools and skills, and does not writ
 | Is everything all right? Where is the problem? | **Home:** one sentence, then a row each for tools, skills and CIM itself |
 | What happened, and what should I do? | **Needs a look:** what happened, what it could mean and what to do. The menu shows how many |
 | What is installed? | **Tools** and **Skills**, problems first, with a search box |
+| Why does CIM say that? | **Why CIM says this,** under each tool and skill |
 | What did I allow? Is CIM being careful? | **Your rules:** what the user approved or refused, the private files, and whether private data was read |
 | What was it doing? | **Activity**, newest first |
 | Can I believe this page? | **CIM's health:** is the history intact, and is CIM watching now |
@@ -41,7 +42,7 @@ There is no password. The page opens only on this computer, so a password here w
 | Don't rely on this page right now | The record chain is broken, or the store can't be read |
 | N things need a look | Something was changed, behaved unusually, or CIM itself has a problem |
 | Nothing unusual so far | Nothing found, but some tools or skills have fewer than 30 uses |
-| Everything looks normal | Nothing found, and all of them have enough uses |
+| Everything is the same as before | Nothing found, and all of them have enough uses. Skills that contact the internet are named |
 | Nothing to show yet | The store is empty |
 | This page lost its connection to CIM | The dashboard program has stopped |
 
@@ -62,7 +63,7 @@ The old page said "All clear" with no uses seen, and also when `cim watch` had s
 ## Safety of the page itself
 
 - It only reads. Approving happens in a separate window (stage 6), so an agent that can reach this page can't approve anything.
-- Names from tools and skills are cleaned, shortened, quoted and escaped, so a tool can't name itself "Everything looks normal" and pass for CIM.
+- Names from tools and skills are cleaned, shortened, quoted and escaped, so a tool can't name itself "Everything is the same as before" and pass for CIM.
 
 ## What each stage shows
 
@@ -75,6 +76,7 @@ The old page said "All clear" with no uses seen, and also when `cim watch` had s
 - **Not recorded, so not shown:** whether CIM blocks or only watches, and that a private file replaced while a provider runs can be read until its next start (ADR-018, Limits).
 - **Stage 6 (approval), done:** the dashboard shows what waits for a decision, from `cim.approval.waiting.waiting_items`, with the command `cim rules review`. It also names private paths that protect no file.
 - **Stage 10:** the section "What happened?" tells one chat in order, in plain words: which private data was read, what may have left, what was held and what to do now. It also says what CIM cannot know. `cim report` prints the same. Steps that wait for an answer are listed with their number under "Waiting for your decision".
+- **Visible reasons** ([ADR-020](decisions/ADR-020-visible-reasons.md)): every tool and skill says what is usual for it ("It contacted the internet in 30 of 30 uses"), what CIM compared and how that came out. "Looks normal" became "Same as before", because CIM only knows a tool's own past.
 
 ## Usability check (T-34 asks for at least 3 outside users)
 
@@ -85,5 +87,6 @@ Pick people who don't write code. Show the page with one changed tool, say nothi
 3. What would you do now?
 4. What does "Getting to know it" mean?
 5. Is CIM watching at this moment?
+6. Show a skill that contacts the internet in every use: is that all right for this skill? How would you decide?
 
 Write down the answer, the time and any word they stumble on. **Goal:** each person gets questions 1 to 3 right without help, in under a minute. Change the wording where two people stumble on the same word.

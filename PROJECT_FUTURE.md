@@ -223,13 +223,15 @@ Written up in [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md). Res
 - **"What happened?"**: `cim report` and a section of the dashboard.
 - **Small fixes:** a private read while the user starts afresh, long texts, key files in UTF-16, digits of other scripts, second names of private files, git settings, and clearer refusals.
 
+**Visible reasons, part A** ([ADR-020](docs/decisions/ADR-020-visible-reasons.md)), in review as the pull request after stage 10: the dashboard shows what is usual for every tool and skill, what CIM compared, and why it says "unusual" or "same as before".
+
 ### 9.2 Waits for Fasih
 
 | Task | Why | What is needed |
 |---|---|---|
 | **Try every possible order of events** ([question](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | A program goes through all orders in which two parts of CIM can act, and so finds race conditions without guessing. Small | Fasih's agreement, because it also covers shared code |
 | **Money limits** ([question](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Agents can already use payment tools. CIM would hold a payment above a limit, or to a new receiver. Medium | Fasih's agreement on the rule format |
-| **Record what a skill does inside** ([question 3](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | The dashboard could then say which program started which, and which files were read. Medium. The part that uses data CIM already has is being built by Hamza's side | Fasih's agreement; changes the shared record format |
+| **Record what a skill does inside** ([question 3](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | The dashboard could then say which program started which, and which files were read. Medium. The part that uses data CIM already has is built (ADR-020) | Fasih's agreement; changes the shared record format |
 | **Defender scan of new tools and skills** ([question 4](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Known viruses only, Windows only. Advice after research: not now, and later only as an optional warning | Fasih's opinion |
 | **Keep the agent from reading CIM's own records** ([question 5](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | A misled agent could learn what CIM noticed. Small in the hook; stronger with an own Linux user | Fasih's agreement, because the hook is shared |
 | **Skills half of the protection** (T-30) | 7 of the 8 lab attacks that still work are skill attacks | Record which files a script reads; use the shared rules and the session mark |
@@ -239,7 +241,7 @@ Written up in [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md). Res
 ### 9.3 Before the demo in April
 
 - **Try CIM with a real agent and a real model** on a laptop: Claude Code first, then Cursor. The real Claude Code program obeys CIM's hook (`scripts/real_agent_check.py`), but a stand-in played its model.
-- **Usability check** with at least three people who don't write code (T-34). The script is in [`docs/DASHBOARD_FOR_EVERYDAY_USERS.md`](docs/DASHBOARD_FOR_EVERYDAY_USERS.md).
+- **Usability check** with at least three people who don't write code (T-34). Include the new reasons. The script is in [`docs/DASHBOARD_FOR_EVERYDAY_USERS.md`](docs/DASHBOARD_FOR_EVERYDAY_USERS.md).
 - **Stronger proof:** replay honest programming work, give the uncertainty of each percentage, and count broken runs separately (T-35).
 - **A new or replaced `.env` file** can be read by a sandboxed MCP server until its next start. Close this gap or list it as a limit.
 - **One-day test of the sandbox on normal Windows.** Today it needs Linux.
