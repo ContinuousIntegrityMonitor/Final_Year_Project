@@ -113,8 +113,9 @@ def read_command(text: str, cwd: str) -> Command:
         part = _part(words_of_part, [*inputs, *targets], folder)
         parts.append(part)
         for word in [*words_of_part, *inputs]:
-            # Git names a file in an older version as "HEAD:.env".
-            between = r"[=@,:]" if part.program == "git" else r"[=@,]"
+            # Git names a file in an older version as "HEAD:.env". The ":" of a web address is not
+            # split: what is left would look like the path of another computer on Windows.
+            between = r"[=@,]|:(?!//[^/])" if part.program == "git" else r"[=@,]"
             for piece in {word, *re.split(between, word)}:
                 named = dict.fromkeys(_expand(piece, folder))
                 paths.update(named)

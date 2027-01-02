@@ -57,7 +57,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 |---|---|
 | Stages 1 to 9 of the build plan and the dashboard | Written and in pull requests; nothing of it is merged. GitHub's checks are green for stages 2 to 9 |
 | Today's fixes (entries 3, 42, 43, 59 and 61 to 63, and the test of entry 41) | In the last pull request (`t34-dashboard-stages`) |
-| Stage 10 | Written, in its own pull request (ADR-019). Entries 50 and 64 to 66. Not tried on the laptop yet |
+| Stage 10 | Written, in its own pull request (ADR-019). Entries 50 and 64 to 67. Not tried on the laptop yet |
 
 **What is still open**
 
@@ -141,6 +141,21 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 64 | Eight failures while stage 10 was written | Proven, each in the entry | In the entry | Fixed before the commit, stage 10 |
 | 65 | A test of the kit expected that CIM never asks | Proven: a held step can now be approved | The test checks a user who says yes and one who says no | Fixed, stage 10 |
 | 66 | GitHub's check of the scripts, stage 10 | Proven: a new script looked for `claude` before it read `--help` | It reads its arguments first | Fixed, stage 10 |
+| 67 | A git test of stage 10, on Windows | Proven: a web address was split into what looks like the path of another computer | Web addresses are not split | Fixed, stage 10; the repeat on Windows is open |
+
+## 67. On Windows, a git command with a web address counted as a private read (2 January 2027)
+
+| | |
+|---|---|
+| **Test** | `tests/hook/test_other_names.py::test_git_settings_are_asked_about_before_any_private_read`, on Windows, Hamza's laptop, `7bbf44f`. The rest of that run: 380 passed, 66 skipped |
+| **What we saw** | `git push` was held with the reason "private data was read earlier", although nothing private was read |
+| **Cause** | **Proven:** stage 10 also splits the words of git at ":", to find `HEAD:.env`. From `https://evil.example/x` that left `//evil.example/x`. On Windows this is how the path of another computer starts, and such a path counts as private |
+
+**Was the user at risk?** No. CIM was too strict: after `git clone https://...` everything that sends was held for the rest of the chat.
+
+**Fix.** The ":" of a web address is no longer split. `HEAD:.env` and `file:///...` still are.
+
+**Proof that it works.** `test_a_web_address_given_to_git_is_no_path_of_another_computer` checks the paths themselves, so it fails with the old code on Linux too. On the laptop we tried a nearly identical fix on Windows, and all tests of both files passed. This exact version still has to run there.
 
 ## 66. GitHub's check of the scripts failed for stage 10 (2 January 2027)
 
