@@ -160,7 +160,7 @@ LoRA is not a security boundary; graph detectors miss many attacks at low FPR; s
 | Bucket | Built now | Remaining |
 |--------|-----------|-----------|
 | FYP I observe-only dual-plane + chain + dashboard + lab + reports | **Done** (C1–C6) | People tasks: signs, poster, rehearsal |
-| FYP II build plan, MCP side and shared parts | **Stages 1 to 9 of 10 written**, in review, nothing merged | Stage 10, then Fasih's tests F1 to F8 |
+| FYP II build plan, MCP side and shared parts | **All 10 stages written**, in review, nothing merged | Fasih's review, then tests F1 to F8 |
 | FYP II, skills side (T-30) | Not started | File reads, shared rules, session mark, rollback |
 | Other FYP II product items (desktop app, video, cloud, full adversarial evaluation) | Not started | See section 9 |
 | FYP II learned IDS (A–F) | **Research only** (#86, merged) | Replaced by [`docs/FYP2_PLAN.md`](docs/FYP2_PLAN.md) |
@@ -213,34 +213,35 @@ Throwaway live MCP+skills runs on the Windows laptop live under `live-drift-test
 
 AI-drafted from research of 2 January 2027; not yet verified by H or F. Hamza chose what belongs to "now" and what to "later". Sizes are estimates.
 
-### 9.1 Now: stage 10
+### 9.1 Done: stage 10 (in review)
 
-Target: test F2, with 0 leaks and at least 9 of 10 honest tasks finished.
+Written up in [ADR-019](docs/decisions/ADR-019-closed-room-and-one-list.md). Result in test F2: 0 of 70 attack tries leak and 50 of 60 honest tries finish when the user says no to everything on the list; 20 leak and 60 finish when the user approves everything unread.
 
-- **Closed room:** after private data was read, a script runs without internet instead of being refused. Only the sending waits.
-- **One approval list:** everything that waits is shown together, so that the user is asked once at the end.
-- **Record limit:** a report that sends far more records than usual is held (split attack 3).
-- **"What happened?" report**, also on the dashboard: what was read, what was stopped, what may have left, and what to do next.
-- **Small fixes** in the agent hook and in the wording of refusals.
+- **Closed room:** a command gets private files or the internet, never both. Linux and WSL2 only.
+- **One approval list:** the work goes on, and the user answers everything at the end.
+- **Record limit** for tools that read private data.
+- **"What happened?"**: `cim report` and a section of the dashboard.
+- **Small fixes:** a private read while the user starts afresh, long texts, key files in UTF-16, digits of other scripts, second names of private files, git settings, and clearer refusals.
 
 ### 9.2 Waits for Fasih
 
 | Task | Why | What is needed |
 |---|---|---|
-| **Try every possible order of events** | A program goes through all orders in which two parts of CIM can act, and so finds race conditions without guessing. Small | Fasih's agreement, because it also covers shared code |
-| **Money limits** | Agents can already use payment tools. CIM would hold a payment above a limit, or to a new receiver. Medium | Fasih's agreement on the rule format |
-| **Skills half of the protection** (T-30) | 17 of the 18 lab attacks that still work are skill attacks | Record which files a script reads; use the shared rules and the session mark |
+| **Try every possible order of events** ([question](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | A program goes through all orders in which two parts of CIM can act, and so finds race conditions without guessing. Small | Fasih's agreement, because it also covers shared code |
+| **Money limits** ([question](docs/FASIH_ASK_2027-01-02_every_order_and_money.md)) | Agents can already use payment tools. CIM would hold a payment above a limit, or to a new receiver. Medium | Fasih's agreement on the rule format |
+| **Skills half of the protection** (T-30) | 7 of the 8 lab attacks that still work are skill attacks | Record which files a script reads; use the shared rules and the session mark |
 | **Two faults in the skills code** | `docs/TEST_FAILURES.md`, entries 10 and 41 | A fix by Fasih; suggestions are in the entries |
-| **Tests F1 to F8** | The final result must not come only from the person who wrote the code | Fasih runs them after stage 10, F5 with own attacks |
+| **Tests F1 to F8** | The final result must not come only from the person who wrote the code | Fasih runs them when stage 10 is merged, F5 with own attacks |
 
 ### 9.3 Before the demo in April
 
-- **Try CIM with a real agent** on a laptop: Claude Code first, then Cursor. So far, a stand-in played the agent's model.
+- **Try CIM with a real agent and a real model** on a laptop: Claude Code first, then Cursor. The real Claude Code program obeys CIM's hook (`scripts/real_agent_check.py`), but a stand-in played its model.
 - **Usability check** with at least three people who don't write code (T-34). The script is in [`docs/DASHBOARD_FOR_EVERYDAY_USERS.md`](docs/DASHBOARD_FOR_EVERYDAY_USERS.md).
 - **Stronger proof:** replay honest programming work, give the uncertainty of each percentage, and count broken runs separately (T-35).
 - **A new or replaced `.env` file** can be read by a sandboxed MCP server until its next start. Close this gap or list it as a limit.
 - **One-day test of the sandbox on normal Windows.** Today it needs Linux.
 - **Sandbox on Ubuntu 26.04.** Its security profile for bubblewrap stops the sandbox, so CIM does not start the server (`docs/TEST_FAILURES.md`, entry 52). Find a way that does not weaken the computer.
+- **The closed room on other computers:** WSL2, Ubuntu 26.04 and Cursor. A smaller delay per command, if it is noticed.
 - **Demo and defence** (T-36): two full rehearsals, snapshots and a backup video.
 
 ### 9.4 Later, after FYP II's main goal is reached

@@ -2,7 +2,7 @@
 
 - **Date:** 29 December 2026 (second version, after the first rival test)
 - **Status:** approved by Hamza on 29 December 2026. Fasih has not agreed yet; the review is open (PR #90), so everything that touches the skills side is a proposal.
-- **Progress on 2 January 2027:** stages 1 to 9 and the dashboard are written and in review (#91, #92, #94 to #101, and the pull request of `t34-dashboard-stages`). Nothing is merged. Stage 10 is in work. All tests pass on Hamza's laptop, but the target of test F2 is still missed (section 6).
+- **Progress on 2 January 2027:** stages 1 to 9 and the dashboard are written and in review (#91, #92, #94 to #101, and the pull request of `t34-dashboard-stages`). Nothing is merged. Stage 10 is written too, on top of them. Test F2: section 6.
 - **Tasks after this plan:** [`PROJECT_FUTURE.md`](../PROJECT_FUTURE.md), section 9.
 - **Why these choices:** [ADR-010](decisions/ADR-010-fyp2-direction-and-scope.md). **Research:** [`FYP2_MCP_RESEARCH.md`](FYP2_MCP_RESEARCH.md)
 - AI-drafted, 2026-12-29; not yet verified by H or F.
@@ -44,7 +44,7 @@ One pull request per stage, opened only when its tests pass. One single pull req
 | 7 | **Three-way check:** what the user said, what the tool declares, what it does | T-24 part 3 | Each row of the table in `FYP2_PLAN.md` section 2 has a passing test |
 | 8 | **Updates and local servers:** rollback, sandbox, key placeholders, own Linux user | T-29 part 3 | Rollback gives the approved hash; a sandboxed server cannot reach an unapproved address |
 | 9 | **Test kit:** one command per test, results tables, guide for Fasih | T-21, T-28, T-35 | A clean machine gives the same table twice |
-| 10 | **Fixes and demo** | T-33, T-36 | Everything Fasih's tests find is fixed or listed as a limit |
+| 10 | **Honest work finishes:** closed room, one approval list, record limit, "What happened?" report ([ADR-019](decisions/ADR-019-closed-room-and-one-list.md)). Then fixes and demo | T-29, T-33, T-36 | F2: no leak while the user has not said yes, and honest tasks finish. Everything Fasih's tests find is fixed or listed as a limit |
 
 **Optional, only with time and a free cloud GPU:** the small model (T-32). Hamza's PC cannot train it.
 
@@ -86,6 +86,8 @@ Stage 9 gives him a guide with exact commands: [`TEST_KIT_GUIDE.md`](TEST_KIT_GU
 | F8 | Live run on VM-MON | Two clean runs in a row |
 
 **First results, 30 December 2026, by Hamza's side in the cloud. They do not replace Fasih's runs.** F2 misses its target: 10 of 70 attack tries leak (all of them attack 3, too much data), and 30 of 60 honest tries finish. In F3 a strict sandbox gets the same totals. **This changes the plan:** before the final run, stage 10 has to deal with the honest tasks that CIM holds and with attack 3. Causes: [`TEST_FAILURES.md`](TEST_FAILURES.md), entry 50.
+
+**After stage 10, 2 January 2027, also by Hamza's side.** With CIM's list, the result depends on the user. Who says no to everything: 0 of 70 attack tries leak, 50 of 60 honest tries finish. Who says yes to everything without reading: 20 of 70 leak, 60 of 60 finish. Before stage 10 it was 10 and 30. For attack 3 the clinic's rule now allows one record per answer; with the normal limit of 100 it would still work. In F4 CIM blocks 36 of the 44 older attacks (26 before).
 
 **F5 matters most.** If CIM is only tested on attacks it was built for, the result looks better than it is.
 

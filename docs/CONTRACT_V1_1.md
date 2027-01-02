@@ -80,6 +80,15 @@ A record can have the right shape and still not count: `cim.common.approval` che
 
 Additions only. The alert code `mcp_version_waiting` (`server_id`, `reason`, `version`) is not in `ALERT_PAYLOADS` yet. The same goes for `mcp_not_started` (`server_id`, `reason`, `detail`), where `reason` is `not_approved`, `bad_copy`, `no_sandbox`, `bad_rules` or `failed`.
 
+### 1.5.0: one list, record limit and report (stage 10, [ADR-019](decisions/ADR-019-closed-room-and-one-list.md); needs Fasih's review)
+
+| Field or payload | Why | Where |
+|---|---|---|
+| `StepAnswerPayload` (`record: "step_answer"`): `step`, `answer`, with `serial` and `signature` like the other answers | The user's answer to one held step. An approval lets exactly that step through once | `approval.py` |
+| `most_records`, `most_records_in_chat` on a rule, optional | How many private records one answer and one chat may hold. Left out of the signed text when not set, so older signed rules still count | `policy.py` |
+
+Additions only. Two codes are not in `ALERT_PAYLOADS` yet: `agent_step_passed` (`how` is `once` or `approved`) and `agent_outside_text`. They are notes for the report, not warnings. Alerts about a held step can now carry `step` and `place`.
+
 ## 3. What each side does to adopt it (later PRs)
 
 | Side | Change | When |
