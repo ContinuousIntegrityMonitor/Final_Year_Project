@@ -143,7 +143,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | 66 | GitHub's check of the scripts, stage 10 | Proven: a new script looked for `claude` before it read `--help` | It reads its arguments first | Fixed, stage 10 |
 | 67 | A git test of stage 10, on Windows | Proven: a web address was split into what looks like the path of another computer | Web addresses are not split | Fixed, stage 10; passed on Windows |
 | 68 | The new test of entry 67, on Windows | Proven: the test expected the Linux way of writing a path | Test corrected | Fixed, stage 10; passed on Windows |
-| 69 | In WSL2, the hook took 620 ms before a script with internet | Proven: it searched the Windows folders each time | The whole Windows drive is hidden instead | Fixed, stage 10; the repeat on the laptop is open |
+| 69 | In WSL2, the hook took 620 ms before a script with internet | Proven: it searched the Windows folders each time | The whole Windows drive is hidden instead | Fixed, stage 10; 33 ms on the laptop. Drives without a `Users` folder stay visible |
 
 ## 69. Before a script ran, WSL2 waited half a second for the Windows folders (2 January 2027)
 
@@ -157,7 +157,9 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 
 **A gap found while fixing it.** On a Windows disk, `.ENV` opens the same file as `.env`, but a room hides only the name it is given. So a script could probably reach a hidden file by another spelling. This comes from reading, and was not tried on a real Windows disk. CIM now checks for it: when a private file can be reached by another spelling, the script gets no internet.
 
-**Proof that it works.** In the cloud, where a folder stands for the Windows drive: `test_only_the_project_is_left_of_a_windows_drive`, which also adds a private file after CIM has looked, and `test_a_disk_that_ignores_capital_letters`. The repeat on the laptop is open.
+**Proof that it works.** In the cloud, where a folder stands for the Windows drive: `test_only_the_project_is_left_of_a_windows_drive`, which also adds a private file after CIM has looked, and `test_a_disk_that_ignores_capital_letters`. On the laptop, with `90f6bd7`, 40 rounds: the hook adds 33 ms instead of 391 ms before a script with internet, and the search takes 3.4 ms instead of 385 ms. The `.ENV` check and a project on a Windows drive were not tried there.
+
+**What remains.** A Windows drive without a `Users` folder is not hidden, for example D: with other projects (ADR-019, Limits).
 
 ## 68. A new test expected the Linux way of writing a path (2 January 2027)
 
@@ -166,7 +168,7 @@ GitHub leaves out three tests in each run. They need the lab or the whole system
 | **Test** | `tests/hook/test_command.py::test_git_can_also_name_files_after_a_colon`, on Windows, `458b8fb` |
 | **Cause** | **Proven, in the test:** it expected `/work/.env`, and Windows writes `/work\.env`. CIM found the file |
 
-**Fix.** The test compares both with `/`. **Proof that it works.** With this correction all 61 tests of the file passed on Windows.
+**Fix.** The test compares both with `/`. **Proof that it works.** With this correction all 61 tests of the file passed on Windows, and the test passed again with `90f6bd7`.
 
 ## 67. On Windows, a git command with a web address counted as a private read (2 January 2027)
 

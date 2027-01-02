@@ -55,7 +55,16 @@ F2 gave the same numbers on Hamza's laptop (WSL2, Ubuntu 24.04), for version `45
 | Added to the command, room with internet | - | about 50 ms | - | 113 ms |
 | Added to the command, room without internet | - | 75 to 100 ms | - | 75 ms |
 
-The 620 ms came from searching the Windows drives for private files. The version after it hides those drives as a whole and does not search them (`docs/TEST_FAILURES.md`, entry 69). The repeat on the laptop is open.
+The 620 ms came from searching the Windows drives for private files. The version after it hides those drives as a whole and does not search them (`docs/TEST_FAILURES.md`, entry 69). The repeat on the laptop, with `90f6bd7`, 40 rounds:
+
+| Delay, median, laptop | Before stage 10 | `90f6bd7` | Difference | Difference with `458b8fb` |
+|---|---|---|---|---|
+| The hook, for `ls` | 292 ms | 310 ms | +18 ms | +18 ms |
+| The hook, for a script that gets a room with internet | 279 ms | 312 ms | +33 ms | +391 ms |
+| Added to the command, room with internet | - | - | +78 ms | +113 ms |
+| Added to the command, room without internet | - | - | +95 ms | +75 ms (why it rose is not known) |
+
+The laptop was slower in the second run, so only the differences can be compared. Looking for private places took 3.4 ms instead of 385 ms.
 
 All on 2 January 2027; the laptop was charging. What this means:
 
@@ -67,9 +76,10 @@ All on 2 January 2027; the laptop was charging. What this means:
 ## Limits
 
 - **Linux and WSL2 only,** with `bwrap`. On Windows, macOS or where `bwrap` is not allowed, it works as in stage 9: scripts are held after a private read. The set-up command says so. Ubuntu 26.04's security profile may block the room as it blocks `srt` (`docs/TEST_FAILURES.md`, entry 52); not tried.
-- **Before a private read, CIM hides only what it knows to be private:** its list, the user's private folders and hard links among the first 5,000 files. A script can send any other file.
+- **Before a private read, CIM hides only what it knows to be private:** its list, the user's private folders and hard links among the first 5,000 files. A script can send any other file. **Another project's `.env` is such a file:** files with that name are looked for only in the project the agent works in.
+- **In WSL2, a Windows drive without a `Users` folder stays visible,** such as a D: drive with other projects. Seen on Hamza's laptop: `/mnt/d` is listed in a room with internet. That a file there can be read was not tested, but is expected. Hiding these drives too is the next step.
 - **In WSL2, a script with internet sees nothing of a Windows drive except the project,** also no ordinary files. After a private read, or with `CIM_ASK=1` and a yes, it does. When the home folder itself is on that drive, CIM searches it as before, which is slow.
-- **A project on a Windows disk:** there `.ENV` and `.env` are the same file, but a room hides only one spelling. When a private file is in such a project, its scripts get no internet at all, also before a private read, and need `CIM_ASK=1` for it. A project inside Linux's own folders avoids this.
+- **A project on a Windows disk:** there `.ENV` and `.env` are the same file, but a room hides only one spelling. This comes from reading; it was not tried on a real Windows disk. When a private file is in such a project, its scripts get no internet at all, also before a private read, and need `CIM_ASK=1` for it. A project inside Linux's own folders avoids this.
 - **Delay.** A command in a room takes longer to start than the plan's 50 ms (numbers above). Steps without a room are not affected.
 - Work that needs `.env` **and** the internet, such as many deploy scripts, waits for the user each time. A rule that names the program avoids that, and then nothing limits that program.
 - Docker, databases reached through a local socket, and Python's `multiprocessing.Manager` do not work in a room. Approve the program in a rule.

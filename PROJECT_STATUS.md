@@ -62,6 +62,8 @@
 | Real Claude Code program, stand-in model | Obeys the hook | `scripts/real_agent_check.py` |
 | Laptop, `458b8fb`, Windows without the skills tests | 1,312 passed, 1 failed (a wrong test, corrected), 102 skipped | entry 68 |
 | Laptop, `458b8fb`, Linux | 1,597 of 1,597. Split attacks (F2): the same numbers as in the cloud | entry 69 |
+| Laptop, `90f6bd7`: the corrected test and the delay | Passed on Windows; the hook adds 33 ms before a script with internet, 391 ms before the fix | entries 68 and 69 |
+| Laptop, `90f6bd7`: all hook tests, a project on a Windows drive, other spellings of `.env` | Not tested | entry 69 |
 | Cursor, a real model, outside users, F5 and F8 | Not tested | |
 
 ## Open / next
