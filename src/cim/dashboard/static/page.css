@@ -112,6 +112,9 @@ html:not(.js) .view + .view { margin-top: 4rem; }
 .issue dd li + li { margin-top: 0.15rem; }
 .issues { margin-top: 1.5rem; }
 
+.waiting { margin-top: 1rem; }
+.waiting .state { white-space: normal; align-items: flex-start; }
+
 .find { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem; }
 .find label, .form label { font-weight: 650; }
 .find input, .find select, .form input, .form select { display: block; margin-top: 0.25rem; }

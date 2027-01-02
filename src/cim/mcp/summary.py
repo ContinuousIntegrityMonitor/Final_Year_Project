@@ -13,9 +13,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from cim.common.approval import Approvals
 from cim.common.store import StoredRecord
+from cim.mcp.approved import digests_of, in_force
 from cim.mcp.envelope import WARMUP
-from cim.mcp.guard import entry_digest
 
 BEHAVIOUR_CODE = "mcp_behaviour_drift"
 BLOCKED_CODE = "mcp_blocked"
@@ -61,15 +62,18 @@ class McpSummary:
         )
 
 
-def summarise(records: Sequence[StoredRecord]) -> McpSummary:
-    """What the MCP side of the store holds. Skill records are skipped."""
+def summarise(records: Sequence[StoredRecord], approvals: Approvals | None = None) -> McpSummary:
+    """What the MCP side of the store holds. Skill records are skipped.
+
+    Without `approvals`, only the first version of each part counts as approved.
+    """
     servers: list[str] = []
     names: dict[str, tuple[str, ...]] = {}
     changes: list[McpChange] = []
     calls: dict[tuple[str, str], int] = {}
     behaviour_alerts = 0
     blocked = 0
-    versions = _Versions()
+    versions = _Versions(approvals or Approvals())
     for record in records:
         payload = _payload(record)
         if payload is None:
@@ -112,41 +116,40 @@ def summarise(records: Sequence[StoredRecord]) -> McpSummary:
 class _Versions:
     """Which held versions were not approved since, worked out from records read once."""
 
-    def __init__(self) -> None:
-        self._approved: dict[tuple[str, str], dict[str, str]] = {}
-        self._held: dict[tuple[str, str], dict[str, str]] = {}
+    def __init__(self, approvals: Approvals) -> None:
+        self._approvals = approvals
+        self._approved: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self._held: dict[tuple[str, str], dict[str, Any]] = {}
 
     def add(self, server: str, payload: Mapping[str, Any]) -> None:
         if payload.get("record") == "pin" and isinstance(payload.get("tools"), list):
-            key = (server, "tools")
-            if key not in self._approved or payload.get("approved") is True:
-                self._approved[key] = {
-                    str(tool.get("name")): entry_digest(tool)
-                    for tool in payload["tools"]
-                    if isinstance(tool, dict)
-                }
+            said = self._approved.setdefault((server, "tools"), [])
+            if not said or payload.get("approved") is True:
+                tools = (tool for tool in payload["tools"] if isinstance(tool, dict))
+                said.append({str(tool.get("name")): tool for tool in tools})
             return
         entries = payload.get("entries")
         if payload.get("record") != "offer" or not isinstance(entries, dict):
             return
         key = (server, str(payload.get("part")))
-        digests = {name: entry_digest(value) for name, value in entries.items()}
         if payload.get("status") == "held":
+            # Prompt texts are met one at a time, every other part as a whole.
             kept = self._held.get(key, {}) if key[1] == "prompt_text" else {}
-            self._held[key] = {**kept, **digests}
+            self._held[key] = {**kept, **entries}
         else:
-            # Prompt texts are approved one at a time, every other part as a whole.
-            kept = self._approved.get(key, {}) if key[1] == "prompt_text" else {}
-            self._approved[key] = {**kept, **digests}
+            self._approved.setdefault(key, []).append(entries)
 
     def waiting(self) -> tuple[str, ...]:
         found: list[str] = []
         for (server, part), offered in self._held.items():
-            approved = self._approved.get((server, part), {})
+            said = self._approved.get((server, part), [])
+            signed = self._approvals.signed_offers(server, part)
+            approved = digests_of(part, in_force(part, said, signed) or {})
+            wanted = digests_of(part, offered)
             if part == "prompt_text":
-                done = all(approved.get(name) == digest for name, digest in offered.items())
+                done = wanted.items() <= approved.items()
             else:
-                done = approved == offered
+                done = approved == wanted
             if not done and server not in found:
                 found.append(server)
         return tuple(found)

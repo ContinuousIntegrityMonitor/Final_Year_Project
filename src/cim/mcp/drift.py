@@ -20,8 +20,10 @@ import json
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from cim.common.approval import read_approvals
 from cim.common.schema.mcp import McpIntegrityPayload, McpPinPayload
 from cim.common.store import BaselineStore
+from cim.mcp.approved import in_force
 from cim.mcp.events import append_mcp
 from cim.mcp.inventory import hashable
 
@@ -181,10 +183,9 @@ def diff_tools(pinned: list[dict[str, Any]], current: list[dict[str, Any]]) -> l
 def pinned_tools(store: BaselineStore, server_id: str) -> list[dict[str, Any]] | None:
     """The tools/list this server is compared with, or None if it was never seen.
 
-    The newest list the user approved; without one, the first list that was seen.
+    The newest list the user approved and signed; without one, the first list that was seen.
     """
-    first: list[dict[str, Any]] | None = None
-    approved: list[dict[str, Any]] | None = None
+    lists: list[list[dict[str, Any]]] = []
     for record in store.read_records():
         if record.kind != "artefact":
             continue
@@ -193,10 +194,15 @@ def pinned_tools(store: BaselineStore, server_id: str) -> list[dict[str, Any]] |
             tools = payload.get("tools")
             if isinstance(tools, list):
                 found = [tool for tool in tools if isinstance(tool, dict)]
-                first = found if first is None else first
-                if payload.get("approved") is True:
-                    approved = found
-    return first if approved is None else approved
+                if not lists or payload.get("approved") is True:
+                    lists.append(found)
+    if len(lists) < 2:
+        return lists[0] if lists else None
+    versions = [{str(tool.get("name")): tool for tool in tools} for tools in lists]
+    chosen = in_force(
+        "tools", versions, read_approvals(store.path).signed_offers(server_id, "tools")
+    )
+    return next(tools for tools, entries in zip(lists, versions, strict=True) if entries is chosen)
 
 
 def has_inventory(store: BaselineStore, server_id: str) -> bool:

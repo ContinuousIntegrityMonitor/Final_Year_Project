@@ -26,14 +26,45 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 | 16 | An approved website was refused after a private read | Proven: stages 3 and 4 did not match | A fully understood `curl` counts as sending | Fixed, in stage 4 |
 | 17 | No skill could be loaded after a private read | Proven: the hook did not know the `Skill` tool | Loading is allowed, its commands are checked | Fixed, in stage 4 |
 | 18 | A key read with `Monitor` did not mark the session | Proven: it was not treated as a command | It is now read like any command | Fixed, in stage 4 |
+| 19 | A key split over two fields was not found | Proven: a field name ended up between the halves | Values are joined first | Fixed, in stage 5 |
+| 20 | A resource name was taken for a computer's address | Proven: every name was read as a place | It must look like an address | Fixed, in stage 5 |
+| 21 | The secret scan took a made-up key for a real one | Proven: the tests need such a value | The lines carry the scanner's mark | Fixed, in stage 5 |
+| 22 | A test expected CIM to allow packing a private file | Proven: wrong test | Tests check both cases | Fixed, in stage 5 |
+| 23 | 46 tests of stages 2, 4 and 5 after stage 6 was added | Expected: they called something approved without a signature | The tests now sign it | Fixed, stage 6 |
+| 24 | The approval page lost a style in Chrome | Proven: the page's own security policy refused it | Style moved to the style sheet, test added | Fixed, stage 6 |
+| 25 | The dashboard believed an approval nobody signed | Proven: it read the record without checking the signature | It asks the same code as blocking mode | Fixed, stage 6 |
 | 40 | One of four writers got too few turns, on GitHub | Proven: a writer that has just saved can take the lock again at once | Writers now queue for their turn | Fixed on the stage 2 branch |
 | 41 | Whole-pipeline test found one monitor event | Proven: a healthy skills watcher was restarted as "hung" while it was scanning | None yet; suggested below | **Open** |
 | 42 | Skills watcher heartbeat test (also entry 2b) | Proven: the first scan is slow when saving is slow, and the test has a fixed 0.9 s | None; suggested to Fasih | **Open, waiting for Fasih** |
 | 43 | Test of the added delay ran out of time | Proven: slow saving; the delay itself was fine | None yet; suggested below | **Open** |
 | 53a | On Windows, a file's path was taken for a secret | Proven: only paths written the Linux way were recognised | Windows paths are recognised too | Fixed, in stage 5; Windows rerun still to come |
 | 53b | On Windows, a network path in a test was no network path | Proven: wrong test | Test corrected, two more spellings added | Fixed, in stage 5; Windows rerun still to come |
+| 53c | The approval page did not warn about every folder that covers a whole Windows computer | Proven: only drive C: was known | Every drive, share and home folder counts | Fixed, stage 6 |
 | 54 | On Windows, a private folder rule without a drive protected nothing | Proven: the path had a drive, the rule had none | Such a rule counts on every drive; the agent hook too | Fixed, in stage 5; Windows rerun still to come |
+| 55 | A test of the approvals on Windows could not delete its store | Proven: the test left the database open | Closed in the test, and in one place in CIM | Fixed, stage 6 |
 | 59 | On Windows, the added delay was over 50 ms | Likely, not proven: the home folder was looked up 24 times per message | Now looked up once per path | Changed, in stage 5; laptop measurement still to come |
+| 60 | The whole pipeline: `cim status` was not "clean" after an MCP session | Proven: on a slow disk CIM needed longer to save than the client waits | Waiting events are saved in one step | Fixed, stage 6; the laptop's repeat is still to come |
+
+## 60. An MCP record was still unsaved when the session ended (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/sys/test_t13_pipeline.py::test_the_pipeline_end_to_end`, line 173, in Linux on Hamza's laptop. It failed twice this way; a third failure of the same test was the restart of a healthy watcher, entry 41 |
+| **What we saw** | `cim status`: "unsaved 1 MCP record of a session that was stopped early; saved when the next MCP session starts", and "ended without closing: proxy sdk" |
+| **Cause** | **Proven in the cloud.** When a client closes, it waits 2 seconds and then stops CIM. CIM saved every event on its own, about 26 steps for five calls, and each step waits for the disk. With each save slowed by 150 ms, CIM was stopped with 4 records unsaved, every time |
+| **Was a record lost?** | No. It was in the journal, and the next session saves it (ADR-011). But the user sees a warning after a normal session |
+
+**What we did next.** Events that wait in the queue are now saved in one step, 50 at most, so that other programs still get their turn. If one of them fails, the step is undone and they are saved one by one as before: only the bad one becomes an alert. The numbers for a tool's normal behaviour are saved in the same step as the call.
+
+**What our review of that change found, before it was committed.**
+
+- **Other programs could wait too long (measured).** One step kept the store to itself until all 50 events were saved. With 20,000 records in the store that took 14.6 seconds, because CIM read every record again to judge each call. A step now takes new events for 0.2 seconds at most, and CIM reads only the records of that tool. Longest wait now: 0.26 seconds. Saving 100 calls went from 24.5 to 4.2 seconds.
+- **Records could be lost on a full disk (proven with a test).** SQLite can undo a whole step by itself. When that happened while a call was being judged, CIM went on and noted the earlier events as saved. It now notices and saves them one by one.
+- **The same after a failed commit (proven with a test).** This was an older fault: the failed step stayed open, and everything saved later disappeared with it.
+
+**Proof.** The same five calls, time to close: with saves slowed by 40 ms 0.92 s before and 0.27 s after; by 150 ms stopped after 2 s before and closed properly after 1.03 s now. New tests: `test_waiting_events_are_saved_in_one_step`, `test_one_bad_event_does_not_cost_the_others`, `test_a_long_queue_leaves_room_for_other_programs`, `test_a_step_ends_in_time_for_other_programs`, `test_nothing_is_lost_when_the_store_undoes_a_step`, `test_a_failed_commit_does_not_swallow_later_records`.
+
+**What remains.** With saves slowed by 400 ms CIM is still stopped early, and the next session saves the rest. The pipeline test was not changed. It has not been repeated on the laptop yet.
 
 ## 59. On Windows, the added delay was over the limit (31 December 2026)
 
@@ -50,6 +81,18 @@ AI-drafted by Hamza's assistant, 29 December 2026, updated 30 December; not yet 
 
 **What remains.** Measuring one lookup, and the old and the new code in turn, on the laptop.
 
+## 55. A test on Windows could not delete its own store (31 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/common/test_approval.py::test_a_running_process_notices_records_that_disappear` |
+| **Failed on** | Windows, commit `05ca428`: 234 passed, 1 failed, 1 skipped. Also when run alone |
+| **Cause** | **Proven:** `with sqlite3.connect(...)` saves but does not close. Windows cannot delete an open file, Linux can. A copy of the test that closes the database passed on the same laptop |
+
+**What we did next.** The test closes the database now. We then looked for the same mistake everywhere outside the skills code, with a check that reports every database left open during the tests. It was in three more places in the tests and twice in CIM itself, in `src/cim/mcp/envelope.py`. There Python closed the file by itself a moment later, so nothing was lost, but CIM should not depend on that. All are closed now.
+
+**Proof that it works.** The check names these places in the old code and none in the new code. The next Windows run has to confirm the test itself.
+
 ## 54. On Windows, a private folder rule without a drive protected nothing (31 December 2026)
 
 | | |
@@ -65,7 +108,15 @@ The agent hook compares folders in its own code (`_folder_holds`, for a search t
 
 **Proof that it works.** The new tests use Windows' own path rules on Linux too. With the old code 4 of them fail in `test_policy.py` and 5 in `test_folders.py`; with the fix all pass.
 
-**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`.
+**What remains.** The rerun on Windows. A private rule with a folder but no start, such as `patients/*`, still matches nothing on any system. Write `*/patients/*`. Since stage 6, the approval page and `cim rules show` say so, and it cannot be kept as if it worked.
+
+## 53c. No warning for a whole Windows drive (31 December 2026)
+
+Found by reading stage 6 for the fault of entry 53a. No test had failed.
+
+**What was wrong (proven).** Before the user approves a rule, the page warns when a folder covers almost everything. On Windows it knew only drive `C:`. A rule for `D:\`, `C:\Users`, `%USERPROFILE%` or `C:\work\..` had no warning. The folder itself was always shown.
+
+**Fix and proof.** Any drive, network share, home folder, or folder that leads back to one now gives the warning. The new tests try 16 spellings, and four ordinary folders that must give none. The text for the agent now also says to write Windows paths with `/`, because the rules file cannot be read with single backslashes.
 
 ## 53b. A test's network path was no network path on Windows (31 December 2026)
 
@@ -99,6 +150,36 @@ We looked for the same mistake in the rest of stage 5 and found three gaps in `s
 **Proof that it works.** The new tests run on Linux too. With the old code they fail; with the fix they pass.
 
 **What remains.** The rerun on Windows.
+
+## 25. The dashboard believed an approval nobody signed (30 December 2026)
+
+| | |
+|---|---|
+| **Test** | `tests/mcp/test_dashboard_words.py::test_an_approved_version_no_longer_needs_a_look` |
+| **Failed on** | Linux (cloud), when stage 6 was joined with the new dashboard. No earlier version on GitHub has both |
+| **Cause** | **Proven:** the dashboard took a changed tool off "Needs a look" as soon as a record said "approved". Any program on the computer can add such a record |
+
+**What we did next.** The test failed only because `approve` now needs the user's signature. Reading why showed the real fault. The dashboard now counts a version as approved only when the user signed it, like blocking mode and `cim status`.
+
+**Proof that it works.** A new case, `forged`, adds the record without a signature: the tool stays under "Needs a look". With the check switched off on purpose, that case fails.
+
+## 24. The approval page lost a style in Chrome (29 December 2026)
+
+Found by looking at the page in Chrome. No test had noticed it.
+
+**Why it happened (proven).** The page forbids styles inside a tag, so that text from a tool can never change how the page looks. One heading had such a style.
+
+**Fix and proof.** The style is in the style sheet now, a test checks that none comes back, and Chrome reports nothing in light and dark.
+
+## 23. 46 tests failed when stage 6 was added (29 December 2026)
+
+**Why it happened.** Expected. Those tests wrote a rule into the rules file, or approved a changed tool, and took that as the user's yes. Since stage 6 only the user's signature counts (ADR-016).
+
+**What we did next.** The tests sign what they call approved, with `tests/signing.py`. Several also check that the same thing without a signature has no effect. One test tries the attack itself: a program opens its own terminal and answers "y". It must fail, and it does.
+
+**Can the tests fail?** With the signature check switched off on purpose, two tests failed at once: a rule signed with another key, and a signed rule that was changed afterwards.
+
+**Smaller ones, same day, all in the tests themselves:** a test file older than the code it tests (1 test), a wrong call in a test's set-up (18 tests), an old sentence (1 test) and one exact colour (1 test). Each was corrected and passes.
 
 ## 22. A test expected CIM to allow packing a private file (29 December 2026)
 

@@ -22,6 +22,7 @@ from cim.common.policy import rules_path
 from cim.common.session import SessionMark, marks_path
 from cim.common.store import BaselineStore
 from cim.hook.setup import settings
+from signing import approve_file
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in agent uses sh")
 KEY = "FAKE-KEY-0123456789"
@@ -160,6 +161,9 @@ def test_an_approved_website_still_works_after_a_private_read(
         'websites = ["127.0.0.1"]\nprograms = ["pytest"]\n'
     )
     assert agent.bash("cat ~/.ssh/id_rsa") == KEY
+    assert agent.bash(f"curl -s -d report {listener.url}") is None  # only proposed so far
+    approve_file(agent.store)
+    assert agent.bash("cat ~/.ssh/id_rsa") == KEY
     assert agent.bash(f"curl -s -d report {listener.url}") is not None
     assert listener.got == [b"report"]
     assert agent.bash("curl -s -d x http://other.test/") is None
@@ -270,7 +274,6 @@ def test_a_report_carries_the_mark_into_the_next_session(agent: Agent) -> None:
         "rm -r ../cim",
         "rm -rf ..",
         "find .. -name '*.sqlite' -delete",
-        "echo x > ../cim/store.sqlite.rules.toml",
         "sqlite3 ../cim/store.sqlite 'delete from record'",
         "cp mine ~/.claude/settings.json",
         "uv run cim mcp-approve github",
@@ -290,7 +293,16 @@ def test_the_agent_can_look_at_cim_and_its_code(agent: Agent) -> None:
         "pytest tests/cim",
     ):
         assert agent.ask("PreToolUse", "Bash", {"command": command}), command
-    assert not agent.write(rules_path(agent.store))
+
+
+def test_the_agent_may_propose_a_rule_and_it_changes_nothing(agent: Agent) -> None:
+    assert agent.write(rules_path(agent.store))
+    agent.store.parent.mkdir(exist_ok=True)
+    rules_path(agent.store).write_text(
+        '[[rules]]\nkind = "agent"\nname = "command"\nroles = []\nprograms = ["python3"]\n'
+    )
+    assert agent.bash("cat ~/.ssh/id_rsa") == KEY
+    assert agent.bash("python3 x.py") is None
 
 
 def test_when_the_mark_cannot_be_written_the_private_file_is_not_read(agent: Agent) -> None:

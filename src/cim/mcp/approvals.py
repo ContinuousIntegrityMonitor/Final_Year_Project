@@ -13,8 +13,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast, get_args
 
+from cim.common.approval import Signer, read_approvals
 from cim.common.schema.mcp import McpOfferPayload
 from cim.common.store import BaselineStore
+from cim.mcp.approved import digests_of, in_force, offer_digest
 from cim.mcp.drift import pinned_tools, write_pin
 from cim.mcp.events import append_mcp
 from cim.mcp.guard import Entries, Part, entry_digest
@@ -57,14 +59,14 @@ class StoreApprovals:
 
     def hold(self, part: Part, entries: Entries) -> None:
         with BaselineStore(self._db) as store, store.transaction():
-            digest = _digest(part, dict(entries))
+            digest = offer_digest(part, dict(entries))
             waiting = self._offers(store).get(part)
             if waiting is not None and (
                 waiting.digest == digest
                 or (part == "prompt_text" and entries.items() <= waiting.entries.items())
             ):
                 return
-            if self._load(store, part) == _digests(part, dict(entries)):
+            if self._load(store, part) == digests_of(part, dict(entries)):
                 return
             self._append(store, part, "held", dict(entries))
 
@@ -73,12 +75,17 @@ class StoreApprovals:
         with BaselineStore(self._db) as store:
             return list(self._offers(store).values())
 
-    def approve(self, offer: Offer) -> bool:
-        """Approve exactly this version. False when something else is waiting by now."""
-        with BaselineStore(self._db) as store, store.transaction():
+    def approve(self, offer: Offer, signer: Signer) -> bool:
+        """Approve exactly this version. False when something else is waiting by now.
+
+        The signature comes first: a record that says "approved" counts only with one (ADR-016).
+        """
+        with BaselineStore(self._db) as store:
             waiting = self._offers(store).get(offer.part)
-            if waiting is None or waiting.digest != offer.digest:
-                return False
+        if waiting is None or waiting.digest != offer.digest:
+            return False
+        signer.save(offers=[(self._server_id, offer.part, offer.digest)])
+        with BaselineStore(self._db) as store, store.transaction():
             self._approve(store, offer.part, offer.entries, by_user=True)
             return True
 
@@ -95,13 +102,16 @@ class StoreApprovals:
                 for tool in tools
                 if isinstance(tool.get("name"), str) and names.count(tool["name"]) == 1
             }
-        found: dict[str, str] | None = None
-        for payload in self._payloads(store):
-            if payload["part"] == part and payload["status"] == "approved":
-                now = _digests(part, payload["entries"])
-                # Prompts are met one at a time, so their approvals add up.
-                found = {**(found or {}), **now} if part == "prompt_text" else now
-        return found
+        said = [
+            payload["entries"]
+            for payload in self._payloads(store)
+            if payload["part"] == part and payload["status"] == "approved"
+        ]
+        if not said:
+            return None
+        signed = read_approvals(self._db).signed_offers(self._server_id, part)
+        approved = in_force(part, said, signed)
+        return None if approved is None else digests_of(part, approved)
 
     def _offers(self, store: BaselineStore) -> dict[Part, Offer]:
         found: dict[Part, Offer] = {}
@@ -111,16 +121,16 @@ class StoreApprovals:
                 entries = payload["entries"]
                 if part == "prompt_text" and part in found:
                     entries = {**found[part].entries, **entries}  # one record per prompt
-                found[part] = Offer(part, entries, _digest(part, entries))
+                found[part] = Offer(part, entries, offer_digest(part, entries))
         for part, offer in list(found.items()):
             approved = self._load(store, part) or {}
             entries = offer.entries
             if part == "prompt_text":
                 entries = {n: d for n, d in entries.items() if approved.get(n) != d}
-            if not entries or _digests(part, entries) == approved:
+            if not entries or digests_of(part, entries) == approved:
                 del found[part]
             else:
-                found[part] = Offer(part, entries, _digest(part, entries))
+                found[part] = Offer(part, entries, offer_digest(part, entries))
         return found
 
     def _payloads(self, store: BaselineStore) -> list[dict[str, Any]]:
@@ -171,13 +181,3 @@ class StoreApprovals:
             ),
             ts=self._now(),
         )
-
-
-def _digests(part: Part, entries: dict[str, Any]) -> dict[str, str]:
-    if part == "prompt_text":  # these entries are digests already
-        return {name: str(value) for name, value in entries.items()}
-    return {name: entry_digest(value) for name, value in entries.items()}
-
-
-def _digest(part: Part, entries: dict[str, Any]) -> str:
-    return entry_digest(_digests(part, entries))

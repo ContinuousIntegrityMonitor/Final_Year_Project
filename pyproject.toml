@@ -9,6 +9,7 @@ description = "Continuous Integrity Monitor — MCP and skills-side security"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=45,<51",
     "mcp>=1.6.0,<2",
     "pydantic>=2.10.0,<3",
     "typer>=0.15.0,<1",

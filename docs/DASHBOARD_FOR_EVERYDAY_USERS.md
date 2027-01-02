@@ -67,7 +67,7 @@ The old page said "All clear" with no uses seen, and also when `cim watch` had s
 
 - **Stage 2 (blocking):** done for `mcp_blocked` alerts: one card per provider says what CIM stopped. A card goes away when the changed version was approved with `cim mcp-approve`. The store does not record whether blocking is on, so the page never claims that it is or is not.
 - **Stage 8 (updates):** done for `mcp_version_waiting`. An update that waits is a calm notice on Home and under Tools, not something that needs a look, because the approved version keeps running. It goes away when the user approves a version.
-- **Stage 6 (approval):** show what waits for a decision, from `cim.approval.waiting.waiting_items`, with the command `cim rules review`.
+- **Stage 6 (approval), done:** the dashboard shows what waits for a decision, from `cim.approval.waiting.waiting_items`, with the command `cim rules review`.
 
 ## Usability check (T-34 asks for at least 3 outside users)
 

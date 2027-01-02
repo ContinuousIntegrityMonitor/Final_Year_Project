@@ -12,12 +12,14 @@ from __future__ import annotations
 import ipaddress
 import json
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from cim.common.schema.canonical import canonical_json
+from cim.common.store.baseline import BaselineStore
 
 WINDOW = 100
 WARMUP = 30
@@ -32,6 +34,13 @@ CREATE TABLE IF NOT EXISTS envelope_obs (
     result_size INTEGER NOT NULL,
     outcome TEXT NOT NULL
 )
+"""
+
+
+_INSERT = """
+INSERT INTO envelope_obs
+    (server_id, tool_id, argument_shape, value_classes, result_size, outcome)
+VALUES (?, ?, ?, ?, ?, ?)
 """
 
 
@@ -123,9 +132,13 @@ class ToolEnvelope:
 def _connect(db: Path) -> sqlite3.Connection:
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db)
-    conn.row_factory = sqlite3.Row
-    conn.execute(_DDL)
-    conn.commit()
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute(_DDL)
+        conn.commit()
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -159,29 +172,25 @@ def record_features(
     classes: list[str],
     result_size: int,
     outcome: str,
+    store: BaselineStore | None = None,
 ) -> None:
-    """The same, for a caller that has only the shape of the arguments and not the values."""
-    with _connect(db) as conn:
-        conn.execute(
-            """
-            INSERT INTO envelope_obs
-                (server_id, tool_id, argument_shape, value_classes, result_size, outcome)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                server_id,
-                tool,
-                canonical_json(shape),
-                canonical_json(classes),
-                result_size,
-                outcome,
-            ),
-        )
+    """The same, for a caller that has only the shape of the arguments and not the values.
+
+    With ``store`` the row is saved in the same step as the record it belongs to.
+    """
+    row = (server_id, tool, canonical_json(shape), canonical_json(classes), result_size, outcome)
+    if store is not None:
+        with store.transaction():
+            store.write_derived(_DDL)
+            store.write_derived(_INSERT, row)
+        return
+    with closing(_connect(db)) as conn, conn:
+        conn.execute(_INSERT, row)
 
 
 def envelopes(db: Path, server_id: str, tool: str | None = None) -> list[ToolEnvelope]:
     """Features over the last 100 observations of each tool."""
-    with _connect(db) as conn:
+    with closing(_connect(db)) as conn:
         rows = conn.execute(
             """
             SELECT tool_id, argument_shape, value_classes, result_size, outcome

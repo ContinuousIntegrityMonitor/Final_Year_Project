@@ -181,6 +181,12 @@ def on_every_drive(pattern: str) -> bool:
     return _WINDOWS and re.match(r"[/\\](?![/\\])", pattern) is not None
 
 
+def protects_nothing(pattern: str) -> bool:
+    """A folder without a start, such as "patients/*": no full path ever looks like that."""
+    has_folder = "/" in pattern or "\\" in pattern
+    return has_folder and re.match(r"[/\\~*?\[]|[A-Za-z]:[/\\]", pattern) is None
+
+
 def _patterns(pattern: str, homes: dict[str, tuple[str, str]] | None = None) -> set[str]:
     """The pattern as written, and with its home folder's links followed."""
     if not pattern.startswith("~"):

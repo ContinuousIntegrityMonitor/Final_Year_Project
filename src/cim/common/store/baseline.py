@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 import sqlite3
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -150,13 +150,18 @@ class BaselineStore:
         self._tip = None
         try:
             yield
+            self._conn.commit()
         except BaseException:
+            # Also after a failed commit: a block left open would take in every later save.
             self._conn.rollback()
             raise
-        else:
-            self._conn.commit()
         finally:
             self._tip = None
+
+    @property
+    def in_transaction(self) -> bool:
+        """False inside ``transaction()`` when SQLite undid the block itself (a full disk)."""
+        return self._conn.in_transaction
 
     def _begin(self) -> None:
         """Take the write lock, waiting for other writers for up to ``BUSY_TIMEOUT_S``.
@@ -182,6 +187,12 @@ class BaselineStore:
                     pause()
         finally:
             self._conn.execute(f"PRAGMA busy_timeout = {int(BUSY_TIMEOUT_S * 1000)}")
+
+    def write_derived(self, sql: str, values: Sequence[str | int] = ()) -> None:
+        """Write to a table of derived data beside the chain, inside ``transaction()``."""
+        if not self._conn.in_transaction:
+            raise RuntimeError("derived data is written inside a transaction")
+        self._conn.execute(sql, values)
 
     def append_artefact(self, artefact_type: str, name: str, origin: str) -> int:
         """Insert one artefact row and return its id."""
@@ -297,10 +308,18 @@ class BaselineStore:
             for row in rows.fetchall()
         ]
 
-    def read_records(self) -> list[StoredRecord]:
-        """Return every record in chain order. Does not modify the store."""
+    def read_records(self, *, containing: Sequence[str] = ()) -> list[StoredRecord]:
+        """Return every record in chain order. Does not modify the store.
+
+        `containing`: only records whose payload has all of these texts, which is much faster
+        in a long store than reading each payload. The caller still checks what it gets.
+        """
+        only = " AND ".join("instr(payload, ?) > 0" for _ in containing)
         rows = self._conn.execute(
-            "SELECT id, artefact_id, kind, payload, ts FROM record ORDER BY id"
+            "SELECT id, artefact_id, kind, payload, ts FROM record"
+            + (f" WHERE {only}" if only else "")
+            + " ORDER BY id",
+            tuple(containing),
         ).fetchall()
         return [
             StoredRecord(

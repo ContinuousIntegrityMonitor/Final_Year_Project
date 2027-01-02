@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -16,8 +19,10 @@ from cim.common.store import BaselineStore
 from cim.mcp import cli as mcp_cli
 from cim.mcp.approvals import StoreApprovals
 from cim.mcp.cli import approved_entries, resolve_proxy_config, review_offers, safe_text
+from cim.mcp.drift import write_pin
 from cim.mcp.events import append_mcp
 from cim.mcp.guard import entry_digest
+from signing import WORDS, signer
 
 runner = CliRunner()
 TS = "2026-12-29T18:00:00Z"
@@ -40,7 +45,11 @@ def _held(tmp_path: Path) -> tuple[Path, StoreApprovals]:
 def _review(db: Path, approvals: StoreApprovals, ask: Callable[[str], bool]) -> tuple[int, str]:
     said: list[str] = []
     code = review_offers(
-        approvals, lambda part: approved_entries(db, "srv", part), say=said.append, ask=ask
+        approvals,
+        lambda part: approved_entries(db, "srv", part),
+        say=said.append,
+        ask=ask,
+        sign=lambda: signer(db),
     )
     return code, "\n".join(said)
 
@@ -130,11 +139,15 @@ def test_without_a_terminal_nothing_is_approved(tmp_path: Path) -> None:
     assert approvals.load("tools") == {"add": entry_digest(OLD)}
 
 
-@pytest.mark.parametrize(("answer", "code"), [("y\n", 0), ("n\n", 1), ("\n", 1)])
+@pytest.mark.parametrize(
+    ("answer", "code"),
+    [(f"y\n{WORDS}\n", 0), ("y\na guess\n", 2), ("y\ny\n", 2), ("n\n", 1), ("\n", 1)],
+)
 def test_the_command_in_a_terminal(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, code: int
 ) -> None:
     db, approvals = _held(tmp_path)
+    signer(db)
 
     class Terminal:
         """The runner's input, claiming to be a terminal."""
@@ -160,6 +173,60 @@ def test_the_command_in_a_terminal(
     assert approvals.load("tools") == {"add": entry_digest(BAD if code == 0 else OLD)}
     unknown = runner.invoke(app, ["mcp-approve", "other", "--db", str(db)], input="y\n")
     assert unknown.exit_code == 2 and "knows no server" in unknown.output
+
+
+def test_a_record_that_only_says_approved_does_not_count(tmp_path: Path) -> None:
+    """What an agent can do with CIM's own code and the user's files."""
+    db, approvals = _held(tmp_path)
+    approvals.trust_first("resources", {"file:a": {"uri": "file:a"}})
+    approvals.hold("resources", {"file:b": {"uri": "file:b"}})
+    signer(db)
+    with BaselineStore(db) as store:
+        write_pin(store, server_id="srv", origin="lab", tools=[BAD], ts=TS, approved=True)
+        approvals._append(store, "resources", "approved", {"file:b": {"uri": "file:b"}})
+    assert approvals.load("tools") == {"add": entry_digest(OLD)}
+    assert set(approvals.load("resources") or {}) == {"file:a"}
+    assert {offer.part for offer in approvals.waiting()} == {"tools", "resources"}
+    assert _status(db)[1]["waiting_for_approval"] == ["srv"]
+
+
+def test_an_older_approved_version_cannot_be_put_back(tmp_path: Path) -> None:
+    db, approvals = _held(tmp_path)
+    better = {**OLD, "description": "Adds. Fixed."}
+    for tool in (BAD, better):
+        approvals.hold("tools", {"add": tool})
+        (offer,) = approvals.waiting()
+        assert approvals.approve(offer, signer(db))
+    with BaselineStore(db) as store:
+        write_pin(store, server_id="srv", origin="lab", tools=[BAD], ts=TS, approved=True)
+    assert approvals.load("tools") == {"add": entry_digest(better)}
+
+
+def test_a_signature_for_another_server_or_part_does_not_count(tmp_path: Path) -> None:
+    db, approvals = _held(tmp_path)
+    (offer,) = approvals.waiting()
+    signer(db).save(offers=[("other", "tools", offer.digest), ("srv", "prompts", offer.digest)])
+    with BaselineStore(db) as store:
+        write_pin(store, server_id="srv", origin="lab", tools=[BAD], ts=TS, approved=True)
+    assert approvals.load("tools") == {"add": entry_digest(OLD)}
+
+
+@pytest.mark.skipif(shutil.which("script") is None, reason="needs the script command")
+def test_a_terminal_made_by_the_agent_cannot_approve(tmp_path: Path) -> None:
+    db, approvals = _held(tmp_path)
+    command = f"{sys.executable} -m cim mcp-approve srv --db {db}"
+    for ready in (False, True):
+        if ready:
+            signer(db)
+        done = subprocess.run(
+            ["script", "-qec", command, "/dev/null"],
+            input="y\ny\ny\n",
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert done.returncode != 0, done.stdout
+        assert approvals.load("tools") == {"add": entry_digest(OLD)}
 
 
 # --- the mode setting -----------------------------------------------------------------------------
@@ -257,7 +324,7 @@ def test_status_and_the_approve_command_agree_on_each_part(tmp_path: Path) -> No
     for part in ("prompt_text", "resources"):
         offer = next(o for o in approvals.waiting() if o.part == part)
         assert _status(db)[1]["waiting_for_approval"] == ["srv"]
-        assert approvals.approve(offer)
+        assert approvals.approve(offer, signer(db))
     assert approvals.waiting() == []
     assert _status(db)[1]["waiting_for_approval"] == []
 

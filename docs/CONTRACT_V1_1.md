@@ -58,6 +58,19 @@ Additions only, so `SCHEMA_VERSION` stays 1 and every 1.1 payload still validate
 - Codes in `ALERT_PAYLOADS` are validated by their model, and must sit under an artefact type that fits the code (a skill alert under a `skill` artefact, and so on). Their ids must match the artefact's.
 - Codes not listed yet pass with only the `code` check, so either side can add a code before the contract lists it.
 
+### 1.3.0: the user's signed answers (stage 6, [ADR-016](decisions/ADR-016-only-the-user-approves.md); needs Fasih's review)
+
+Additions only. They sit under a `monitor` artefact with component `approvals` and kind `artefact`. Every one has `serial` (0 for the first passphrase, then one higher each time) and `signature` (Ed25519, over everything else in the payload). 1.2.0 is stage 2's revision.
+
+| `record` | Holds | Where |
+|---|---|---|
+| `approver` | `salt` and `public_key` of the user's passphrase | `approval.py` |
+| `rule_answer` | `answer` (approve, block, withdraw), the whole `rule`, `proposal` digest | `approval.py` |
+| `private_paths` | The user's own private paths, the whole list | `approval.py` |
+| `offer_answer` | `server_id`, `part`, `digest` of an approved MCP offer | `approval.py` |
+
+A record can have the right shape and still not count: `cim.common.approval` checks the signature and the number.
+
 ## 3. What each side does to adopt it (later PRs)
 
 | Side | Change | When |

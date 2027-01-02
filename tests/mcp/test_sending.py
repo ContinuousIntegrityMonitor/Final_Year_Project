@@ -26,6 +26,7 @@ from cim.mcp.guard import REASONS, Blocked, Guard, entry_digest
 from cim.mcp.http_gateway import GatewayRoute
 from cim.mcp.proxy import Mode, ProxyConfig, run_proxy
 from cim.mcp.sending import SendRules, _as_paths
+from signing import approve_file
 
 KEY = "zq7RkT2mWv9LpX4sBn8YcJ6dHf3GaE5u"  # made up, gitleaks:allow
 RECORD = "Ali Raza, bed 4, asthma"
@@ -105,10 +106,13 @@ def _own_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 class Session:
     """One chat: any number of proxied servers on one store, through the real proxy code."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, rules: str | None = None) -> None:
+        """With `rules`, they are only proposed. Without, RULES are approved."""
         self.folder = folder
         self.db = folder / "s.sqlite"
-        rules_path(self.db).write_text(RULES, encoding="utf-8")
+        rules_path(self.db).write_text(rules or RULES, encoding="utf-8")
+        if rules is None:
+            approve_file(self.db)
         self.received = ""
         self.client = ""
 
@@ -233,6 +237,7 @@ def test_attack_4_through_the_gateway_and_then_a_proxy(chat: Session) -> None:
             for tool, role in (("notes", "reads_private"), ("add", "sends")):
                 rules.write(f'[[rules]]\nkind = "mcp"\nname = "web"\ntool = "{tool}"\n')
                 rules.write(f'roles = ["{role}"]\n')
+        approve_file(chat.db)
         rig.request("tools/list")
         assert "result" in rig.call("add", a=1).body
         assert "result" in rig.call("notes", query="ali").body
@@ -250,6 +255,8 @@ def test_attack_4_through_the_gateway_and_then_a_proxy(chat: Session) -> None:
 def _rules(folder: Path, text: str = RULES, **more: Any) -> SendRules:
     db = folder / "s.sqlite"
     rules_path(db).write_text(text, encoding="utf-8")
+    if "[[rules]]" in text:
+        approve_file(db)
     return SendRules(db, "tools", known=KnownSecrets([("DEMO_TOKEN", KEY)]), **more)
 
 
@@ -277,7 +284,7 @@ def test_a_new_place_is_held_before_any_private_read(tmp_path: Path) -> None:
 
 def test_a_tool_without_a_rule_is_held(tmp_path: Path) -> None:
     assert _reason(_rules(tmp_path), "other", {}) == "no_rule"
-    assert _reason(_rules(tmp_path, ""), "search", {}) == "no_rule"
+    assert _reason(_rules(tmp_path / "home", ""), "search", {}) == "no_rule"
 
 
 def test_rules_that_cannot_be_read_hold_everything(tmp_path: Path) -> None:
@@ -288,6 +295,8 @@ def test_an_approval_counts_at_once(tmp_path: Path) -> None:
     rules = _rules(tmp_path, "")
     assert _reason(rules, "search", {"query": "a"}) == "no_rule"
     rules_path(tmp_path / "s.sqlite").write_text(RULES, encoding="utf-8")
+    assert _reason(rules, "search", {"query": "a"}) == "no_rule"  # only proposed
+    approve_file(tmp_path / "s.sqlite")
     assert _reason(rules, "search", {"query": "a"}) is None
 
 

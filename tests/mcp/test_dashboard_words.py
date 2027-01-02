@@ -14,8 +14,10 @@ from cim.dashboard import words
 from cim.dashboard.board import UPDATE_CODE, DriftedFeature, SchemaChange, load_board
 from cim.dashboard.page import FONT, STATIC, _tally, render_page
 from cim.mcp.approvals import StoreApprovals
+from cim.mcp.drift import write_pin
 from cim.mcp.envelope import WARMUP
 from cim.mcp.proxy import CallCaptured, ProxyConfig, StoreSink, ToolsSnapshot, digest
+from signing import signer
 
 TS = "2026-12-29T12:00:00Z"
 
@@ -231,7 +233,7 @@ def test_a_waiting_update_is_a_calm_notice_until_it_is_approved(tmp_path: Path) 
     assert [tool.name for tool in board.tools] == ["send"]
 
 
-@pytest.mark.parametrize("answer", ["none", "yes", "yes, then another change"])
+@pytest.mark.parametrize("answer", ["none", "forged", "yes", "yes, then another change"])
 def test_an_approved_version_no_longer_needs_a_look(tmp_path: Path, answer: str) -> None:
     db = _store(tmp_path / "s.sqlite", [_tool("send", "to")], [_tool("send", "to", "bcc")])
     approvals = StoreApprovals(db, "mail", "here", lambda: TS)
@@ -244,17 +246,23 @@ def test_an_approved_version_no_longer_needs_a_look(tmp_path: Path, answer: str)
             store.append_record(aid, "alert", {**payload, "direction": "server_to_client"}, TS)
 
     stop("to", "bcc")
-    if answer != "none":
+    if answer == "forged":  # anything on this account can add a record that says "approved"
+        with BaselineStore(db) as store:
+            tools = [_tool("send", "to", "bcc")]
+            write_pin(store, server_id="mail", origin="here", tools=tools, ts=TS, approved=True)
+    elif answer != "none":
         (offer,) = approvals.waiting()
-        assert approvals.approve(offer)
+        assert approvals.approve(offer, signer(db))
     if answer == "yes, then another change":
         stop("to", "bcc", "cc")
     board = load_board(db)
     titles = [card.title for card in words.attention(board)]
     assert ("CIM stopped something from the provider “mail”" in titles) == (answer != "yes")
-    assert ("The tool “send” was changed" in titles) == (answer == "none")
+    assert ("The tool “send” was changed" in titles) == (answer in ("none", "forged"))
     lines = [line.text for line in words.happenings(board)]
-    assert ("A new version of the provider “mail” was approved." in lines) == (answer != "none")
+    assert ("A new version of the provider “mail” was approved." in lines) == answer.startswith(
+        "yes"
+    )
 
 
 def test_what_a_provider_offers_first_is_not_called_approved(tmp_path: Path) -> None:

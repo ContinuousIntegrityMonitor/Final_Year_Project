@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from cim.common.approval import ApprovedRules
 from cim.common.known import KnownSecrets, load_known
 from cim.common.places import find_places, is_this_computer, short_name
 from cim.common.policy import (
@@ -24,9 +25,7 @@ from cim.common.policy import (
     PolicyError,
     decide,
     find_rule,
-    load_policy,
     private_match,
-    rules_path,
 )
 from cim.common.schema.policy import Policy, Rule
 from cim.common.session import SessionMark
@@ -79,7 +78,7 @@ class SendRules:
         session: str | None = None,
         policy: Callable[[], Policy] | None = None,
     ) -> None:
-        self._policy = policy or (lambda: load_policy(rules_path(db)))
+        self._policy = policy or ApprovedRules(db).policy
         self._server = server_id
         self._known = load_known() if known is None else known
         self._mark = SessionMark(db, session)
