@@ -32,6 +32,8 @@ from cim.mcp.sandbox import Key, Program, SandboxError, sandboxed, settings
 from cim.mcp.versions import VersionError, Versions
 from signing import REAL_COST
 
+# The system's own Python. Some systems, such as Python's container, keep it in /usr/local.
+PYTHON = shutil.which("python3", path="/usr/bin:/usr/local/bin") or "/usr/bin/python3"
 PASSPHRASE = "a passphrase for tests"
 TS = "2027-03-01T10:00:00Z"
 needs_srt = pytest.mark.skipif(
@@ -54,7 +56,7 @@ def rule(**fields: object) -> Rule:
 def program(tmp_path: Path) -> Program:
     folder = tmp_path / "copy"
     folder.mkdir()
-    return Program("notes", folder.resolve(), ("/usr/bin/python3", str(folder / "server.py")))
+    return Program("notes", folder.resolve(), (PYTHON, str(folder / "server.py")))
 
 
 @linux_only
@@ -323,8 +325,8 @@ def installed(tmp_path: Path) -> tuple[Path, Path]:
 path = "logs/store.sqlite"
 [mcp.servers.notes.local]
 folder = "installed"
-command = ["/usr/bin/python3", "{folder}/server.py"]
-"""
+command = ["PYTHON", "{folder}/server.py"]
+""".replace("PYTHON", PYTHON)
     )
     return config, folder
 
@@ -340,7 +342,7 @@ def approve(config: Path, folder: Path) -> None:
         if read_approvals(store_path).approver is None:
             set_passphrase(store_path, PASSPHRASE, lambda: TS)
         versions = Versions(store, "notes", "vm-mon")
-        offer = versions.offer(folder, ["/usr/bin/python3", "{folder}/server.py"])
+        offer = versions.offer(folder, [PYTHON, "{folder}/server.py"])
         assert offer is not None
         versions.approve(offer.version, signer(store_path), TS)
 
